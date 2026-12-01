@@ -63,7 +63,7 @@ def test_stars_follow_the_tested_pairs_and_corrected_p(tmp_path, drawn):
                                                                 ("Ctl", "Other")]
     t = pd.read_csv(tmp_path / "compare_batch" / "tests.csv")
     rows = t[t["level"] == "per_tomogram_summary"].set_index(["class_a", "class_b"])
-    assert len(rows) == 3                     # all pairs tested; only 2 bracketed
+    assert len(rows) == 2                     # reference: only its pairs are tested
     for i, j, text in ann:
         assert text == rows.loc[(labels[i], labels[j]), "mwu_stars"]   # corrected-p stars
     assert dict((labels[j], text) for _, j, text in ann)["Drug"] != "ns"
@@ -111,3 +111,60 @@ def test_bad_star_and_color_settings(tmp_path, comparison, analysis, msg):
         a.pop("class")
     r = _run(_write(tmp_path, comparison, [a]), "--no-plots")
     assert r.exit_code != 0 and msg in r.output, r.output
+
+
+# --- reference limits both levels; all_summary_pairs restores every pair ---
+
+def test_reference_limits_summary_tests_and_their_correction(tmp_path, drawn):
+    r = _run(_write(tmp_path, {"reference": "Ctl"}, [COND]), "--no-plots")
+    assert r.exit_code == 0, r.output
+    t = pd.read_csv(tmp_path / "compare_batch" / "tests.csv")
+    summ = t[t["level"] == "per_tomogram_summary"]
+    assert sorted(zip(summ["class_a"], summ["class_b"])) == [("Ctl", "Drug"), ("Ctl", "Other")]
+    assert set(summ["n_comparisons"]) == {2}                  # Holm over 2, not 3
+
+
+def test_all_summary_pairs_keeps_every_pair(tmp_path, drawn):
+    r = _run(_write(tmp_path, {"reference": "Ctl", "all_summary_pairs": True}, [COND]),
+             "--no-plots")
+    assert r.exit_code == 0, r.output
+    t = pd.read_csv(tmp_path / "compare_batch" / "tests.csv")
+    summ = t[t["level"] == "per_tomogram_summary"]
+    assert len(summ) == 3 and set(summ["n_comparisons"]) == {3}
+    perm = t[t["level"] == "pooled_distribution_permutation"]
+    assert len(perm) == 2                                     # pooled level unchanged
+
+
+# --- ylim ---
+
+def test_ylim_reaches_the_violin(tmp_path, drawn):
+    r = _run(_write(tmp_path, {}, [dict(COND, ylim=[0.0, 0.1])]))
+    assert r.exit_code == 0, r.output
+    assert drawn[0][1]["ylim"] == [0.0, 0.1]
+
+
+@pytest.mark.parametrize("bad", [[0.1], [0.2, 0.1], ["a", 1], 5])
+def test_bad_ylim_is_rejected(tmp_path, bad):
+    r = _run(_write(tmp_path, {}, [dict(COND, ylim=bad)]), "--no-plots")
+    assert r.exit_code != 0 and "ylim must be [low, high]" in r.output
+
+
+def _limits_of(monkeypatch, **kwargs):
+    import matplotlib.figure
+    seen = []
+    monkeypatch.setattr(matplotlib.figure.Figure, "savefig",
+                        lambda self, *a, **k: seen.append(self.axes[0].get_ylim()))
+    from surface_morphometrics.morphometrics_stats import violin as real_violin
+    real_violin([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], ["a", "b"], "t", "y", **kwargs)
+    return seen[0]
+
+
+def test_violin_ylim_is_applied(monkeypatch, tmp_path):
+    lo, hi = _limits_of(monkeypatch, ylim=(0, 10), filename=str(tmp_path / "v.svg"))
+    assert (lo, hi) == (0, 10)
+
+
+def test_violin_ylim_top_grows_to_fit_brackets(monkeypatch, tmp_path):
+    lo, hi = _limits_of(monkeypatch, ylim=(0, 6), annotations=[(0, 1, "*")],
+                        filename=str(tmp_path / "v.svg"))
+    assert lo == 0 and hi > 6

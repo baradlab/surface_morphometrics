@@ -11,6 +11,8 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
 (not the triangle) as the unit of replication.
 
 ### Added
+- `compare_batch` analyses take `ylim: [low, high]` for the violin's y axis (the top is
+  raised if star brackets need room); `morphometrics_stats.violin` gains `ylim=`.
 - `compare_batch` can draw significance stars on its violins: `stars: mwu | ttest | none`
   in `comparison:` (default `none`), overridable per analysis. Stars come from the
   per-tomogram summary test (Wilcoxon / paired t for `compare: classes`) and its
@@ -153,6 +155,10 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
   cell, numbers to 1e-12, so last-digit float noise across scipy versions passes).
 
 ### Changed
+- In `compare_batch`, `reference:` now limits the per-tomogram summary tests too, not
+  only the pooled test, so a 5-condition design with a reference runs 4 summary tests
+  per analysis instead of 10 and corrects over 4. `comparison.all_summary_pairs: true`
+  keeps every pair at the summary level, reproducing earlier output.
 - `pyarrow` is now a declared dependency (`pyproject.toml`, both environment files). It
   backs the `Dataset` parquet parse-cache and was already installed everywhere as a
   dependency of `starfile`; declaring it keeps the cache from depending on another

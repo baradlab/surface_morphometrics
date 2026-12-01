@@ -499,7 +499,8 @@ def statistics(datasets, basename,  condition_names, morph_names, test_type="med
 
 
 def violin(datasets, labels, title, ylabel, filename="violin.svg", figsize=(5, 4),
-           custom_colors=None, show_points=True, annotations=None, separator_after=None):
+           custom_colors=None, show_points=True, annotations=None, separator_after=None,
+           ylim=None):
     """Violin plot of one distribution per label, with the observations overlaid.
 
     Used to compare a per-surface summary statistic (one value per tomogram) across
@@ -521,6 +522,9 @@ def violin(datasets, labels, title, ylabel, filename="violin.svg", figsize=(5, 4
         separator_after (int): if set, draw a light grey dashed vertical line after
             this violin index (1-based), e.g. separator_after=2 draws a line between
             violins 2 and 3.
+        ylim (tuple): optional (low, high) for the y axis, e.g. to put several figures
+            on one scale. With `annotations`, the top is raised if the brackets need
+            more room, so they are never cut off.
     """
     _colors = custom_colors if custom_colors is not None else colors
     fig, ax = plt.subplots(figsize=figsize)
@@ -559,7 +563,13 @@ def violin(datasets, labels, title, ylabel, filename="violin.svg", figsize=(5, 4
             ax.text((x1 + x2) / 2, y + tick, text, ha='center', va='bottom',
                     fontsize=9, color='dimgrey')
             top = y + tick
-        ax.set_ylim(top=top + span * 0.09)
+        bracket_top = top + span * 0.09
+        ax.set_ylim(top=bracket_top)
+    if ylim is not None:
+        low, high = ylim
+        if annotations:
+            high = max(high, bracket_top)
+        ax.set_ylim(low, high)
     if separator_after is not None:
         ax.axvline(x=separator_after + 0.5, color='lightgrey', linestyle='--',
                    linewidth=1.5, zorder=0)

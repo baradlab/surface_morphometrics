@@ -286,7 +286,7 @@ comparison:
     - {name: Drug, short: Drug, color: "#0072B2"}
     - Mutant negative
     - Mutant positive
-  reference: Control               # optional: test each condition vs this one only
+  reference: Control               # optional: test each condition vs this one only (both levels)
   correction: holm                 # optional: holm (default) | fdr_bh | bonferroni | none
   correction_family: analysis      # optional: analysis (default) | batch
   stars: mwu                       # optional: mwu | ttest | none (default) -- see below
@@ -324,6 +324,16 @@ Notes on the analysis fields:
 - `min_triangles` / `min_area` drop tiny units, as for `violin`.
 - `statistics.filters` (top level) applies to every analysis, e.g. a data-quality cut.
 - `stars` (here or in `comparison:`) draws significance brackets on the violin; see below.
+- `ylim: [low, high]` fixes the violin's y axis, e.g. to put related figures on one scale
+  (`range` is the histogram's x axis). With stars, the top is raised if the brackets
+  need more room, so they are never cut off.
+
+**`reference:` and `pairs:` choose the comparisons at both levels.** With a reference,
+each condition is tested against it only, in the summary tests and the pooled test alike,
+so fewer tests run and each loses less to the multiple-comparison correction (a 5-way
+with a reference is 4 tests per level, not 10). `pairs:` lists the comparisons exactly.
+`all_summary_pairs: true` in `comparison:` keeps every pair at the summary level, which
+reproduces results from before 2.0.0b7.
 
 **Significance stars on the violins.** `stars: mwu` (or `ttest`) in `comparison:` annotates
 every violin; an analysis can override it with its own `stars:`. The default is `none`,
@@ -334,8 +344,8 @@ so figures stay unannotated unless asked.
   their paired forms, Wilcoxon signed-rank or the paired t-test, for `compare: classes`.
 - They use the **corrected** p-value, the same one written to `tests.csv`. Violins are
   drawn at the end of the run, so `correction_family: batch` is applied before drawing.
-- Brackets are drawn only for the comparisons the design asks for (`reference:` or
-  `pairs:`), each labeled with stars or `ns`.
+- Brackets are drawn for the comparisons tested (`reference:` or `pairs:`, else every
+  pair), each labeled with stars or `ns`.
 - Cutoffs: `****` p < 0.001, `***` p < 0.005, `**` p < 0.01, `*` p < 0.05 (see
   [statistics.md](statistics.md#6-what-the-stars-mean)); state them in the figure legend.
 

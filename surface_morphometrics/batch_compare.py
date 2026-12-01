@@ -24,6 +24,8 @@ Works on a single run (`seg_dir`/`work_dir` + `groups:`) or on several runs fede
         - {name: Control, short: Ctrl, color: "#D55E00"}
         - Mutant
       reference: Control            # optional: test each condition vs this one only
+                                    # (both levels; all_summary_pairs: true keeps every
+                                    # pair at the summary level, as before 2.0.0b7)
       pairs: [[A, B], [C, D]]       # optional: exactly these pairs (overrides reference),
                                     # e.g. treatment vs vehicle within each morphology
       separator_after: 1            # optional: dashed line after this violin
@@ -39,7 +41,8 @@ Works on a single run (`seg_dir`/`work_dir` + `groups:`) or on several runs fede
         class: OMM
         feature: IMM_dist
         statistic: peak             # per-unit summary: peak | median | mean | std
-        range: [5, 25]              # histogram range (and peak binning)
+        range: [5, 25]              # histogram x range (and peak binning)
+        ylim: [10, 20]              # optional: violin y-axis limits
         filters: ["OMM:IMM_dist<40"]
         ci_statistic: median        # optional: summary for the CIs (mean | median)
         distribution_test: true     # optional: false skips the pooled test
@@ -120,12 +123,12 @@ def _pairs(comparison, present, reference):
 
 COMPARISON_KEYS = ("group", "conditions", "reference", "pairs", "separator_after",
                    "correction", "correction_family", "reps", "seed", "output", "exact",
-                   "stars")
+                   "stars", "all_summary_pairs")
 STATISTICS_KEYS = ("filters", "include_tomograms", "exclude_tomograms", "min_triangles",
                    "min_area", "cache")
 _COMMON_ANALYSIS_KEYS = ("name", "compare", "feature", "statistic", "range", "filters",
                          "ci_statistic", "distribution_test", "title", "xlabel",
-                         "min_triangles", "min_area", "stars")
+                         "min_triangles", "min_area", "stars", "ylim")
 CONDITION_ANALYSIS_KEYS = _COMMON_ANALYSIS_KEYS + ("class",)
 CLASS_ANALYSIS_KEYS = _COMMON_ANALYSIS_KEYS + ("classes", "condition", "reference", "pairs",
                                                "center", "colors")
@@ -165,7 +168,8 @@ def _draw_violins(jobs):
                            if r["class_a"] in labels and r["class_b"] in labels]
         violin(job["data"], job["ticks"], title=job["title"], ylabel=job["ylabel"],
                filename=job["filename"], custom_colors=job["colors"],
-               separator_after=job.get("separator_after"), annotations=annotations)
+               separator_after=job.get("separator_after"), annotations=annotations,
+               ylim=job.get("ylim"))
         plt.close("all")
 
 
@@ -250,6 +254,12 @@ def validate_analyses(analyses):
         if a.get("statistic", "peak") not in STATISTICS:
             raise ValueError(f"analysis {a['name']!r}: statistic must be one of "
                              f"{STATISTICS}")
+        ylim = a.get("ylim")
+        if ylim is not None and not (isinstance(ylim, (list, tuple)) and len(ylim) == 2
+                                     and all(isinstance(v, (int, float)) for v in ylim)
+                                     and ylim[0] < ylim[1]):
+            raise ValueError(f"analysis {a['name']!r}: ylim must be [low, high] with "
+                             f"low < high, got {ylim!r}")
         if a.get("stars", "none") not in STARS:
             raise ValueError(f"analysis {a['name']!r}: stars must be one of {STARS}")
         if a.get("colors") is not None and not isinstance(a["colors"], dict):
@@ -353,7 +363,8 @@ def _run_class_analysis(ds, analysis, group, output_dir, base_filters=None,
                       "ticks": present, "labels": present, "title": title,
                       "ylabel": analysis.get("xlabel", feature),
                       "filename": os.path.join(output_dir, f"{name}_violin.svg"),
-                      "colors": colors, "star_col": star_col, "rows": []}
+                      "colors": colors, "star_col": star_col, "rows": [],
+                      "ylim": analysis.get("ylim")}
         if violins is not None:
             violins.append(violin_job)
 
@@ -571,7 +582,8 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
                           "filename": os.path.join(output_dir, f"{name}_violin.svg"),
                           "colors": [colors[i] for i in idx],
                           "separator_after": comparison.get("separator_after"),
-                          "star_col": star_column(analysis, comparison), "rows": []}
+                          "star_col": star_column(analysis, comparison), "rows": [],
+                          "ylim": analysis.get("ylim")}
             violins.append(violin_job)
 
         for n in present:
@@ -584,8 +596,12 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
 
         wanted = _pairs(comparison, present, reference)
         wanted_set = {frozenset(p) for p in wanted}
+        # Both levels test the same comparisons: `pairs`, else each condition vs
+        # `reference`, else every pair. `all_summary_pairs: true` keeps every pair at the
+        # summary level (the behavior before 2.0.0b7), for reproducing older results.
+        all_pairs = comparison.get("all_summary_pairs", False) and not comparison.get("pairs")
         summary_tests = [row for row in pairwise_tests(summaries, present)
-                         if not comparison.get("pairs")
+                         if all_pairs
                          or frozenset((row["class_a"], row["class_b"])) in wanted_set]
         if correction_family == "analysis":
             apply_correction(summary_tests, correction)
