@@ -11,6 +11,13 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
 (not the triangle) as the unit of replication.
 
 ### Added
+- `compare_batch` can draw significance stars on its violins: `stars: mwu | ttest | none`
+  in `comparison:` (default `none`), overridable per analysis. Stars come from the
+  per-tomogram summary test (Wilcoxon / paired t for `compare: classes`) and its
+  corrected p-value; violins are drawn at the end of the run so a batch-wide correction
+  is applied first, and brackets are drawn only for the pairs the design asks for
+  (`reference` / `pairs`). The `colors:` map of `compare: classes` analyses is now
+  documented and validated.
 - Mistakes in a statistics config stop with an explanation instead of running wrongly
   or producing empty output. Unknown settings in `comparison`, `analyses`, `statistics`
   and `datasets` entries are errors with a did-you-mean suggestion (a misspelled

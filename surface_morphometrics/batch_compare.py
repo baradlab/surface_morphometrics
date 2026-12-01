@@ -29,6 +29,9 @@ Works on a single run (`seg_dir`/`work_dir` + `groups:`) or on several runs fede
       separator_after: 1            # optional: dashed line after this violin
       correction: holm              # optional: holm (default) | fdr_bh | bonferroni | none
       correction_family: analysis   # optional: analysis (default) | batch
+      stars: none                   # optional: mwu | ttest | none (default): significance
+                                    # stars on the violins, from the corrected per-tomogram
+                                    # test (Wilcoxon / paired t for class analyses)
       exact: true                   # optional: false = always sample permutations
                                     # (reproduces results from before 2.0.0b7)
     analyses:
@@ -59,6 +62,7 @@ summaries, and a permutation test that swaps the class labels within each tomogr
         range: [0, 0.1]
         reference: OMM              # optional: test each class vs this one only
         pairs: [[OMM, IMM]]         # optional: exactly these class pairs
+        colors: {OMM: "#D55E00"}    # optional: class -> color (others use the palette)
         center: median              # optional: per-tomogram shift before pooling
                                     # (median | mean | null; see paired_permutation_test)
 
@@ -115,15 +119,54 @@ def _pairs(comparison, present, reference):
 
 
 COMPARISON_KEYS = ("group", "conditions", "reference", "pairs", "separator_after",
-                   "correction", "correction_family", "reps", "seed", "output", "exact")
+                   "correction", "correction_family", "reps", "seed", "output", "exact",
+                   "stars")
 STATISTICS_KEYS = ("filters", "include_tomograms", "exclude_tomograms", "min_triangles",
                    "min_area", "cache")
 _COMMON_ANALYSIS_KEYS = ("name", "compare", "feature", "statistic", "range", "filters",
                          "ci_statistic", "distribution_test", "title", "xlabel",
-                         "min_triangles", "min_area")
+                         "min_triangles", "min_area", "stars")
 CONDITION_ANALYSIS_KEYS = _COMMON_ANALYSIS_KEYS + ("class",)
 CLASS_ANALYSIS_KEYS = _COMMON_ANALYSIS_KEYS + ("classes", "condition", "reference", "pairs",
                                                "center", "colors")
+
+
+STARS = ("mwu", "ttest", "none")
+# The per-tomogram test each `stars` choice reads, for condition / paired-class analyses.
+_STAR_COLUMNS = {"conditions": {"mwu": "mwu_stars", "ttest": "ttest_stars"},
+                 "classes": {"mwu": "wilcoxon_stars", "ttest": "ttest_rel_stars"}}
+
+
+def star_column(analysis, comparison):
+    """The tests.csv star column to draw on this analysis's violin, or None for no stars.
+
+    `stars` (per analysis, else comparison.stars, default none): `mwu` draws Mann-Whitney
+    stars for condition analyses and Wilcoxon signed-rank stars for paired class
+    analyses; `ttest` draws Welch / paired t-test stars. Stars always come from the
+    per-tomogram summary test (what the violin shows) and its corrected p-value.
+    """
+    choice = analysis.get("stars", comparison.get("stars", "none"))
+    if choice in (None, "none", False):
+        return None
+    return _STAR_COLUMNS[analysis.get("compare", "conditions")][choice]
+
+
+def _draw_violins(jobs):
+    """Draw the deferred violins, annotated from their (now corrected) test rows."""
+    import matplotlib.pyplot as plt
+
+    from .morphometrics_stats import violin
+    for job in jobs:
+        annotations = None
+        if job["star_col"]:
+            labels = job["labels"]
+            annotations = [(labels.index(r["class_a"]), labels.index(r["class_b"]),
+                            r[job["star_col"]]) for r in job["rows"]
+                           if r["class_a"] in labels and r["class_b"] in labels]
+        violin(job["data"], job["ticks"], title=job["title"], ylabel=job["ylabel"],
+               filename=job["filename"], custom_colors=job["colors"],
+               separator_after=job.get("separator_after"), annotations=annotations)
+        plt.close("all")
 
 
 def check_settings(comparison, analyses, statistics=None):
@@ -207,6 +250,11 @@ def validate_analyses(analyses):
         if a.get("statistic", "peak") not in STATISTICS:
             raise ValueError(f"analysis {a['name']!r}: statistic must be one of "
                              f"{STATISTICS}")
+        if a.get("stars", "none") not in STARS:
+            raise ValueError(f"analysis {a['name']!r}: stars must be one of {STARS}")
+        if a.get("colors") is not None and not isinstance(a["colors"], dict):
+            raise ValueError(f"analysis {a['name']!r}: colors must map class names to "
+                             "colors, e.g. {OMM: '#D55E00', IMM: '#0072B2'}")
         if a.get("ci_statistic", "mean") not in ("mean", "median"):
             raise ValueError(f"analysis {a['name']!r}: ci_statistic must be mean or median")
         parse_filters(a.get("filters"))      # raises on a malformed filter
@@ -246,7 +294,7 @@ def _shared_range(stat, rng, value_arrays):
 
 def _run_class_analysis(ds, analysis, group, output_dir, base_filters=None,
                         split_components=False, reps=5000, seed=0, plots=True,
-                        correction="holm", log=print):
+                        correction="holm", log=print, violins=None, star_col=None):
     """One `compare: classes` analysis: paired comparison of membrane classes.
 
     Returns (summary_rows, test_rows). `correction=None` leaves the p-values unadjusted
@@ -299,11 +347,15 @@ def _run_class_analysis(ds, analysis, group, output_dir, base_filters=None,
     palette = analysis.get("colors") or {}
     colors = [list(to_rgba(palette.get(c, _PALETTE[i % len(_PALETTE)]), alpha=0.9))
               for i, c in enumerate(present)]
+    violin_job = None
     if plots:
-        violin([list(summaries[c].values()) for c in present], present, title=title,
-               ylabel=analysis.get("xlabel", feature),
-               filename=os.path.join(output_dir, f"{name}_violin.svg"),
-               custom_colors=colors)
+        violin_job = {"data": [list(summaries[c].values()) for c in present],
+                      "ticks": present, "labels": present, "title": title,
+                      "ylabel": analysis.get("xlabel", feature),
+                      "filename": os.path.join(output_dir, f"{name}_violin.svg"),
+                      "colors": colors, "star_col": star_col, "rows": []}
+        if violins is not None:
+            violins.append(violin_job)
 
     summary_rows = []
     for c in present:
@@ -324,6 +376,8 @@ def _run_class_analysis(ds, analysis, group, output_dir, base_filters=None,
 
     test_rows = []
     summary_tests = paired_tests(summaries, pairs)
+    if violin_job is not None:
+        violin_job["rows"] = summary_tests
     if correction:
         apply_correction(summary_tests, correction, pcols=("wilcoxon_p", "ttest_rel_p"))
     for row in summary_tests:
@@ -451,6 +505,7 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
         + ("analysis" if correction_family == "analysis" else "whole batch (per test)"))
 
     summary_rows, test_rows = [], []
+    violins = []
     for analysis in analyses:
         if only and analysis["name"] not in only:
             continue
@@ -461,7 +516,7 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
                 ds, analysis, group, output_dir, base_filters=base_filters,
                 split_components=split_components, reps=reps, seed=seed, plots=plots,
                 correction=correction if correction_family == "analysis" else None,
-                log=log)
+                log=log, violins=violins, star_col=star_column(analysis, comparison))
             summary_rows.extend(s_rows)
             test_rows.extend(t_rows)
             continue
@@ -507,12 +562,17 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
         summaries = [by_condition[n] for n in present]
         idx = [names.index(n) for n in present]
 
+        violin_job = None
         if plots:
-            violin(summaries, [shorts[i] for i in idx], title=title,
-                   ylabel=analysis.get("xlabel", feature),
-                   filename=os.path.join(output_dir, f"{name}_violin.svg"),
-                   custom_colors=[colors[i] for i in idx],
-                   separator_after=comparison.get("separator_after"))
+            # Drawn at the end of the run, once every p-value has its final correction.
+            violin_job = {"data": summaries, "ticks": [shorts[i] for i in idx],
+                          "labels": present, "title": title,
+                          "ylabel": analysis.get("xlabel", feature),
+                          "filename": os.path.join(output_dir, f"{name}_violin.svg"),
+                          "colors": [colors[i] for i in idx],
+                          "separator_after": comparison.get("separator_after"),
+                          "star_col": star_column(analysis, comparison), "rows": []}
+            violins.append(violin_job)
 
         for n in present:
             vals = np.asarray(by_condition[n], dtype=float)
@@ -529,6 +589,10 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
                          or frozenset((row["class_a"], row["class_b"])) in wanted_set]
         if correction_family == "analysis":
             apply_correction(summary_tests, correction)
+        if violin_job is not None:
+            # Brackets only for the comparisons the design asks for (reference / pairs).
+            violin_job["rows"] = [r for r in summary_tests
+                                  if frozenset((r["class_a"], r["class_b"])) in wanted_set]
         for row in summary_tests:
             row.update({"analysis": name, "level": f"per_{unit_word}_summary"})
             test_rows.append(row)
@@ -637,6 +701,8 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
             apply_correction(rows, correction, pcols=_PCOLS)
             log(f"\nAdjusted by {correction} across the batch: {len(rows)} {level} "
                 "comparisons (see the *_adj columns in tests.csv).")
+
+    _draw_violins(violins)
 
     summary = pd.DataFrame(summary_rows)
     tests = pd.DataFrame(test_rows)
@@ -751,6 +817,8 @@ def compare_batch_cli(configfile, only, conditions, split_components, reps, seed
         if bad:
             raise click.ClickException(f"--conditions: unknown condition(s) {bad}")
 
+    if comparison.get("stars", "none") not in STARS:
+        raise click.ClickException(f"comparison.stars must be one of {STARS}")
     from .morphometrics_stats import CORRECTIONS
     corr = correction or comparison.get("correction", "holm")
     fam = correction_family or comparison.get("correction_family", "analysis")

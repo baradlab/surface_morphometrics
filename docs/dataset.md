@@ -289,6 +289,7 @@ comparison:
   reference: Control               # optional: test each condition vs this one only
   correction: holm                 # optional: holm (default) | fdr_bh | bonferroni | none
   correction_family: analysis      # optional: analysis (default) | batch
+  stars: mwu                       # optional: mwu | ttest | none (default) -- see below
   # pairs: [[Veh-E, Tg-E], [Veh-F, Tg-F]]   # optional: exactly these pairs (overrides reference)
   separator_after: 2               # optional: dashed line after this violin
   reps: 5000                       # permutation replicates (default 5000)
@@ -322,6 +323,21 @@ Notes on the analysis fields:
   spread analysis would only repeat the location analysis's pooled row under another name.
 - `min_triangles` / `min_area` drop tiny units, as for `violin`.
 - `statistics.filters` (top level) applies to every analysis, e.g. a data-quality cut.
+- `stars` (here or in `comparison:`) draws significance brackets on the violin; see below.
+
+**Significance stars on the violins.** `stars: mwu` (or `ttest`) in `comparison:` annotates
+every violin; an analysis can override it with its own `stars:`. The default is `none`,
+so figures stay unannotated unless asked.
+
+- Stars come from the **per-tomogram summary test**, the test that matches what the
+  violin shows: Mann-Whitney (`mwu`) or Welch's t (`ttest`) for condition analyses, and
+  their paired forms, Wilcoxon signed-rank or the paired t-test, for `compare: classes`.
+- They use the **corrected** p-value, the same one written to `tests.csv`. Violins are
+  drawn at the end of the run, so `correction_family: batch` is applied before drawing.
+- Brackets are drawn only for the comparisons the design asks for (`reference:` or
+  `pairs:`), each labeled with stars or `ns`.
+- Cutoffs: `****` p < 0.001, `***` p < 0.005, `**` p < 0.01, `*` p < 0.05 (see
+  [statistics.md](statistics.md#6-what-the-stars-mean)); state them in the figure legend.
 
 ### Comparing membrane classes within a condition (`compare: classes`)
 
@@ -339,6 +355,7 @@ analyses:
     statistic: peak
     range: [0, 0.1]
     reference: OMM               # optional: test each class vs this one only
+    colors: {OMM: "#D55E00", IMM: "#0072B2"}   # optional: class -> color (others: palette)
     # pairs: [[OMM, IMM]]        # optional: exactly these class pairs
     # center: median             # optional: median (default) | mean | null
 ```
