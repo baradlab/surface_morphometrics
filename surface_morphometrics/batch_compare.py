@@ -29,6 +29,8 @@ Works on a single run (`seg_dir`/`work_dir` + `groups:`) or on several runs fede
       separator_after: 1            # optional: dashed line after this violin
       correction: holm              # optional: holm (default) | fdr_bh | bonferroni | none
       correction_family: analysis   # optional: analysis (default) | batch
+      exact: true                   # optional: false = always sample permutations
+                                    # (reproduces results from before 2.0.0b7)
     analyses:
       - name: imm_omm_distance      # output file stem
         class: OMM
@@ -112,6 +114,62 @@ def _pairs(comparison, present, reference):
     return list(combinations(present, 2))
 
 
+COMPARISON_KEYS = ("group", "conditions", "reference", "pairs", "separator_after",
+                   "correction", "correction_family", "reps", "seed", "output", "exact")
+STATISTICS_KEYS = ("filters", "include_tomograms", "exclude_tomograms", "min_triangles",
+                   "min_area", "cache")
+_COMMON_ANALYSIS_KEYS = ("name", "compare", "feature", "statistic", "range", "filters",
+                         "ci_statistic", "distribution_test", "title", "xlabel",
+                         "min_triangles", "min_area")
+CONDITION_ANALYSIS_KEYS = _COMMON_ANALYSIS_KEYS + ("class",)
+CLASS_ANALYSIS_KEYS = _COMMON_ANALYSIS_KEYS + ("classes", "condition", "reference", "pairs",
+                                               "center", "colors")
+
+
+def check_settings(comparison, analyses, statistics=None):
+    """Messages for misspelled or misplaced settings (empty list = all known)."""
+    from .config_utils import unknown_keys
+    problems = unknown_keys(comparison, COMPARISON_KEYS, "comparison")
+    problems += unknown_keys(statistics, STATISTICS_KEYS, "statistics")
+    for i, a in enumerate(analyses or []):
+        if not isinstance(a, dict):
+            continue
+        name = a.get("name", f"#{i + 1}")
+        kind = a.get("compare", "conditions")
+        if kind not in ("conditions", "classes"):
+            continue   # validate_analyses reports the bad `compare` value itself
+        allowed = CLASS_ANALYSIS_KEYS if kind == "classes" else CONDITION_ANALYSIS_KEYS
+        for msg in unknown_keys(a, allowed, f"analysis `{name}`"):
+            if kind != "classes" and "`classes`" in msg.split(" in ")[0]:
+                msg += " (To compare membrane classes, add `compare: classes`.)"
+            elif kind == "classes" and "`class`" in msg.split(" in ")[0]:
+                msg += " (A `compare: classes` analysis lists `classes: [A, B]`.)"
+            problems.append(msg)
+    return problems
+
+
+def check_against_data(ds, analyses, base_filters=None):
+    """Messages for analyses whose classes, features or filters the data does not have."""
+    from .dataset import explain_missing
+    from .surface_filters import parse_filters
+
+    problems = []
+    for a in analyses:
+        clauses = parse_filters(list(base_filters or []) + list(a.get("filters") or []))
+        where = f"analysis `{a['name']}`"
+        if a.get("compare", "conditions") == "classes":
+            per_class = {c: explain_missing(ds, a["feature"], c, clauses, where)
+                         for c in dict.fromkeys(a["classes"])}
+            unknown = [m for msgs in per_class.values() for m in msgs if "is not one of" in m]
+            usable = [c for c, msgs in per_class.items() if not msgs]
+            problems += unknown
+            if len(usable) < 2 and not unknown:
+                problems += [m for msgs in per_class.values() for m in msgs]
+        else:
+            problems += explain_missing(ds, a["feature"], a["class"], clauses, where)
+    return list(dict.fromkeys(problems))
+
+
 def validate_analyses(analyses):
     """Check required fields and duplicate names up front, before any data is loaded."""
     from .feature_violin import STATISTICS
@@ -175,6 +233,17 @@ def collect(ds, feature, label, group, filters=None, split_components=False,
 _PCOLS = ("mwu_p", "ttest_p", "ks_p", "wilcoxon_p", "ttest_rel_p", "p_permutation")
 
 
+def _shared_range(stat, rng, value_arrays):
+    """The histogram range for a `peak` summary: the configured one, else one range over
+    every unit, so each tomogram's peak is read off the same bins (as `violin` does).
+    Without it each surface would be binned over its own min..max and the peaks would
+    not be on a common scale."""
+    if stat != "peak" or rng is not None:
+        return rng
+    pooled = np.concatenate([np.asarray(v, dtype=float) for v in value_arrays])
+    return (float(pooled.min()), float(pooled.max()))
+
+
 def _run_class_analysis(ds, analysis, group, output_dir, base_filters=None,
                         split_components=False, reps=5000, seed=0, plots=True,
                         correction="holm", log=print):
@@ -224,7 +293,8 @@ def _run_class_analysis(ds, analysis, group, output_dir, base_filters=None,
         return [], []
     log("  tomograms: " + ", ".join(f"{c}={len(data[c])}" for c in present))
 
-    summaries = {c: {t: summary_statistic(v, a, stat, bins=100, bin_range=rng)
+    peak_range = _shared_range(stat, rng, [v for c in present for v, _a in data[c].values()])
+    summaries = {c: {t: summary_statistic(v, a, stat, bins=100, bin_range=peak_range)
                      for t, (v, a) in data[c].items()} for c in present}
     palette = analysis.get("colors") or {}
     colors = [list(to_rgba(palette.get(c, _PALETTE[i % len(_PALETTE)]), alpha=0.9))
@@ -430,8 +500,10 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
 
         # ---- per-unit summary level (violin) ----
         by_condition = {n: [] for n in present}
+        peak_range = _shared_range(stat, rng, values)
         for v, a, c in zip(values, areas, conds):
-            by_condition[c].append(summary_statistic(v, a, stat, bins=100, bin_range=rng))
+            by_condition[c].append(summary_statistic(v, a, stat, bins=100,
+                                                     bin_range=peak_range))
         summaries = [by_condition[n] for n in present]
         idx = [names.index(n) for n in present]
 
@@ -460,6 +532,11 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
         for row in summary_tests:
             row.update({"analysis": name, "level": f"per_{unit_word}_summary"})
             test_rows.append(row)
+            adj = (f" ({correction}-adj {row['mwu_p_adj']:.3g})"
+                   if "mwu_p_adj" in row else "")
+            log(f"  {row['class_a']} vs {row['class_b']} (per-{unit_word} {stat}): "
+                f"{row['mean_a']:.4g} vs {row['mean_b']:.4g}, "
+                f"Mann-Whitney p={row['mwu_p']:.3g}{adj}")
 
         # ---- pooled-distribution level ----
         # The pooled distributions do not depend on `statistic`, so a spread (`std`)
@@ -494,7 +571,8 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
                 [values[i] for i in sel], [conds[i] for i in sel], statistic="ks",
                 unit_weights=[areas[i] for i in sel],
                 strata=([strata[i] for i in sel] if split_components else None),
-                reps=reps, seed=seed)
+                reps=reps, seed=seed,
+                exact=None if comparison.get("exact", True) else False)
 
             # CIs: the unit is always the tomogram, even when organelles are test units.
             cis = {}
@@ -518,6 +596,7 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
                    "class_a": a_name, "class_b": b_name,
                    "ks": perm["observed"], "p_permutation": perm["p_value"],
                    "p_floor": perm["min_possible_p"], "at_floor": at_floor,
+                   "exact": perm["exact"],
                    "n_units_a": perm["n_units_a"], "n_units_b": perm["n_units_b"],
                    "n_tomograms_a": perm["n_blocks_a"], "n_tomograms_b": perm["n_blocks_b"],
                    "ci_statistic": ci_stat}
@@ -533,8 +612,9 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
         for row, cis in perm_rows:
             adj = (f", {correction}-adj {row['p_permutation_adj']:.4f}"
                    if "p_permutation_adj" in row else "")
-            log(f"  {row['class_a']} vs {row['class_b']}: KS={row['ks']:.3f}  "
-                f"p={row['p_permutation']:.4f}{adj} (floor {row['p_floor']:.3g})"
+            log(f"  {row['class_a']} vs {row['class_b']} (pooled): KS={row['ks']:.3f}  "
+                f"p={row['p_permutation']:.4f}{adj} (floor {row['p_floor']:.3g}"
+                f"{', exact' if row['exact'] else ''})"
                 + ("  <-- AT FLOOR: needs more tomograms" if row["at_floor"] else ""))
             for n in (row["class_a"], row["class_b"]):
                 ci = cis[n]
@@ -564,6 +644,21 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
     tests.to_csv(os.path.join(output_dir, "tests.csv"), index=False)
     log(f"\nWrote {output_dir.rstrip('/')}/summary.csv and tests.csv")
     return summary, tests
+
+
+def _missing_group_message(ds, group):
+    """Why a comparison group is missing, and what to type instead."""
+    from .config_utils import did_you_mean
+    from .feature_compare import _available_groups
+    defined = [g for g in _available_groups(ds)]
+    if not defined:
+        return (f"no group `{group}` is defined: the config has no `groups:` block. Add one "
+                "that assigns each tomogram to a condition, e.g.\n"
+                "  groups:\n    condition:\n      Control: [\"ctrl_*\"]\n"
+                "      Treated: [\"drug_*\"]\n(see docs/dataset.md, \"Grouping\").")
+    return (f"no group `{group}` is defined for these tomograms. Defined groups: "
+            f"{', '.join(defined)}.{did_you_mean(group, defined)} Set `comparison.group` "
+            "to the one to compare (it defaults to `condition`).")
 
 
 @click.command(name="compare_batch")
@@ -606,6 +701,9 @@ def compare_batch_cli(configfile, only, conditions, split_components, reps, seed
     config = load_config(configfile)
     comparison = dict(config.get("comparison") or {})
     analyses = config.get("analyses") or []
+    problems = check_settings(comparison, analyses, config.get("statistics"))
+    if problems:
+        raise click.ClickException("\n  ".join(["fix these settings first:"] + problems))
     try:
         validate_analyses(analyses)
     except ValueError as exc:
@@ -627,7 +725,7 @@ def compare_batch_cli(configfile, only, conditions, split_components, reps, seed
     group = comparison.setdefault("group", "condition")
     buckets = _group_buckets(ds, group)
     if not buckets:
-        raise click.ClickException(f"no group '{group}' is defined for these tomograms.")
+        raise click.ClickException(_missing_group_message(ds, group))
     try:
         comparison["_conditions"] = parse_conditions(comparison, buckets)
     except ValueError as exc:
@@ -663,6 +761,11 @@ def compare_batch_cli(configfile, only, conditions, split_components, reps, seed
 
     stats_cfg = config.get("statistics", {}) or {}
     base_filters = stats_cfg.get("filters", []) if isinstance(stats_cfg, dict) else []
+    wanted = [a for a in analyses if not only or a["name"] in only]
+    problems = check_against_data(ds, wanted, base_filters)
+    if problems:
+        raise click.ClickException("\n  ".join(
+            ["these analyses would find no data:"] + problems))
     config_dir = os.path.dirname(os.path.abspath(configfile))
     out_dir = output or os.path.join(config_dir, comparison.get("output") or "compare_batch")
     run_batch(ds, comparison, analyses, out_dir, only=set(only) or None,

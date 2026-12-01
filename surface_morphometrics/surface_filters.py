@@ -6,7 +6,8 @@ surface BEFORE its feature is summarized -- e.g. isolate mitochondrial cristae b
 only IMM triangles far from the OMM junction (`IMM:OMM_dist>=20`) and then quantify their
 curvature. Filters are ANDed. Each is a single comparison; use two filters for a range.
 
-Syntax (no spaces):  [CLASS:]PROPERTY OP VALUE
+Syntax:  [CLASS:]PROPERTY OP VALUE   (spaces around `:` and OP are ignored:
+`IMM:OMM_dist > 20` works too)
   OMM_dist>=20        # every class that has an OMM_dist column
   IMM:OMM_dist<12     # only the IMM class
   IMM:OMM_dist>=5     # }
@@ -41,7 +42,8 @@ def parse_filter(spec):
     Returns {cls, prop, op, value, spec}; `cls` is None for an unscoped filter.
     Raises ValueError on a malformed spec.
     """
-    m = _CLAUSE.match(str(spec).strip())
+    # Spaces around the colon and the operator are ignored; spaces inside a name are not.
+    m = _CLAUSE.match(re.sub(r"\s*(>=|<=|==|!=|>|<|:)\s*", r"\1", str(spec).strip()))
     if not m:
         raise ValueError(
             f"bad filter {spec!r}; expected [CLASS:]PROPERTY OP VALUE with OP one of "

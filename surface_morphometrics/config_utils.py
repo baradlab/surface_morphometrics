@@ -213,3 +213,33 @@ def load_config(configfile, require=()):
     merge_defaults(config)
     require_keys(config, require, configfile)
     return config
+
+
+def closest(name, choices):
+    """The nearest match to `name` among `choices` (case-insensitive first), or None."""
+    import difflib
+    choices = [str(c) for c in choices]
+    lower = {c.lower(): c for c in choices}
+    if str(name).lower() in lower:
+        return lower[str(name).lower()]
+    hit = difflib.get_close_matches(str(name), choices, n=1, cutoff=0.6)
+    return hit[0] if hit else None
+
+
+def did_you_mean(name, choices):
+    """' Did you mean `x`?' for the nearest choice, or ''."""
+    hit = closest(name, choices)
+    return f" Did you mean `{hit}`?" if hit is not None and hit != name else ""
+
+
+def unknown_keys(mapping, allowed, where):
+    """Messages for keys of `mapping` that are not in `allowed` (empty if none).
+
+    A misspelled setting is otherwise ignored silently -- e.g. `filter:` for `filters:`
+    runs an analysis on every triangle -- so the statistics commands treat it as an error.
+    """
+    if not isinstance(mapping, dict):
+        return []
+    return [f"unknown setting `{key}` in {where}.{did_you_mean(key, allowed)}"
+            for key in mapping if key not in allowed]
+

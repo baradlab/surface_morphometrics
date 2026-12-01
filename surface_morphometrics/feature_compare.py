@@ -141,9 +141,11 @@ def compare_cli(configfile, feature, group, statistic, filters, split_components
         raise click.ClickException(str(exc))
     buckets = _group_buckets(ds, group)
     if not buckets:
+        from .batch_compare import _missing_group_message
         raise click.ClickException(
-            f"config has no group '{group}'. Define it under `groups:` in {configfile} "
-            f"(available: {_available_groups(ds) or 'none'}).")
+            _missing_group_message(ds, group).replace("Set `comparison.group` to the one "
+                                                      "to compare (it defaults to "
+                                                      "`condition`).", "Pass it with -g."))
     if conditions:
         missing = [c for c in conditions if c not in buckets]
         if missing:
@@ -157,6 +159,11 @@ def compare_cli(configfile, feature, group, statistic, filters, split_components
             "N-way comparison.")
 
     stats_cfg = config.get("statistics", {}) or {}
+    from .batch_compare import STATISTICS_KEYS
+    from .config_utils import unknown_keys
+    problems = unknown_keys(stats_cfg, STATISTICS_KEYS, "statistics")
+    if problems:
+        raise click.ClickException("\n  ".join(["fix these settings first:"] + problems))
     config_filters = stats_cfg.get("filters", []) if isinstance(stats_cfg, dict) else []
     clauses = parse_filters(list(config_filters) + list(filters))
 
@@ -164,9 +171,8 @@ def compare_cli(configfile, feature, group, statistic, filters, split_components
         feature, split_components=split_components, component_column=component_column,
         filters=clauses)
     if not records:
-        raise click.ClickException(
-            f"no surfaces have a '{feature}' column after selection/filtering. Check the "
-            "feature name, the pipeline run, and any filters.")
+        from .dataset import explain_missing_anywhere
+        raise click.ClickException(explain_missing_anywhere(ds, feature, clauses))
 
     unit_name = "organelle(s)" if split_components else "tomogram(s)"
     print(f"Comparing '{feature}' across group '{group}': {buckets[0]} vs {buckets[1]}")
@@ -219,7 +225,7 @@ def compare_cli(configfile, feature, group, statistic, filters, split_components
                "n_units_a": perm["n_units_a"], "n_units_b": perm["n_units_b"],
                "n_blocks_a": perm["n_blocks_a"], "n_blocks_b": perm["n_blocks_b"],
                "observed": perm["observed"], "p_value": perm["p_value"],
-               "min_possible_p": perm["min_possible_p"]}
+               "min_possible_p": perm["min_possible_p"], "exact": perm["exact"]}
         for tag, cond in (("a", perm["condition_a"]), ("b", perm["condition_b"])):
             ci = cis[cond]
             row[f"mean_{tag}"] = ci["estimate"] if ci else float("nan")
@@ -233,7 +239,7 @@ def compare_cli(configfile, feature, group, statistic, filters, split_components
                     if ci else "n/a (need >=2 tomograms)")
         print(f"\n  {label}:  {statistic} = {perm['observed']:.3g}, "
               f"p = {perm['p_value']:.3g} "
-              f"(floor {perm['min_possible_p']:.3g}; "
+              f"(floor {perm['min_possible_p']:.3g}{', exact' if perm['exact'] else ''}; "
               f"{perm['n_blocks_a']}+{perm['n_blocks_b']} tomogram-blocks)")
         print(f"    mean {perm['condition_a']}: {_fmt(perm['condition_a'])}")
         print(f"    mean {perm['condition_b']}: {_fmt(perm['condition_b'])}")

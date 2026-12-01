@@ -221,6 +221,11 @@ def violin_cli(configfile, feature, statistic, bins, bin_range, test, correction
     stats_cfg = config.get("statistics", {}) or {}
     if not isinstance(stats_cfg, dict):
         stats_cfg = {}
+    from .batch_compare import STATISTICS_KEYS
+    from .config_utils import unknown_keys
+    problems = unknown_keys(stats_cfg, STATISTICS_KEYS, "statistics")
+    if problems:
+        raise click.ClickException("\n  ".join(["fix these settings first:"] + problems))
     clauses = parse_filters(list(stats_cfg.get("filters", [])) + list(filters))
     include = list(stats_cfg.get("include_tomograms", [])) + list(include_tomograms)
     exclude = list(stats_cfg.get("exclude_tomograms", [])) + list(exclude_tomograms)
@@ -248,11 +253,12 @@ def violin_cli(configfile, feature, statistic, bins, bin_range, test, correction
     if not records:
         extra = (f" (with connected-component column '{component_column}')"
                  if split_components else "")
-        if clauses:
-            extra += f" surviving the filter [{describe(clauses)}]"
-        raise click.ClickException(
-            f"No surfaces in {config['work_dir']} have a '{feature}' column{extra}. "
-            f"Check the feature name, the pipeline run, and any tomogram selection.")
+        from .dataset import Dataset, explain_missing_anywhere
+        probe = Dataset.from_work_dir(config["work_dir"], labels,
+                                      radius_hit=config.get("curvature_measurements", {})
+                                      .get("radius_hit", 9),
+                                      include_tomograms=include, exclude_tomograms=exclude)
+        raise click.ClickException(explain_missing_anywhere(probe, feature, clauses) + extra)
 
     # For `peak`, share one histogram range across every class so the peaks are
     # directly comparable (matching how the published scripts fixed the range).

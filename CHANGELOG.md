@@ -11,6 +11,17 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
 (not the triangle) as the unit of replication.
 
 ### Added
+- Mistakes in a statistics config stop with an explanation instead of running wrongly
+  or producing empty output. Unknown settings in `comparison`, `analyses`, `statistics`
+  and `datasets` entries are errors with a did-you-mean suggestion (a misspelled
+  `filter:` used to run the analysis unfiltered). A feature, class or filter column the
+  data does not have names what each class does have and the closest match
+  (`compare_batch`, `compare`, `violin`), all problems reported at once; a missing
+  comparison group lists the defined groups, or shows a starter `groups:` block.
+  Backed by `Dataset.columns` / `MultiDataset.columns` (header-only reads) and
+  `dataset.explain_missing`.
+- `compare_batch` prints the per-tomogram summary tests for condition analyses (they
+  were only in `tests.csv`), and `compare` / `compare_batch` mark exact p-values.
 - `compare_batch` analyses with `compare: classes` compare membrane classes against each
   other within one condition (e.g. OMM vs IMM vs ER in vehicle cells). Because every
   tomogram contributes each class, the tests are paired: Wilcoxon signed-rank and paired
@@ -159,6 +170,14 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
   order is unchanged, so positional readers are unaffected.
 
 ### Fixed
+- `compare_batch` `statistic: peak` without a `range` binned each tomogram over its own
+  min..max, so per-tomogram peaks were read off different bins; it now uses one range
+  over every tomogram, as `violin` does. Analyses that set `range` are unchanged.
+- `permutation_test` scores every split of the blocks when there are no more than
+  `reps` of them, so small designs get exact p-values; a Monte Carlo estimate could fall
+  below the design's floor (e.g. p = 0.020 with a 4-vs-4 floor of 0.029). Pass
+  `exact=False` (or `comparison.exact: false`) to reproduce earlier sampled results.
+- Filters accept spaces around the colon and the operator (`IMM:OMM_dist > 40`).
 - `pairwise_tests` reports Mann-Whitney p = 1 ("ns") when every value in both groups is
   identical. scipy >= 1.18 returns NaN there (older versions returned 1.0), which would
   have turned those cells into "n/a" depending on the installed scipy.

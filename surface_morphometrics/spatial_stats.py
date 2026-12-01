@@ -486,7 +486,7 @@ def intraclass_correlation(values, groups):
 
 def permutation_test(unit_values, unit_conditions, statistic="ks",
                      unit_weights=None, strata=None, reps=2000, seed=0,
-                     grid_points=4096):
+                     grid_points=4096, exact=None):
     """Two-condition comparison whose p-value treats a chosen level as the unit.
 
     Each "unit" is one surface (a whole tomogram, or one connected component/organelle
@@ -510,7 +510,13 @@ def permutation_test(unit_values, unit_conditions, statistic="ks",
     per condition the naive version takes ~40 minutes per comparison, this takes seconds.
     See :func:`_shared_grid` for why the resulting statistic stays a valid test.
 
-    Returns a dict: statistic, observed, p_value, condition_a/b, n_units_a/b,
+    When the number of distinct splits of the blocks between the two conditions is no
+    larger than `reps` (e.g. 70 for 4 vs 4 tomograms), every split is scored and the
+    p-value is exact (`exact` True); otherwise `reps` random splits are drawn. Pass
+    ``exact=False`` to always sample (reproduces results from before exact enumeration
+    was added); ``exact=True`` enumerates however many splits there are.
+
+    Returns a dict: statistic, observed, p_value, exact, condition_a/b, n_units_a/b,
     n_blocks_a/b, reps, min_possible_p -- the smallest p-value the design can produce:
     1 / C(n_blocks, n_blocks_a), or 2 / C(...) when the two conditions have the same
     number of blocks (then swapping the labels gives the same symmetric statistic, so
@@ -577,23 +583,40 @@ def permutation_test(unit_values, unit_conditions, statistic="ks",
 
     observed = pooled_stat(blocks_a, blocks_b)
 
-    rng = np.random.default_rng(seed)
+    # Few blocks -> few distinct splits: score every one, so the p-value is exact (and
+    # can never fall below the design's floor, as a Monte Carlo estimate can).
+    n_splits = comb(len(all_blocks), n_blocks_a)
+    exact = (n_splits <= reps) if exact is None else bool(exact)
     ge = 0
-    for _ in range(reps):
-        order = rng.permutation(len(all_blocks))
-        pa = [all_blocks[j] for j in order[:n_blocks_a]]
-        pb = [all_blocks[j] for j in order[n_blocks_a:]]
-        if pooled_stat(pa, pb) >= observed - 1e-12:
-            ge += 1
+    if exact:
+        from itertools import combinations as _combinations
+        everyone = range(len(all_blocks))
+        for chosen in _combinations(everyone, n_blocks_a):
+            picked = set(chosen)
+            pa = [all_blocks[j] for j in chosen]
+            pb = [all_blocks[j] for j in everyone if j not in picked]
+            if pooled_stat(pa, pb) >= observed - 1e-12:
+                ge += 1
+        p_value, used = ge / n_splits, n_splits
+    else:
+        rng = np.random.default_rng(seed)
+        for _ in range(reps):
+            order = rng.permutation(len(all_blocks))
+            pa = [all_blocks[j] for j in order[:n_blocks_a]]
+            pb = [all_blocks[j] for j in order[n_blocks_a:]]
+            if pooled_stat(pa, pb) >= observed - 1e-12:
+                ge += 1
+        p_value, used = (1 + ge) / (1 + reps), reps
     return {
         "statistic": statistic,
         "observed": observed,
-        "p_value": (1 + ge) / (1 + reps),
+        "p_value": p_value,
+        "exact": exact,
         "condition_a": ca, "condition_b": cb,
         "n_units_a": sum(1 for c in conditions if c == ca),
         "n_units_b": sum(1 for c in conditions if c == cb),
         "n_blocks_a": n_blocks_a, "n_blocks_b": len(blocks_b),
-        "reps": reps,
+        "reps": used,
         "min_possible_p": (2.0 if n_blocks_a == len(blocks_b) else 1.0)
                           / comb(len(all_blocks), n_blocks_a),
     }

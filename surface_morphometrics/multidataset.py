@@ -46,6 +46,8 @@ from glob import glob
 from .dataset import Dataset, PickleDataset
 
 SEP = "/"
+DATASET_KEYS = ("work_dir", "seg_dir", "pickle", "groups", "include_tomograms",
+                "exclude_tomograms", "classes", "radius_hit", "optional")
 SOURCE_GROUP = "dataset"
 
 
@@ -93,6 +95,13 @@ class MultiDataset:
             cache = stats_cfg.get("cache", False) if isinstance(stats_cfg, dict) else False
         default_labels = _config_labels(config)
         radius_hit = (config.get("curvature_measurements") or {}).get("radius_hit", 9)
+
+        from .config_utils import unknown_keys
+        problems = []
+        for source, entry in entries.items():
+            problems += unknown_keys(entry or {}, DATASET_KEYS, f"dataset `{source}`")
+        if problems:
+            raise ValueError("\n  ".join(["fix these settings first:"] + problems))
 
         members = {}
         for source, entry in entries.items():
@@ -143,6 +152,15 @@ class MultiDataset:
             if value not in seen:
                 seen.append(value)
         return seen
+
+    def columns(self, label):
+        """{column: number of surfaces that have it} for one class, over every member."""
+        counts = {}
+        for ds in self.members.values():
+            if label in ds.labels:
+                for col, n in ds.columns(label).items():
+                    counts[col] = counts.get(col, 0) + n
+        return counts
 
     def __len__(self):
         return sum(len(ds) for ds in self.members.values())

@@ -55,7 +55,8 @@ applied to a surface *before* its feature is area-weighted-summarized. The canon
 is isolating a subcompartment — e.g. mitochondrial cristae are the IMM triangles far from
 the OMM contact site, so `IMM:OMM_dist>=20` selects them.
 
-**Syntax** (no spaces): `[CLASS:]PROPERTY OP VALUE`, with `OP` one of `>= <= == != > <`.
+**Syntax**: `[CLASS:]PROPERTY OP VALUE`, with `OP` one of `>= <= == != > <`. Spaces around
+the colon and the operator are ignored (`IMM:OMM_dist > 20` works).
 
 | Filter | Meaning |
 |---|---|
@@ -172,6 +173,11 @@ What it does, and why (see [statistics.md](statistics.md) for the full rationale
   that shuffles the condition label across tomograms. This is the one thing that makes the
   comparison honest: a pooled test with *n = triangles* would report `p < 10⁻³⁰⁰` for
   almost any pair of conditions, because neighbouring triangles are not independent.
+- **Small designs get exact p-values.** When the number of ways to split the tomograms
+  between the two conditions is no larger than `--reps` (70 for 4 vs 4, 1,365 for 4 vs 11),
+  every split is scored, so the p-value is exact and reproducible (`exact` column).
+  Larger designs sample `--reps` random splits. In `compare_batch`, `comparison.exact:
+  false` always samples, which reproduces results from before 2.0.0b7.
 - **The `floor`** is the smallest p-value the permutation could ever return given the
   number of tomograms (`1 / C(n_a+n_b, n_a)`, doubled when n_a = n_b). With 3 vs 3 tomograms it is 0.1 — so even
   perfectly separated conditions cannot beat p ≈ 0.1. The command flags when p is at the
@@ -307,7 +313,8 @@ morphometrics compare_batch study.yml --conditions Control --conditions Drug   #
 Notes on the analysis fields:
 
 - `statistic` is the per-unit summary for the violin and summary-level tests; `range` is
-  the histogram range (and the binning range for `peak`).
+  the histogram range (and the binning range for `peak`). Without a `range`, `peak` bins
+  every tomogram over one range spanning all of them, so the peaks are comparable.
 - `ci_statistic: median` makes the confidence intervals robust to a few tomograms with a
   long tail (a mean is dragged by them).
 - `distribution_test: false` skips the pooled test. It defaults to false for
@@ -375,6 +382,18 @@ p-values are adjusted for multiple comparisons, by default with Holm over the pa
 tested within each analysis; stars use the adjusted p and the raw p is kept. See
 [statistics.md](statistics.md#7-multiple-comparisons-adjust-within-a-stated-family) for
 choosing a method and family.
+
+**Mistakes are caught before anything runs.** A misspelled setting (`filter:` for
+`filters:`), a feature or class the data does not have, a filter on a column the class
+lacks, or a comparison group that is not defined each stop the run with a message that
+names what is available and the closest match, for example:
+
+```
+Error: fix these settings first:
+  unknown setting `filter` in analysis `crista_curv`. Did you mean `filters`?
+Error: these analyses would find no data:
+  analysis `a`: no column `curvedness` on IMM. Did you mean `curvedness_VV`?
+```
 
 Outputs, in the output folder: `summary.csv` (analysis × condition), `tests.csv` (one row
 per test, with a `level` column), and `<name>_violin.svg` / `<name>_hist.svg` figures

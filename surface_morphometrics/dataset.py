@@ -149,6 +149,69 @@ def assign_groups(tomograms, groups):
     return assignment
 
 
+def _listable(columns):
+    """Columns worth showing a user: drop coordinate/vector components and raw indices."""
+    skip_suffix = ("_x", "_y", "_z")
+    return sorted(c for c in columns if not c.endswith(skip_suffix) and c != "index"
+                  and not c.endswith("_index") and not c.startswith("self_id"))
+
+
+def explain_missing(ds, feature, label, clauses=(), where=""):
+    """Problems (strings) that would leave `feature` on class `label` with no data.
+
+    Checks, against the data itself: that the class exists, that its surfaces have the
+    `feature` column, and that every filter applying to it names a column it has. Each
+    message names what is available and the closest match, so a typo is fixed from the
+    error alone. Empty list = no problem found. `ds` is a Dataset or MultiDataset.
+    """
+    from .config_utils import did_you_mean
+    from .surface_filters import clauses_for_class
+
+    prefix = f"{where}: " if where else ""
+    if label not in ds.labels:
+        return [f"{prefix}class `{label}` is not one of {', '.join(ds.labels)}."
+                f"{did_you_mean(label, ds.labels)}"]
+    cols = ds.columns(label)
+    if not cols:
+        return [f"{prefix}no surface files were found for class `{label}`."]
+    problems = []
+    shown = ", ".join(_listable(cols))
+    if feature not in cols:
+        problems.append(f"{prefix}no column `{feature}` on {label}."
+                        f"{did_you_mean(feature, list(cols))} {label} has: {shown}")
+    for c in clauses or ():
+        if c["cls"] is not None and c["cls"] not in ds.labels:
+            problems.append(f"{prefix}filter `{c['spec']}` names class `{c['cls']}`, which "
+                            f"is not one of {', '.join(ds.labels)}."
+                            f"{did_you_mean(c['cls'], ds.labels)}")
+    for c in clauses_for_class(clauses or (), label):
+        if c["prop"] not in cols:
+            problems.append(f"{prefix}filter `{c['spec']}` uses `{c['prop']}`, which {label} "
+                            f"does not have.{did_you_mean(c['prop'], list(cols))}")
+    return problems
+
+
+def explain_missing_anywhere(ds, feature, clauses=()):
+    """Why `feature` yields no data on ANY class (for commands that span every class)."""
+    from .config_utils import did_you_mean
+
+    per_class = {lab: ds.columns(lab) for lab in ds.labels}
+    every = sorted({c for cols in per_class.values() for c in cols})
+    if not every:
+        return "no surface files were found for any class."
+    have = [lab for lab, cols in per_class.items() if feature in cols]
+    if not have:
+        lines = [f"no class has a `{feature}` column.{did_you_mean(feature, every)}"]
+        lines += [f"  {lab}: {', '.join(_listable(cols))}"
+                  for lab, cols in per_class.items() if cols]
+        return "\n".join(lines)
+    problems = [m for lab in have for m in explain_missing(ds, feature, lab, clauses)]
+    if problems:
+        return "\n".join(problems)
+    return (f"`{feature}` exists on {', '.join(have)}, but no triangles survived the "
+            "filters and size thresholds.")
+
+
 class SurfaceView:
     """One `(tomogram, class)` surface: its path, existence, and (lazy) dataframe."""
 
@@ -366,6 +429,22 @@ class Dataset:
             self._parquet_disabled = True
             print(f"  NOTE: parquet caching disabled ({type(exc).__name__}: {exc}). "
                   "Install pyarrow to enable it; analysis continues from the CSVs.")
+
+    def surface_columns(self, tomo, label):
+        """Column names of one surface, from its header only (no full read)."""
+        key = (tomo, label)
+        if key in self._cache:
+            return list(self._cache[key].columns)
+        return list(pd.read_csv(self.surface_path(tomo, label), nrows=0).columns)
+
+    def columns(self, label):
+        """{column: number of surfaces that have it} over this class's present surfaces."""
+        counts = {}
+        for tomo in self.tomogram_names:
+            if self.exists(tomo, label):
+                for col in self.surface_columns(tomo, label):
+                    counts[col] = counts.get(col, 0) + 1
+        return counts
 
     def to_experiment(self, name=None):
         """Materialize an `morphometrics_stats.Experiment` (loads every present surface).
@@ -587,6 +666,9 @@ class PickleDataset(Dataset):
         if not self.exists(tomo, label):
             raise KeyError(f"pickle has no surface for tomogram {tomo!r}, class {label!r}")
         return self.experiment.tomograms[tomo][label]
+
+    def surface_columns(self, tomo, label):
+        return list(self.load(tomo, label).columns)
 
     def to_experiment(self, name=None):
         return self.experiment

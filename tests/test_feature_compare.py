@@ -79,7 +79,7 @@ def test_compare_missing_group_errors(tmp_path):
     cfgp, _work = _write_grouped_run(tmp_path)
     r = _run([cfgp, "-n", "curvedness_VV", "-g", "morphology"])
     assert r.exit_code != 0
-    assert "no group 'morphology'" in r.output
+    assert "no group `morphology`" in r.output
 
 
 def test_compare_requires_two_buckets(tmp_path):
@@ -96,4 +96,7 @@ def test_compare_missing_feature_errors(tmp_path):
     cfgp, _work = _write_grouped_run(tmp_path)
     r = _run([cfgp, "-n", "no_such_feature", "-g", "condition"])
     assert r.exit_code != 0
-    assert "no surfaces" in r.output
+    assert "no class has a `no_such_feature` column" in r.output
+    assert "IMM: OMM_dist, area" in r.output            # lists what each class has
+    r = _run([cfgp, "-n", "curvedness", "-g", "condition"])
+    assert "Did you mean `curvedness_VV`?" in r.output
