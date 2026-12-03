@@ -129,7 +129,7 @@ STATISTICS_KEYS = ("filters", "include_tomograms", "exclude_tomograms", "min_tri
 _COMMON_ANALYSIS_KEYS = ("name", "compare", "feature", "statistic", "range", "filters",
                          "ci_statistic", "distribution_test", "title", "xlabel",
                          "min_triangles", "min_area", "stars", "ylim")
-CONDITION_ANALYSIS_KEYS = _COMMON_ANALYSIS_KEYS + ("class", "region")
+CONDITION_ANALYSIS_KEYS = _COMMON_ANALYSIS_KEYS + ("class", "region", "reference", "pairs")
 SUBSETS_ANALYSIS_KEYS = _COMMON_ANALYSIS_KEYS + ("subsets", "class", "region", "condition",
                                                  "reference", "pairs", "center", "colors")
 REGION_KEYS = ("class", "filters")
@@ -871,6 +871,16 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
         comp = comparison
         label = analysis.get("class")
         own_filters = list(analysis.get("filters") or [])
+        if plan.kind == "conditions" and ("pairs" in analysis or "reference" in analysis):
+            # This analysis chooses its own comparisons. Precedence: analysis `pairs` >
+            # analysis `reference` > comparison `pairs` > comparison `reference` > all;
+            # `reference: null` on an analysis means every pair.
+            comp = {k: v for k, v in comparison.items() if k not in ("pairs", "reference")}
+            if analysis.get("pairs"):
+                comp["pairs"] = analysis["pairs"]
+            reference = analysis.get("reference")
+            if reference not in run_names:
+                reference = None
         if plan.kind == "unpaired":
             subs = [x for x in plan.subsets
                     if conditions is None or x["condition"] in conditions]
@@ -1192,6 +1202,17 @@ def compare_batch_cli(configfile, only, conditions, split_components, reps, seed
             raise click.ClickException(
                 f"comparison.pairs entry {pair} must name two of the conditions {sorted(names)}")
     for a in analyses:
+        if resolve_subsets(a).kind == "conditions":
+            if a.get("reference") is not None and a["reference"] not in names:
+                raise click.ClickException(
+                    f"analysis {a['name']!r}: reference {a['reference']!r} is not one of "
+                    f"the conditions {sorted(names)}")
+            for pair in a.get("pairs") or []:
+                if not isinstance(pair, (list, tuple)) or len(pair) != 2 \
+                        or any(p not in names for p in pair):
+                    raise click.ClickException(
+                        f"analysis {a['name']!r}: pairs entry {pair} must name two of the "
+                        f"conditions {sorted(names)}")
         for sub in resolve_subsets(a).subsets:
             if sub["condition"] is not None and sub["condition"] not in buckets:
                 raise click.ClickException(
