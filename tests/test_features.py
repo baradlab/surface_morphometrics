@@ -6,7 +6,8 @@ import yaml
 from click.testing import CliRunner
 
 from surface_morphometrics import features as fx
-from surface_morphometrics.batch_compare import compare_batch_cli, resolve_subsets
+from surface_morphometrics.batch_compare import (compare_batch_cli, expand_regions,
+                                                 resolve_subsets)
 
 
 def _run_dir(tmp_path, tomos=("ctrl_ts_001", "ctrl_ts_002", "drug_ts_001", "drug_ts_002"),
@@ -88,16 +89,38 @@ def test_new_study_commented_examples_uncomment_into_valid_analyses(tmp_path):
     cfg = _run_dir(tmp_path)
     r = CliRunner().invoke(fx.new_study_cli, [cfg, "--print"])
     assert r.exit_code == 0, r.output
-    uncommented = "\n".join(line.replace("  # ", "  ", 1) if line.startswith("  # ")
-                            and not line.startswith("  # More") and not
-                            line.startswith("  # Add") else line
-                            for line in r.output.splitlines()
-                            if not line.startswith("──") and not line.startswith("Next:"))
-    analyses = yaml.safe_load(uncommented)["analyses"]
+
+    def uncomment(line):
+        if line.startswith("# regions:") or line.startswith("#   IMM_"):
+            return line[2:]
+        if line.startswith("  # ") and not line.startswith(("  # More", "  # Add",
+                                                              "  # to part")):
+            return line.replace("  # ", "  ", 1)
+        return line
+    uncommented = "\n".join(uncomment(line) for line in r.output.splitlines())
+    config = yaml.safe_load(uncommented)
+    assert config["regions"]["IMM_near_OMM"] == {"class": "IMM",
+                                                 "filters": ["IMM:OMM_dist<20"]}
+    analyses = expand_regions(config["analyses"], config["regions"])
     kinds = {resolve_subsets(a).kind for a in analyses}
     assert kinds == {"conditions", "paired"}
     split = next(a for a in analyses if a["name"].endswith("_by_omm_dist"))
-    assert split["subsets"]["Near"]["filters"] == ["IMM:OMM_dist<20"]
+    assert split["subsets"]["IMM_near_OMM"]["filters"] == ["IMM:OMM_dist<20"]
+
+
+def test_features_lists_regions_with_coverage(tmp_path):
+    cfg = _run_dir(tmp_path)
+    config = yaml.safe_load(open(cfg))
+    config["regions"] = {"Near": {"class": "IMM", "filters": ["IMM:OMM_dist<20"]},
+                         "Nowhere": {"class": "IMM", "filters": ["IMM:OMM_dist>1000"]},
+                         "Typo": {"class": "IMM", "filters": ["IMM:OMM_dst<20"]}}
+    open(cfg, "w").write(yaml.safe_dump(config))
+    r = CliRunner().invoke(fx.features_cli, [cfg])
+    assert r.exit_code == 0, r.output
+    near = next(line for line in r.output.splitlines() if line.strip().startswith("Near"))
+    assert "IMM:OMM_dist<20" in near and 25 < float(near.split("%")[0].split()[-1]) < 42
+    assert "0.0%" in r.output and "empty on 4 of 4 surfaces" in r.output
+    assert "Did you mean `OMM_dist`?" in r.output
 
 
 def test_new_study_without_clear_groups_drafts_a_class_comparison(tmp_path):

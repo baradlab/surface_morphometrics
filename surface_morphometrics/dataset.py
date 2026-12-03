@@ -160,7 +160,7 @@ def explain_missing(ds, feature, label, clauses=(), where=""):
     """Problems (strings) that would leave `feature` on class `label` with no data.
 
     Checks, against the data itself: that the class exists, that its surfaces have the
-    `feature` column, and that every filter applying to it names a column it has. Each
+    `feature` column (skipped when `feature` is None), and that every filter applying to it names a column it has. Each
     message names what is available and the closest match, so a typo is fixed from the
     error alone. Empty list = no problem found. `ds` is a Dataset or MultiDataset.
     """
@@ -176,7 +176,7 @@ def explain_missing(ds, feature, label, clauses=(), where=""):
         return [f"{prefix}no surface files were found for class `{label}`."]
     problems = []
     shown = ", ".join(_listable(cols))
-    if feature not in cols:
+    if feature is not None and feature not in cols:
         problems.append(f"{prefix}no column `{feature}` on {label}."
                         f"{did_you_mean(feature, list(cols))} {label} has: {shown}")
     for c in clauses or ():

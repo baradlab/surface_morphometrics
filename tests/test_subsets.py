@@ -66,7 +66,7 @@ def test_validate_checks_reference_and_pairs_against_subset_names():
 
 # --- end to end ---
 
-def _write(tmp_path, analyses, comparison=None):
+def _write(tmp_path, analyses, comparison=None, **extra):
     """IMM curvature is higher near the OMM (IBM) than in cristae, in every tomogram."""
     seg, work = tmp_path / "seg", tmp_path / "work"
     seg.mkdir(); work.mkdir()
@@ -87,7 +87,7 @@ def _write(tmp_path, analyses, comparison=None):
               "segmentation_values": {"OMM": 1, "IMM": 2},
               "groups": {"condition": {"Ctl": ["ctrl_*"], "Drug": ["drug_*"]}},
               "comparison": dict({"group": "condition"}, **(comparison or {})),
-              "analyses": analyses}
+              "analyses": analyses, **extra}
     cfgp = tmp_path / "study.yml"
     yaml.safe_dump(config, open(cfgp, "w"), sort_keys=False)
     return str(cfgp)

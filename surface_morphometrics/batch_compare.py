@@ -129,9 +129,10 @@ STATISTICS_KEYS = ("filters", "include_tomograms", "exclude_tomograms", "min_tri
 _COMMON_ANALYSIS_KEYS = ("name", "compare", "feature", "statistic", "range", "filters",
                          "ci_statistic", "distribution_test", "title", "xlabel",
                          "min_triangles", "min_area", "stars", "ylim")
-CONDITION_ANALYSIS_KEYS = _COMMON_ANALYSIS_KEYS + ("class",)
-SUBSETS_ANALYSIS_KEYS = _COMMON_ANALYSIS_KEYS + ("subsets", "class", "condition", "reference",
-                                                 "pairs", "center", "colors")
+CONDITION_ANALYSIS_KEYS = _COMMON_ANALYSIS_KEYS + ("class", "region")
+SUBSETS_ANALYSIS_KEYS = _COMMON_ANALYSIS_KEYS + ("subsets", "class", "region", "condition",
+                                                 "reference", "pairs", "center", "colors")
+REGION_KEYS = ("class", "filters")
 CLASS_ANALYSIS_KEYS = _COMMON_ANALYSIS_KEYS + ("classes", "condition", "reference", "pairs",
                                                "center", "colors")
 
@@ -192,11 +193,111 @@ def _as_condition_pair(row):
     return renamed
 
 
-def check_settings(comparison, analyses, statistics=None):
+def check_regions(regions):
+    """Messages for a malformed top-level `regions:` block (empty list = fine)."""
+    from .config_utils import unknown_keys
+    from .surface_filters import parse_filters
+
+    if regions is None:
+        return []
+    if not isinstance(regions, dict):
+        return ["`regions:` must map names to {class, filters}, e.g. "
+                "regions: {Crista: {class: IMM, filters: [\"IMM:OMM_dist>40\"]}}"]
+    problems = []
+    for name, body in regions.items():
+        where = f"region `{name}`"
+        if not isinstance(body, dict):
+            problems.append(f"{where} must be a mapping of class / filters")
+            continue
+        msgs = unknown_keys(body, REGION_KEYS, where)
+        for m in msgs:
+            if "`condition`" in m.split(" in ")[0]:
+                m += (" (Regions say where on the membrane; choose the condition in each "
+                      "analysis or subset.)")
+            problems.append(m)
+        if not body.get("class"):
+            problems.append(f"{where} has no `class`")
+        try:
+            parse_filters(body.get("filters"))
+        except ValueError as exc:
+            problems.append(f"{where}: {exc}")
+    return problems
+
+
+def _region(regions, name, where):
+    """The region called `name`, or a ValueError with the closest defined name."""
+    from .config_utils import did_you_mean
+    if name not in (regions or {}):
+        defined = list(regions or {})
+        have = (f" Defined regions: {', '.join(map(str, defined))}." if defined
+                else " The config has no `regions:` block.")
+        raise ValueError(f"{where}: no region named `{name}`."
+                         f"{did_you_mean(str(name), [str(d) for d in defined])}{have}")
+    return regions[name]
+
+
+def expand_regions(analyses, regions):
+    """Copies of `analyses` with named-region references written out as class + filters.
+
+    * `region: X` on an analysis sets its `class` and puts X's filters first in its own
+      `filters` (an analysis's filters add to a region's, never replace them);
+    * `subsets: [A, B]` (a list of region names) becomes {A: {region A}, B: {region B}};
+    * a subset `{region: X, ...}` takes X's class and filters, plus its own filters.
+
+    Raises ValueError for an unknown region, or a region next to an explicit `class`.
+    The result uses only the inline forms, so everything downstream is unchanged.
+    """
+    out = []
+    for i, a in enumerate(analyses or []):
+        if not isinstance(a, dict):
+            out.append(a)
+            continue
+        a = dict(a)
+        where = f"analysis `{a.get('name', f'#{i + 1}')}`"
+        if "region" in a:
+            if a.get("compare") == "classes":
+                raise ValueError(f"{where}: `region` cannot be used with `compare: "
+                                 "classes`; list regions in `subsets:` instead")
+            if a.get("class") is not None:
+                raise ValueError(f"{where}: set either `region` or `class`, not both "
+                                 "(the region already names its class)")
+            r = _region(regions, a.pop("region"), where)
+            a["class"] = r["class"]
+            a["filters"] = list(r.get("filters") or []) + list(a.get("filters") or [])
+        spec = a.get("subsets")
+        if isinstance(spec, (list, tuple)):
+            bad = [x for x in spec if not isinstance(x, str)]
+            if bad:
+                raise ValueError(f"{where}: a `subsets:` list names regions; {bad[0]!r} is "
+                                 "not a name. Use the mapping form for inline subsets.")
+            if len(set(spec)) != len(spec):
+                raise ValueError(f"{where}: `subsets:` names a region twice")
+            spec = {name: {"region": name} for name in spec}
+        if isinstance(spec, dict):
+            expanded = {}
+            for sub_name, body in spec.items():
+                if isinstance(body, dict) and "region" in body:
+                    body = dict(body)
+                    sub_where = f"{where}, subset `{sub_name}`"
+                    if body.get("class") is not None:
+                        raise ValueError(f"{sub_where}: set either `region` or `class`, "
+                                         "not both")
+                    r = _region(regions, body.pop("region"), sub_where)
+                    body["class"] = r["class"]
+                    body["filters"] = (list(r.get("filters") or [])
+                                       + list(body.get("filters") or []))
+                expanded[sub_name] = body
+            a["subsets"] = expanded
+        out.append(a)
+    return out
+
+
+def check_settings(comparison, analyses, statistics=None, regions=None):
     """Messages for misspelled or misplaced settings (empty list = all known)."""
     from .config_utils import unknown_keys
     problems = unknown_keys(comparison, COMPARISON_KEYS, "comparison")
     problems += unknown_keys(statistics, STATISTICS_KEYS, "statistics")
+    problems += check_regions(regions)
     for i, a in enumerate(analyses or []):
         if not isinstance(a, dict):
             continue
@@ -244,6 +345,22 @@ def check_against_data(ds, analyses, base_filters=None):
         else:
             problems += explain_missing(ds, a["feature"], a["class"], clauses, where)
     return list(dict.fromkeys(problems))
+
+
+def check_regions_against_data(ds, regions, base_filters=None):
+    """Messages for regions whose class or filter columns the data does not have.
+
+    Checked once per region (not once per analysis that uses it), so a typo in a region
+    is reported against the region.
+    """
+    from .dataset import explain_missing
+    from .surface_filters import parse_filters
+
+    problems = []
+    for name, r in (regions or {}).items():
+        clauses = parse_filters(list(base_filters or []) + list(r.get("filters") or []))
+        problems += explain_missing(ds, None, r["class"], clauses, f"region `{name}`")
+    return problems
 
 
 def validate_analyses(analyses):
@@ -1033,10 +1150,12 @@ def compare_batch_cli(configfile, only, conditions, split_components, reps, seed
     config = load_config(configfile)
     comparison = dict(config.get("comparison") or {})
     analyses = config.get("analyses") or []
-    problems = check_settings(comparison, analyses, config.get("statistics"))
+    regions = config.get("regions")
+    problems = check_settings(comparison, analyses, config.get("statistics"), regions)
     if problems:
         raise click.ClickException("\n  ".join(["fix these settings first:"] + problems))
     try:
+        analyses = expand_regions(analyses, regions)
         validate_analyses(analyses)
     except ValueError as exc:
         raise click.ClickException(str(exc))
@@ -1102,6 +1221,10 @@ def compare_batch_cli(configfile, only, conditions, split_components, reps, seed
     stats_cfg = config.get("statistics", {}) or {}
     base_filters = stats_cfg.get("filters", []) if isinstance(stats_cfg, dict) else []
     wanted = [a for a in analyses if not only or a["name"] in only]
+    problems = check_regions_against_data(ds, regions, base_filters)
+    if problems:
+        raise click.ClickException("\n  ".join(
+            ["these regions would find no data:"] + problems))
     problems = check_against_data(ds, wanted, base_filters)
     if problems:
         raise click.ClickException("\n  ".join(

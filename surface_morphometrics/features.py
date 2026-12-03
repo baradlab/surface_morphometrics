@@ -18,6 +18,8 @@ __license__ = "GPLv3"
 import os
 import re
 
+import numpy as np
+
 import click
 
 from .config_utils import load_config
@@ -142,8 +144,59 @@ def features_cli(configfile, all_columns):
         for col in shown:
             meaning = column_meaning(col, ds.labels)
             print(f"    {col:<22s} {cols[col]:3d}/{n_surf:<3d} {meaning}")
+    if config.get("regions"):
+        _print_regions(ds, config["regions"])
     print("\nUse these names as `class:` and `feature:` in an analysis; "
           "lengths are nm unless surfaces were made with `angstroms: true`.")
+
+
+def region_coverage(ds, region):
+    """(mean share of the class's area the region holds, surfaces with any of it, surfaces).
+
+    The share is averaged over the class's surfaces; a region that selects nothing shows
+    0% here, before any analysis runs on it.
+    """
+    from .surface_filters import filter_mask, parse_filters
+
+    clauses = parse_filters(region.get("filters"))
+    label = region["class"]
+    shares, hit, total = [], 0, 0
+    members = list(ds.members.values()) if hasattr(ds, "members") else [ds]
+    for member in members:
+        if label not in member.labels:
+            continue
+        for tomo in member.tomograms():
+            if not member.exists(tomo, label):
+                continue
+            df = member.load(tomo, label)
+            area = (df["area"].to_numpy(dtype=float) if "area" in df
+                    else np.ones(len(df)))
+            mask = filter_mask(df, clauses, label)
+            total += 1
+            if area.sum() > 0:
+                shares.append(float(area[mask].sum() / area.sum()))
+            hit += bool(mask.any())
+    return (float(np.mean(shares)) if shares else 0.0), hit, total
+
+
+def _print_regions(ds, regions):
+    from .batch_compare import check_regions
+    print("\nRegions (share of the class's area, averaged over surfaces):")
+    problems = check_regions(regions)
+    if problems:
+        print("  PROBLEM: " + "\n  PROBLEM: ".join(problems))
+        return
+    from .dataset import explain_missing
+    from .surface_filters import parse_filters
+    for name, r in regions.items():
+        filters = ", ".join(r.get("filters") or []) or "(whole class)"
+        missing = explain_missing(ds, None, r["class"], parse_filters(r.get("filters")))
+        if missing:
+            print(f"  {name:<16s} {r['class']:<6s} PROBLEM: {' '.join(missing)}")
+            continue
+        share, hit, total = region_coverage(ds, r)
+        note = "" if hit == total else f"  (empty on {total - hit} of {total} surfaces)"
+        print(f"  {name:<16s} {r['class']:<6s} {100 * share:5.1f}%  {filters}{note}")
 
 
 def _present(ds, label):
@@ -251,12 +304,19 @@ def draft_study(ds, existing_groups=None):
     filter_block = []
     if split:
         lab, col = split
+        target = col[:-len("_dist")]
+        near, far = f"{lab}_near_{target}", f"{lab}_far_from_{target}"
+        # Regions are top-level, so they go before `analyses:` (commented, like their use).
+        at = lines.index("analyses:")
+        lines[at:at] = [
+            "# Named regions: a part of one membrane, defined once and used by name in any",
+            "# analysis (`region: <name>`, or `subsets: [<name>, <name>]`). Uncomment to use.",
+            "# regions:",
+            f'#   {near}: {{class: {lab}, filters: ["{lab}:{col}<20"]}}',
+            f'#   {far}: {{class: {lab}, filters: ["{lab}:{col}>40"]}}', ""]
         filter_block = [f"  - name: {_slug(lab + '_' + first_feature)}_by_{_slug(col)}",
                         f"    feature: {first_feature}",
-                        f"    class: {lab}",
-                        "    subsets:                  # one class split by a filter, paired",
-                        f'      Near: {{filters: ["{lab}:{col}<20"]}}',
-                        f'      Far:  {{filters: ["{lab}:{col}>40"]}}']
+                        f"    subsets: [{near}, {far}]   # the regions above, paired"]
     if class_block and not two_conditions:
         lines += class_block
         class_block = []
@@ -264,7 +324,8 @@ def draft_study(ds, existing_groups=None):
         lines += ["  # " + line.strip() if i == 0 else "  #   " + line[4:]
                   for i, line in enumerate(block)]
     lines += ["", "  # More analyses your data supports -- uncomment the ones you want.",
-              "  # Add `filters: [\"IMM:OMM_dist>40\"]` to restrict one to a subcompartment."]
+              "  # Add `filters: [\"IMM:OMM_dist>40\"]` (or `region: <name>`) to restrict one",
+              "  # to part of a membrane."]
     for lab in labels:
         for col in columns[lab]:
             if lab == first_class and col == first_feature:
