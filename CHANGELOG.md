@@ -211,6 +211,12 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
   order is unchanged, so positional readers are unaffected.
 
 ### Fixed
+- In a `datasets:` config, top-level `statistics.include_tomograms` /
+  `exclude_tomograms` were silently ignored (only per-dataset lists were read). They now
+  apply to every dataset as a default, merged with each entry's own lists. The load log
+  names the dataset(s) each top-level exclude matched (`top-level exclude 'UF3' ->
+  ctrl/UF3, mut/UF3`), warns when a top-level pattern matches no tomogram in any dataset,
+  and notes a dataset left with no tomograms by the selection.
 - `compare_batch` `statistic: peak` without a `range` binned each tomogram over its own
   min..max, so per-tomogram peaks were read off different bins; it now uses one range
   over every tomogram, as `violin` does. Analyses that set `range` are unchanged.

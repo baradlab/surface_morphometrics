@@ -18,10 +18,18 @@ validated per member. Each tomogram additionally gets an implicit ``dataset`` gr
 value is its source name, so ``compare -g dataset`` compares whole runs without any
 grouping config.
 
+Selection: top-level ``statistics.include_tomograms`` / ``exclude_tomograms`` apply to
+every member as a default, merged with each entry's own lists (exclude still wins over
+include). Tomogram names are matched within each member, so a top-level name excludes that
+tomogram from *every* member that has it; the load log names the member(s) each top-level
+pattern matched and warns about patterns that match nothing anywhere.
+
 Config schema::
 
     classes: [OMM, IMM, ER]          # or segmentation_values: {OMM: 1, ...}
-    statistics: {cache: true}         # applies to every CSV member
+    statistics:                       # applies to every member
+      cache: true
+      exclude_tomograms: [UF3]        # merged with each entry's exclude_tomograms
     datasets:
       control:
         work_dir: /data/control/morphometrics/
@@ -95,6 +103,10 @@ class MultiDataset:
             cache = stats_cfg.get("cache", False) if isinstance(stats_cfg, dict) else False
         default_labels = _config_labels(config)
         radius_hit = (config.get("curvature_measurements") or {}).get("radius_hit", 9)
+        if not isinstance(stats_cfg, dict):
+            stats_cfg = {}
+        top_include = _as_list(stats_cfg.get("include_tomograms"))
+        top_exclude = _as_list(stats_cfg.get("exclude_tomograms"))
 
         from .config_utils import unknown_keys
         problems = []
@@ -107,7 +119,7 @@ class MultiDataset:
         for source, entry in entries.items():
             entry = entry or {}
             ds = _build_member(source, entry, base_dir, top_groups, default_labels,
-                               radius_hit, cache)
+                               radius_hit, cache, top_include, top_exclude)
             if ds is None:
                 if entry.get("optional"):
                     print(f"  NOTE: dataset '{source}' has neither surface CSVs nor a "
@@ -124,6 +136,7 @@ class MultiDataset:
                 print(f"  {source:16s} [{backend:6s}] {len(ds):3d} tomogram(s)")
         if not members:
             raise ValueError("no dataset in `datasets:` could be loaded")
+        _report_top_level_selection(members, top_include, top_exclude)
         return cls(members)
 
     # --- metadata ---
@@ -215,6 +228,55 @@ def _config_labels(config):
     return None
 
 
+def _as_list(value):
+    """A config include/exclude value as a list (None -> [], a bare string -> [it])."""
+    if not value:
+        return []
+    if isinstance(value, str):
+        return [value]
+    return list(value)
+
+
+def _merge(top, own):
+    """Top-level patterns followed by the entry's own, without duplicates."""
+    merged = list(top)
+    merged += [p for p in _as_list(own) if p not in merged]
+    return merged or None
+
+
+def _report_top_level_selection(members, top_include, top_exclude):
+    """Say which member(s) each top-level include/exclude pattern matched.
+
+    Top-level selection is matched against every member's tomogram names, so the load log
+    makes the effect explicit, and a pattern that matches no tomogram in any member --
+    usually a typo or a name that belongs to a dataset no longer in the config -- warns.
+    """
+    from .surface_selection import _matches_any
+    if not (top_include or top_exclude):
+        return
+    every = {s: list(ds.tomograms()) + list(ds.excluded_tomograms)
+             for s, ds in members.items()}
+    for source, ds in members.items():
+        if not ds.tomograms() and ds.excluded_tomograms:
+            print(f"  NOTE: dataset '{source}' has no tomograms left after the "
+                  "top-level + per-dataset include/exclude selection.")
+    excluded = {s: list(ds.excluded_tomograms) for s, ds in members.items()}
+    for kind, patterns, pool in (("include_tomograms", top_include, every),
+                                 ("exclude_tomograms", top_exclude, excluded)):
+        for pattern in patterns:
+            hits = [f"{s}{SEP}{t}" for s, names in pool.items()
+                    for t in names if _matches_any(t, [pattern])]
+            if not any(_matches_any(t, [pattern]) for names in every.values()
+                       for t in names):
+                print(f"  WARNING: top-level statistics.{kind} entry {pattern!r} matches "
+                      "no tomogram in any dataset.")
+            elif kind == "exclude_tomograms":
+                print(f"  top-level exclude {pattern!r} -> {', '.join(hits)}")
+            else:
+                print(f"  top-level include {pattern!r} matches {len(hits)} tomogram(s) "
+                      f"in {', '.join(sorted({h.split(SEP)[0] for h in hits}))}")
+
+
 def _resolve(path, base_dir):
     if not path:
         return None
@@ -222,13 +284,19 @@ def _resolve(path, base_dir):
     return path if os.path.isabs(path) else os.path.join(base_dir, path)
 
 
-def _build_member(source, entry, base_dir, top_groups, default_labels, radius_hit, cache):
-    """One member Dataset from a `datasets:` entry, or None if it has no data."""
+def _build_member(source, entry, base_dir, top_groups, default_labels, radius_hit, cache,
+                  top_include=(), top_exclude=()):
+    """One member Dataset from a `datasets:` entry, or None if it has no data.
+
+    `top_include` / `top_exclude` are the config's top-level ``statistics`` selection,
+    merged in front of the entry's own lists.
+    """
     groups = dict(top_groups)
     groups.update(entry.get("groups") or {})
     labels = list(entry["classes"]) if entry.get("classes") else default_labels
     rh = entry.get("radius_hit", radius_hit)
-    include, exclude = entry.get("include_tomograms"), entry.get("exclude_tomograms")
+    include = _merge(top_include, entry.get("include_tomograms"))
+    exclude = _merge(top_exclude, entry.get("exclude_tomograms"))
 
     work_dir = _resolve(entry.get("work_dir"), base_dir)
     if work_dir and not work_dir.endswith("/"):

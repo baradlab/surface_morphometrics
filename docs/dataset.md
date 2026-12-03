@@ -217,6 +217,7 @@ treatment dataset, a mutant segmented months later — each with its own `work_d
 classes: [OMM, IMM, ER]          # (or segmentation_values:) -- needed to parse CSV names
 statistics:
   cache: true                    # parquet cache under each work_dir
+  exclude_tomograms: [ts_bad]    # every dataset; merged with each entry's own list
 datasets:
   control:
     work_dir: /data/control/morphometrics/
@@ -254,6 +255,15 @@ How it behaves:
 - **Metadata.** Each entry's `groups:` is merged over any top-level `groups:` and validated
   per dataset (every tomogram in exactly one bucket). Every tomogram also carries an
   implicit **`dataset`** group whose value is its dataset name.
+- **Selection.** Top-level `statistics.include_tomograms` / `exclude_tomograms` apply to
+  every dataset as a default, merged with that entry's own `include_tomograms` /
+  `exclude_tomograms` (exclude still wins over include). Names are matched within each
+  dataset, so a top-level `exclude_tomograms: [ts_005]` drops `ts_005` from *every*
+  dataset that has one; to drop it from only one, put it on that entry. The load log says
+  which dataset(s) each top-level exclude matched, warns about a top-level pattern that
+  matches no tomogram anywhere (usually a typo), and notes any dataset the selection
+  leaves empty. A top-level `include_tomograms` likewise restricts every dataset; an
+  entry's own include patterns are added to it, not substituted for it.
 - Entry keys: `work_dir`, `seg_dir`, `pickle`, `groups`, `include_tomograms`,
   `exclude_tomograms`, `classes`, `radius_hit`, `optional`.
 

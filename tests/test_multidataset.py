@@ -231,3 +231,70 @@ def test_compare_conditions_picks_two_of_many(tmp_path):
     assert r.exit_code == 0, r.output
     df = pd.read_csv(glob.glob(str(tmp_path / "*_condition_compare.csv"))[0])
     assert set(df["condition_b"]) == {"Third"} and set(df["n_blocks_b"]) == {2}
+
+
+# --- top-level statistics include/exclude in a datasets config ---
+
+def _three_source_config(tmp_path, statistics, old_exclude=None):
+    _write_work_dir(tmp_path / "ctrl", ["UF3", "C1", "TE1"], 0.04)
+    _write_work_dir(tmp_path / "mut", ["UF3", "M1"], 0.05, seed=2)
+    _write_pickle(tmp_path / "legacy.pkl", ["P1", "P2", "TE1"], 0.06)
+    old = {"pickle": "legacy.pkl"}
+    if old_exclude:
+        old["exclude_tomograms"] = old_exclude
+    return {"classes": ["OMM", "IMM"], "statistics": statistics,
+            "datasets": {"ctrl": {"work_dir": "ctrl"},
+                         "mut": {"work_dir": "mut", "exclude_tomograms": ["M1"]},
+                         "old": old}}
+
+
+def test_top_level_exclude_applies_to_every_member(tmp_path, capsys):
+    config = _three_source_config(tmp_path, {"exclude_tomograms": ["UF3", "TE1"]},
+                                  old_exclude=["P2"])
+    md = MultiDataset.from_config(config, base_dir=str(tmp_path))
+    # Top-level exclusions hit every member that has the name; per-entry lists still apply.
+    assert md.tomograms() == ["ctrl/C1", "old/P1"]
+    assert sorted(md.excluded_tomograms) == sorted(
+        ["ctrl/UF3", "ctrl/TE1", "mut/UF3", "mut/M1", "old/P2", "old/TE1"])
+    out = capsys.readouterr().out
+    assert "top-level exclude 'UF3' -> ctrl/UF3, mut/UF3" in out
+    assert "top-level exclude 'TE1' -> ctrl/TE1, old/TE1" in out
+    assert "WARNING" not in out
+
+
+def test_top_level_include_merges_with_entry_include(tmp_path):
+    config = _three_source_config(tmp_path, {"include_tomograms": ["C*", "P*"]})
+    config["datasets"]["mut"] = {"work_dir": "mut", "include_tomograms": ["UF3"]}
+    md = MultiDataset.from_config(config, base_dir=str(tmp_path))
+    assert md.tomograms() == ["ctrl/C1", "mut/UF3", "old/P1", "old/P2"]
+
+
+def test_top_level_include_that_empties_a_member_is_noted(tmp_path, capsys):
+    config = _three_source_config(tmp_path, {"include_tomograms": ["C*"]})
+    md = MultiDataset.from_config(config, base_dir=str(tmp_path))
+    assert md.tomograms() == ["ctrl/C1"]
+    out = capsys.readouterr().out
+    assert "dataset 'mut' has no tomograms left" in out
+    assert "dataset 'old' has no tomograms left" in out
+    assert "dataset 'ctrl' has no tomograms left" not in out
+
+
+def test_top_level_selection_warns_on_unmatched_name(tmp_path, capsys):
+    config = _three_source_config(tmp_path, {"exclude_tomograms": ["UF3", "typo9"],
+                                             "include_tomograms": ["nothing*", "*"]})
+    MultiDataset.from_config(config, base_dir=str(tmp_path))
+    out = capsys.readouterr().out
+    assert "exclude_tomograms entry 'typo9' matches no tomogram in any dataset" in out
+    assert "include_tomograms entry 'nothing*' matches no tomogram in any dataset" in out
+    assert "'UF3' matches no tomogram" not in out
+
+
+def test_top_level_selection_reaches_compare_via_load_for_analysis(tmp_path):
+    config = _three_source_config(tmp_path, {"exclude_tomograms": ["UF3"]})
+    configfile = tmp_path / "study.yml"
+    configfile.write_text(yaml.safe_dump(config))
+    ds = load_for_analysis(config, str(configfile))
+    assert not any(t.endswith("/UF3") for t in ds.tomograms())
+    recs, diag = ds.collect_feature("curvedness_VV")
+    assert {"ctrl/UF3", "mut/UF3"} <= set(diag["excluded_tomograms"])
+    assert not any(r[2].endswith("/UF3") for r in recs)
