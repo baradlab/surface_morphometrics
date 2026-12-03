@@ -123,12 +123,12 @@ def _pairs(comparison, present, reference):
 
 COMPARISON_KEYS = ("group", "conditions", "reference", "pairs", "separator_after",
                    "correction", "correction_family", "reps", "seed", "output", "exact",
-                   "stars", "all_summary_pairs")
+                   "stars", "all_summary_pairs", "tests")
 STATISTICS_KEYS = ("filters", "include_tomograms", "exclude_tomograms", "min_triangles",
                    "min_area", "cache")
 _COMMON_ANALYSIS_KEYS = ("name", "compare", "feature", "statistic", "range", "filters",
                          "ci_statistic", "distribution_test", "title", "xlabel",
-                         "min_triangles", "min_area", "stars", "ylim")
+                         "min_triangles", "min_area", "stars", "ylim", "tests")
 CONDITION_ANALYSIS_KEYS = _COMMON_ANALYSIS_KEYS + ("class", "region", "reference", "pairs")
 SUBSETS_ANALYSIS_KEYS = _COMMON_ANALYSIS_KEYS + ("subsets", "class", "region", "condition",
                                                  "reference", "pairs", "center", "colors")
@@ -137,14 +137,85 @@ CLASS_ANALYSIS_KEYS = _COMMON_ANALYSIS_KEYS + ("classes", "condition", "referenc
                                                "center", "colors")
 
 
-STARS = ("mwu", "ttest", "none")
+STARS = ("mwu", "ttest", "none", "mann_whitney", "welch", "wilcoxon", "paired_t")
+
+# The statistical tests an analysis can run (`tests:`), the comparisons each applies to,
+# and the tests.csv column prefix each one writes on the per-tomogram summary rows.
+TESTS = ("mann_whitney", "welch", "ks_summary", "wilcoxon", "paired_t", "permutation")
+TEST_ALIASES = {"mwu": ("mann_whitney",), "ttest": ("welch", "paired_t"),
+                "ks": ("ks_summary",), "t_test": ("welch", "paired_t")}
+_APPLICABLE = {"conditions": ("mann_whitney", "welch", "ks_summary", "permutation"),
+               "paired": ("wilcoxon", "paired_t", "permutation")}
+_TEST_COLUMNS = {"mann_whitney": "mwu_", "welch": "ttest_", "ks_summary": "ks_",
+                 "wilcoxon": "wilcoxon_", "paired_t": "ttest_rel_"}
+# A `stars` choice -> the test it draws, for condition / paired analyses.
+_STAR_TEST = {"mwu": ("mann_whitney", "wilcoxon"), "ttest": ("welch", "paired_t"),
+              "mann_whitney": ("mann_whitney", "wilcoxon"), "wilcoxon": ("mann_whitney",
+                                                                         "wilcoxon"),
+              "welch": ("welch", "paired_t"), "paired_t": ("welch", "paired_t")}
+
+
+def selected_tests(analysis, comparison=None):
+    """The tests this analysis runs: its `tests`, else comparison.tests, else all.
+
+    Names may be long (`mann_whitney`) or the short column names (`mwu`, `ttest`, `ks`).
+    Tests that do not apply to this kind of comparison are ignored (e.g. `wilcoxon` in a
+    condition analysis). Raises ValueError for an unknown name or when nothing applies.
+    `distribution_test: false` (or a `std` summary) leaves out `permutation`.
+    """
+    from .config_utils import did_you_mean
+    name = analysis.get("name", "?")
+    raw = analysis.get("tests", (comparison or {}).get("tests"))
+    kind = "paired" if resolve_subsets(analysis).kind == "paired" else "conditions"
+    if raw is None:
+        chosen = list(TESTS)
+    else:
+        if isinstance(raw, str):
+            raw = [raw]
+        if not isinstance(raw, (list, tuple)):
+            raise ValueError(f"analysis {name!r}: `tests` must be a list, e.g. "
+                             "[mann_whitney, permutation]")
+        chosen = []
+        for t in raw:
+            if t in TESTS:
+                chosen.append(t)
+            elif t in TEST_ALIASES:
+                chosen += TEST_ALIASES[t]
+            else:
+                raise ValueError(f"analysis {name!r}: unknown test `{t}`."
+                                 f"{did_you_mean(str(t), list(TESTS) + list(TEST_ALIASES))}"
+                                 f" Tests: {', '.join(TESTS)}.")
+    applicable = [t for t in _APPLICABLE[kind] if t in chosen]
+    stat = analysis.get("statistic", DEFAULT_STATISTIC)
+    if not analysis.get("distribution_test", stat != "std") and "permutation" in applicable:
+        applicable.remove("permutation")
+    if not applicable:
+        what = ("a paired (class / region) comparison" if kind == "paired"
+                else "a condition comparison")
+        raise ValueError(f"analysis {name!r}: none of its tests apply to {what}; choose "
+                         f"from {', '.join(_APPLICABLE[kind])}.")
+    return applicable
+
+
+def _drop_unselected(rows, tests, kind):
+    """Remove the columns of summary-level tests that were not selected (in place).
+
+    Each test's p-values are corrected on their own, so removing one never changes
+    another's adjusted p.
+    """
+    drop = [t for t in _APPLICABLE[kind] if t != "permutation" and t not in tests]
+    for r in rows:
+        for key in list(r):
+            for t in drop:
+                prefix = _TEST_COLUMNS[t]
+                if key.startswith(prefix) and not (t == "welch"
+                                                   and key.startswith("ttest_rel_")):
+                    del r[key]
+                    break
+    return rows
 # Per-tomogram summary when an analysis gives none. `median` needs no histogram range and
 # is robust to long tails; `peak` (the histogram mode) stays available.
 DEFAULT_STATISTIC = "median"
-# The per-tomogram test each `stars` choice reads, for condition / paired-class analyses.
-_STAR_COLUMNS = {"conditions": {"mwu": "mwu_stars", "ttest": "ttest_stars"},
-                 "classes": {"mwu": "wilcoxon_stars", "ttest": "ttest_rel_stars"}}
-
 
 def star_column(analysis, comparison):
     """The tests.csv star column to draw on this analysis's violin, or None for no stars.
@@ -158,7 +229,23 @@ def star_column(analysis, comparison):
     if choice in (None, "none", False):
         return None
     paired = resolve_subsets(analysis).kind == "paired"
-    return _STAR_COLUMNS["classes" if paired else "conditions"][choice]
+    test = _STAR_TEST[choice][1 if paired else 0]
+    return _TEST_COLUMNS[test] + "stars"
+
+
+def check_stars_against_tests(analysis, comparison):
+    """Error message if this analysis's stars would come from a test it does not run."""
+    choice = analysis.get("stars", comparison.get("stars", "none"))
+    if choice in (None, "none", False):
+        return None
+    paired = resolve_subsets(analysis).kind == "paired"
+    test = _STAR_TEST[choice][1 if paired else 0]
+    tests = selected_tests(analysis, comparison)
+    if test not in tests:
+        return (f"analysis {analysis['name']!r}: stars `{choice}` come from the {test} test, "
+                f"which this analysis does not run (tests: {', '.join(tests)}). Add it to "
+                "`tests`, or choose other stars.")
+    return None
 
 
 def _draw_violins(jobs):
@@ -597,7 +684,8 @@ def _overlap_warnings(ds, subsets, clauses_by, data, feature, log):
 
 def _run_paired_analysis(ds, analysis, plan, group, output_dir, base_filters=None,
                          split_components=False, reps=5000, seed=0, plots=True,
-                         correction="holm", log=print, violins=None, star_col=None):
+                         correction="holm", log=print, violins=None, star_col=None,
+                         tests=None):
     """Paired comparison of subsets measured in the same tomograms.
 
     Subsets differ by class (OMM vs IMM) and/or filters (IBM vs cristae of the IMM).
@@ -720,17 +808,17 @@ def _run_paired_analysis(ds, analysis, plan, group, output_dir, base_filters=Non
         violin_job["rows"] = summary_tests
     if correction:
         apply_correction(summary_tests, correction, pcols=("wilcoxon_p", "ttest_rel_p"))
+    tests = tests or selected_tests(analysis)
+    _drop_unselected(summary_tests, tests, "paired")
     for row in summary_tests:
         row.update({"analysis": name, "level": "per_tomogram_paired_summary",
                     "feature": feature, "condition": condition or "all"})
         test_rows.append(row)
-        adj = (f" ({correction}-adj {row['wilcoxon_p_adj']:.3g})"
-               if "wilcoxon_p_adj" in row else "")
         log(f"  {row['subset_a']} vs {row['subset_b']} (per-tomogram {stat}, "
-            f"{row['n_pairs']} pairs): diff {row['mean_diff']:.4g}, "
-            f"Wilcoxon p={row['wilcoxon_p']:.3g}{adj}")
+            f"{row['n_pairs']} pairs): diff {row['mean_diff']:.4g}"
+            + _log_tests(row, correction))
 
-    if not analysis.get("distribution_test", stat != "std"):
+    if "permutation" not in tests:
         log("  (distribution-level permutation skipped: this analysis compares a "
             "per-tomogram summary, not the pooled distribution)")
         return summary_rows, test_rows
@@ -860,7 +948,8 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
                 ds, analysis, plan, group, output_dir, base_filters=base_filters,
                 split_components=split_components, reps=reps, seed=seed, plots=plots,
                 correction=correction if correction_family == "analysis" else None,
-                log=log, violins=violins, star_col=star_column(analysis, comparison))
+                log=log, violins=violins, star_col=star_column(analysis, comparison),
+                tests=selected_tests(analysis, comparison))
             summary_rows.extend(s_rows)
             test_rows.extend(t_rows)
             continue
@@ -978,6 +1067,8 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
                          or frozenset((row["class_a"], row["class_b"])) in wanted_set]
         if correction_family == "analysis":
             apply_correction(summary_tests, correction)
+        tests = selected_tests(analysis, comparison)
+        _drop_unselected(summary_tests, tests, "conditions")
         if violin_job is not None:
             # Brackets only for the comparisons the design asks for (reference / pairs).
             violin_job["rows"] = [r for r in summary_tests
@@ -986,19 +1077,19 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
         for row in summary_tests:
             row.update({"analysis": name, "level": f"per_{unit_word}_summary"})
             test_rows.append(row)
-            adj = (f" ({correction}-adj {row['mwu_p_adj']:.3g})"
-                   if "mwu_p_adj" in row else "")
             log(f"  {row['condition_a']} vs {row['condition_b']} (per-{unit_word} {stat}): "
-                f"{row['mean_a']:.4g} vs {row['mean_b']:.4g}, "
-                f"Mann-Whitney p={row['mwu_p']:.3g}{adj}")
+                f"{row['mean_a']:.4g} vs {row['mean_b']:.4g}" + _log_tests(row, correction))
 
         # ---- pooled-distribution level ----
         # The pooled distributions do not depend on `statistic`, so a spread (`std`)
         # analysis would only duplicate the location analysis on the same feature+filter
         # under a misleading name; its comparison lives at the summary level above.
-        if not analysis.get("distribution_test", stat != "std"):
-            log("  (distribution-level permutation skipped: this analysis compares a "
-                "per-unit summary, not the pooled distribution)")
+        if "permutation" not in tests:
+            log("  (distribution-level permutation skipped: "
+                + ("not in this analysis's `tests`)" if analysis.get("distribution_test",
+                                                                     stat != "std")
+                   else "this analysis compares a per-unit summary, not the pooled "
+                        "distribution)"))
             continue
 
         pairs = wanted
@@ -1231,6 +1322,14 @@ def compare_batch_cli(configfile, only, conditions, split_components, reps, seed
 
     if comparison.get("stars", "none") not in STARS:
         raise click.ClickException(f"comparison.stars must be one of {STARS}")
+    for a in analyses:
+        try:
+            selected_tests(a, comparison)
+            msg = check_stars_against_tests(a, comparison)
+        except ValueError as exc:
+            raise click.ClickException(str(exc))
+        if msg:
+            raise click.ClickException(msg)
     from .morphometrics_stats import CORRECTIONS
     corr = correction or comparison.get("correction", "holm")
     fam = correction_family or comparison.get("correction_family", "analysis")
@@ -1265,6 +1364,34 @@ def compare_batch_cli(configfile, only, conditions, split_components, reps, seed
 # ---------------------------------------------------------------------------
 
 _CUTOFFS = "**** p < 0.001, *** p < 0.005, ** p < 0.01, * p < 0.05"
+
+
+# Summary-level tests in the order the log and report mention them, with their names.
+_SUMMARY_TEST_NAMES = (("mwu_p", "Mann-Whitney"), ("ttest_p", "Welch t-test"),
+                       ("ks_p", "KS"), ("wilcoxon_p", "Wilcoxon signed-rank"),
+                       ("ttest_rel_p", "paired t-test"))
+
+
+def _log_tests(row, correction):
+    """', Mann-Whitney p=0.03 (holm-adj 0.06)' for the first summary test the row has."""
+    for pcol, label in _SUMMARY_TEST_NAMES:
+        if pcol in row:
+            adj = (f" ({correction}-adj {row[pcol + '_adj']:.3g})"
+                   if pcol + "_adj" in row else "")
+            return f", {label} p={row[pcol]:.3g}{adj}"
+    return ""
+
+
+def _report_tests(row, correction):
+    """Report phrases for the summary tests this row carries.
+
+    With the default (every test), only the primary one is shown (Mann-Whitney, or
+    Wilcoxon when paired), as before; when `tests` chose others, each chosen one is shown.
+    """
+    present = [(pcol, label) for pcol, label in _SUMMARY_TEST_NAMES if pcol in row]
+    if {"mwu_p", "ttest_p", "ks_p"} <= set(row) or {"wilcoxon_p", "ttest_rel_p"} <= set(row):
+        present = present[:1]
+    return [f"{label} " + _p_phrase(row, pcol, correction) for pcol, label in present]
 
 
 def _p_phrase(row, pcol, correction, exact=False):
@@ -1367,8 +1494,8 @@ def write_report(path, analyses, summary_rows, test_rows, correction, correction
                 lines.append(f"  {r['subset_a']} vs {r['subset_b']}: {r['mean_a']:.4g} vs "
                              f"{r['mean_b']:.4g} ({direction}; {r['n_pairs']} tomograms "
                              "with both)")
-                lines.append(f"    Per-tomogram {stat}s, paired: Wilcoxon signed-rank "
-                             + _p_phrase(r, "wilcoxon_p", correction))
+                for phrase in _report_tests(r, correction):
+                    lines.append(f"    Per-tomogram {stat}s, paired: {phrase}")
                 pr = pooled.get(frozenset((r["subset_a"], r["subset_b"])))
                 if pr is not None:
                     ci = (f"; {pr['ci_statistic']} difference {pr['diff']:.4g} "
@@ -1406,9 +1533,9 @@ def write_report(path, analyses, summary_rows, test_rows, correction, correction
                              f"{cb} higher" if mb > ma else "no difference")
                 lines.append(f"  {ca} vs {cb}: {ma:.4g} vs {mb:.4g} ({direction}; "
                              f"{int(r['n_a'])} vs {int(r['n_b'])} tomograms)")
-                lines.append(f"    Per-tomogram {stat}s: Mann-Whitney "
-                             + _p_phrase(r, "mwu_p", correction))
-                if min(r["n_a"], r["n_b"]) < 3:
+                for phrase in _report_tests(r, correction):
+                    lines.append(f"    Per-tomogram {stat}s: {phrase}")
+                if min(r["n_a"], r["n_b"]) < 3 and "mwu_p" in r:
                     lines.append("      With fewer than 3 tomograms in a group, this test "
                                  "cannot reach significance.")
                 pr = pooled.get(pair)
