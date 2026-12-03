@@ -300,6 +300,8 @@ comparison:
     - Mutant negative
     - Mutant positive
   reference: Control               # optional: test each condition vs this one only (both levels)
+  # within: morphology             # optional: compare only inside each level of this group
+  # tests: [mann_whitney, permutation]   # optional: run only these tests (default: all)
   correction: holm                 # optional: holm (default) | fdr_bh | bonferroni | none
   correction_family: analysis      # optional: analysis (default) | batch
   stars: mwu                       # optional: mwu | ttest | none (default) -- see below
@@ -457,12 +459,117 @@ Details of the paired tests:
   `class_a`/`class_b`, `filter_a`/`filter_b` describe each side). Condition comparisons
   name their pair `condition_a`/`condition_b`.
 
-For a factorial design (e.g. treatment × morphology), make one group whose buckets are the
-cells of the design and list the comparisons you want in `pairs:`. The worked example in
-[`examples/mitochondria/`](../examples/mitochondria/) ports the paper's 974-line
-`mitochondria_statistics.py` this way: a study config for every feature comparison, plus a
-short script for per-tomogram quantities (surface areas, contact-site fractions) and 2D
-histograms.
+### Named regions: define a part of a membrane once (`regions:`)
+
+A study usually compares the same subcompartments on many features (curvature, spacing,
+verticality, angle to the OMM). Define each one once, at the top level, and use it by name:
+
+```yaml
+regions:
+  IBM:      {class: IMM, filters: ["IMM:OMM_dist<19"]}
+  Junction: {class: IMM, filters: ["IMM:OMM_dist>19", "IMM:OMM_dist<40"]}
+  Crista:   {class: IMM, filters: ["IMM:OMM_dist>40"]}
+
+analyses:
+  # Regions against each other, within one condition (paired)
+  - {name: imm_regions, feature: curvedness_VV, condition: Vehicle,
+     subsets: [IBM, Junction, Crista]}
+
+  # One region across conditions (unpaired)
+  - {name: crista_curvature, feature: curvedness_VV, region: Crista}
+
+  # A region plus an extra filter for this analysis only
+  - {name: crista_spacing, feature: self_dist_min, region: Crista,
+     filters: ["IMM:self_id_min!=-1"]}
+
+  # Named and inline subsets together
+  - name: crista_vs_omm
+    feature: curvedness_VV
+    condition: Vehicle
+    subsets:
+      Crista: {region: Crista}
+      OMM:    {class: OMM}
+```
+
+- A region is a `class` plus optional `filters`. It cannot set a condition: a region says
+  *where on the membrane*; which cells to compare is chosen per analysis, from `groups:`.
+- `region: X` on an analysis stands in for its `class` and `filters`. `subsets: [A, B]`
+  (a list of names) compares regions; in the mapping form a subset may say `{region: X}`.
+- An analysis's or subset's own `filters` **add to** the region's; they never replace them.
+  For a different definition, define another region.
+- The region's name is what appears in `summary.csv`, `tests.csv`, the violins and the
+  report; its filters stay in the `filter` columns.
+- An unknown region name stops the run with the closest defined name. A region's class
+  and filter columns are checked against the data once, and a problem names the region.
+- `morphometrics features` lists each region with the share of its class's area it
+  holds, so a region that selects nothing shows up before any analysis runs.
+
+### Choosing which comparisons and tests run
+
+By default every pair of conditions is compared, with every test. Three settings narrow
+the comparisons; each works in `comparison:` (for every analysis) and on an analysis
+(for that one only):
+
+| Setting | Compares |
+|---|---|
+| `reference: X` | each condition (or subset) against X only |
+| `pairs: [[A, B], [C, D]]` | exactly these pairs |
+| `within: <group>` | conditions only among tomograms that share a level of another group |
+| *(none)* | every pair |
+
+An analysis's own setting wins: analysis `pairs` > analysis `reference` > comparison
+`pairs` > comparison `reference` > every pair. `reference: null` on an analysis means
+every pair for that analysis even when the comparison block sets one.
+
+**`within:`** handles designs such as treatment × morphology, where treatment should be
+compared only among cells of the same morphology:
+
+```yaml
+groups:
+  condition:  {Vehicle: ["U*"], Tg: ["T*"]}
+  morphology: {elongated: rest, fragmented: ["?F*"]}
+
+comparison:
+  group: condition
+  reference: Vehicle
+  within: morphology      # Tg vs Vehicle among elongated cells, then among fragmented
+```
+
+- Each condition × level gets its own violin, grouped by level with a dashed line between
+  groups; significance brackets join conditions within a level only.
+- `reference` / `pairs` apply inside each level. A level where fewer than two conditions
+  have tomograms is skipped, with a note.
+- Rows in `summary.csv` and `tests.csv` gain a `within` column (`morphology=fragmented`),
+  and the report has one block per level.
+- All of an analysis's tests across levels are **one correction family**: splitting by
+  morphology does not reduce the correction.
+- `within` does not apply to paired (class / region) analyses, which already look inside
+  one condition (choose it with `condition:`).
+
+This replaces building one combined bucket per cell of the design (`Veh elongated`,
+`Tg elongated`, ...) in every dataset and listing the pairs by hand; it gives the same
+numbers. The worked example in [`examples/mitochondria/`](../examples/mitochondria/) ports
+the paper's 974-line `mitochondria_statistics.py` this way, with named regions for the
+subcompartments: a study config for every feature comparison, plus a short script for
+per-tomogram quantities (surface areas, contact-site fractions) and 2D histograms.
+
+**`tests:`** chooses the statistical tests, in `comparison:` or per analysis:
+
+| Name | Level | Applies to |
+|---|---|---|
+| `mann_whitney` (alias `mwu`) | per-tomogram summary | condition comparisons |
+| `welch` | per-tomogram summary | condition comparisons |
+| `ks_summary` (alias `ks`) | per-tomogram summary | condition comparisons |
+| `wilcoxon` | per-tomogram summary | paired subsets |
+| `paired_t` | per-tomogram summary | paired subsets |
+| `permutation` | whole distribution | both (unpaired or paired form chosen automatically) |
+
+`ttest` is an alias for `welch` and `paired_t`. The default is every test. A test that
+does not apply to an analysis is ignored for it, so one list can serve condition and
+paired analyses; an analysis left with no applicable test is an error. Each test's
+p-values are corrected on their own, so leaving one out never changes another's adjusted
+p. `stars:` must name a test that runs. `distribution_test: false` is shorthand for
+leaving out `permutation`.
 
 p-values are adjusted for multiple comparisons, by default with Holm over the pairs
 tested within each analysis; stars use the adjusted p and the raw p is kept. See

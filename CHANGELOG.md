@@ -11,6 +11,20 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
 (not the triangle) as the unit of replication.
 
 ### Added
+- Named regions in `compare_batch`: a top-level `regions:` block names a class plus
+  filters once; analyses use them as `region: X` or `subsets: [A, B]` (a subset may also
+  say `{region: X}`). An analysis's filters add to a region's; regions cannot set a
+  condition. Unknown names get a suggestion, region columns are checked against the data
+  once, `features` lists each region's area coverage, and `new_study` drafts a commented
+  regions block.
+- Choosing what `compare_batch` tests: condition analyses accept their own `reference` /
+  `pairs` (overriding `comparison:`; `reference: null` means every pair); `within:
+  <group>` compares conditions only inside each level of another group (e.g. treatment
+  within morphology), with violins grouped by level, a `within` column, and one
+  correction family across levels; `tests:` selects among `mann_whitney`, `welch`,
+  `ks_summary`, `wilcoxon`, `paired_t` and `permutation` (default all; dropping a test
+  never changes another's adjusted p).
+- `violin(separator_after=...)` accepts a list of positions.
 - One structure for every comparison in `compare_batch`: an analysis compares named
   `subsets:` of triangles on one feature, and each subset sets `class`, `filters` and/or
   `condition`. Subsets that differ by condition get the unpaired tests; subsets measured
@@ -176,6 +190,11 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
   cell, numbers to 1e-12, so last-digit float noise across scipy versions passes).
 
 ### Changed
+- `examples/mitochondria/` uses `regions:` for the IBM / junction / crista split and
+  `within: morphology` instead of hand-built treatment × morphology buckets (the 24
+  analyses expand to exactly the previous ones). Its UF3 / TE1 exclusion moved onto the
+  datasets that hold them: at the top level it was silently ignored by a `datasets:`
+  config, so earlier runs of the example included both tomograms.
 - `compare_batch`'s default per-tomogram summary is `median` (was `peak`), which needs no
   histogram range and resists long tails. Analyses that set `statistic` are unchanged.
 - In `compare_batch`'s `tests.csv`, condition comparisons name their pair

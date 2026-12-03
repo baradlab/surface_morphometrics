@@ -73,7 +73,9 @@ def compare_per_tomogram(table, column, arms, pairs, colors, title, ylabel, out)
     data = [d for d in data if len(d)]
     violin(data, present, title=title, ylabel=ylabel,
            filename=os.path.join(out, f"{column}_violin.svg"),
-           custom_colors=[colors[a] for a in present], separator_after=2)
+           custom_colors=[colors[a] for a in present],
+           separator_after=[i for i in range(1, len(present))
+                            if present[i].split(" ")[-1] != present[i - 1].split(" ")[-1]])
     wanted = {frozenset(p) for p in pairs}
     rows = [r for r in pairwise_tests(data, present)
             if frozenset((r["class_a"], r["class_b"])) in wanted]
@@ -94,13 +96,23 @@ def main(configfile):
     out = os.path.join(os.path.dirname(os.path.abspath(configfile)),
                        comparison.get("output", "output_final"), "extras")
     os.makedirs(out, exist_ok=True)
+    # The study compares condition `within` morphology; these per-tomogram quantities use
+    # the same design: one violin per condition x morphology ("arm"), and each condition
+    # tested against the reference inside each morphology.
+    from surface_morphometrics.feature_compare import _group_buckets
     conds = parse_conditions(comparison, [])
-    arms = [c["name"] for c in conds]
-    colors = {c["name"]: list(to_rgba(c["color"], alpha=0.9)) for c in conds}
-    pairs = comparison["pairs"]
+    within = comparison.get("within", "morphology")
+    levels = _group_buckets(ds, within)
+    reference = comparison.get("reference", conds[0]["name"])
+    arms = [f"{c['name']} {lvl}" for lvl in levels for c in conds]
+    colors = {f"{c['name']} {lvl}": list(to_rgba(c["color"], alpha=0.9))
+              for lvl in levels for c in conds}
+    pairs = [[f"{reference} {lvl}", f"{c['name']} {lvl}"] for lvl in levels for c in conds
+             if c["name"] != reference]
 
     # --- per-tomogram areas and ER contact sites ---
     table = per_tomogram_table(ds)
+    table["arm"] = table["condition"] + " " + table[within]
     table.to_csv(os.path.join(out, "per_tomogram.csv"), index=False)
 
     for arm, sub in table.groupby("arm", sort=False):

@@ -26,8 +26,12 @@ Works on a single run (`seg_dir`/`work_dir` + `groups:`) or on several runs fede
       reference: Control            # optional: test each condition vs this one only
                                     # (both levels; all_summary_pairs: true keeps every
                                     # pair at the summary level, as before 2.0.0b7)
-      pairs: [[A, B], [C, D]]       # optional: exactly these pairs (overrides reference),
-                                    # e.g. treatment vs vehicle within each morphology
+      pairs: [[A, B], [C, D]]       # optional: exactly these pairs (overrides reference)
+      within: morphology            # optional: compare only inside each level of this
+                                    # group; one correction family across levels
+      tests: [mann_whitney, permutation]  # optional: only these tests (default: all of
+                                    # mann_whitney welch ks_summary wilcoxon paired_t
+                                    # permutation; inapplicable ones are ignored)
       separator_after: 1            # optional: dashed line after this violin
       correction: holm              # optional: holm (default) | fdr_bh | bonferroni | none
       correction_family: analysis   # optional: analysis (default) | batch
@@ -36,6 +40,9 @@ Works on a single run (`seg_dir`/`work_dir` + `groups:`) or on several runs fede
                                     # test (Wilcoxon / paired t for class analyses)
       exact: true                   # optional: false = always sample permutations
                                     # (reproduces results from before 2.0.0b7)
+    regions:                        # optional: parts of a membrane, used by name
+      Crista: {class: IMM, filters: ["IMM:OMM_dist>40"]}
+
     analyses:
       - name: imm_omm_distance      # output file stem
         class: OMM
@@ -49,6 +56,8 @@ Works on a single run (`seg_dir`/`work_dir` + `groups:`) or on several runs fede
                                     # (default false for statistic: std)
         title: OMM-IMM distance     # optional plot title / axis label
         xlabel: Distance (nm)
+        # region: Crista            # instead of class + filters (filters then add to it)
+        # reference / pairs / within / tests: as in comparison:, for this analysis only
 
 Analyses can instead compare MEMBRANE CLASSES within one condition (e.g. OMM vs IMM vs
 ER in the vehicle cells). Every tomogram carries all the classes, so this is a paired

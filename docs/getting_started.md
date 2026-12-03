@@ -73,6 +73,10 @@ analyses:
       Cristae:  {filters: ["IMM:OMM_dist>40"]}
 ```
 
+If you compare the same regions on several features, define them once under `regions:`
+and write `region: Crista` or `subsets: [Boundary, Cristae]` instead (see
+[dataset.md](dataset.md#named-regions-define-a-part-of-a-membrane-once-regions)).
+
 The first compares independent groups of tomograms. The other two compare subsets
 measured in the same tomograms, so they use paired tests, which hold the
 tomogram-to-tomogram variation fixed. You do not choose this: it follows from what the
@@ -111,6 +115,9 @@ says a p-value is at its floor, more tomograms is the only way to a stronger res
 | `filters` | analysis or subset | keep only some triangles, e.g. `["IMM:OMM_dist>40"]` |
 | `subsets` | analysis | compare classes or regions instead of conditions |
 | `reference` | `comparison:` or analysis | test everything against one condition or subset only |
+| `within` | `comparison:` or analysis | compare conditions only inside each level of another group (e.g. morphology) |
+| `regions` | top level | name parts of a membrane once; use them as `region:` or in `subsets:` |
+| `tests` | `comparison:` or analysis | run only some statistical tests |
 | `stars: mwu` | `comparison:` | significance stars on the violins |
 | `statistic` | analysis | the per-tomogram summary: `median` (default), `mean`, `peak`, `std` |
 

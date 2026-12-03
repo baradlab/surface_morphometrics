@@ -13,9 +13,6 @@
 classes: [OMM, IMM, ER]
 statistics:
   cache: true
-  # The old script skipped these by name in most sections (but not in OMM-ER distance or
-  # OMM curvature). Here the exclusion applies everywhere.
-  exclude_tomograms: [UF3, TE1]
 
 # Tomogram names encode the design: 1st letter U/T = untreated/treated, 2nd letter
 # E/F = elongated/fragmented. The old script decoded that with `key[1] == "F"` inside
@@ -27,17 +24,20 @@ datasets:
   untreated:
     work_dir: untreated/morphometrics/
     pickle: untreated.pkl
+    # The old script skipped UF3 and TE1 by name in most sections (but not in OMM-ER
+    # distance or OMM curvature). Here the exclusion applies everywhere. In a `datasets:`
+    # config, exclusions go on the dataset that holds the tomogram.
+    exclude_tomograms: [UF3]
     groups:
       condition: {Vehicle: "*"}
-      morphology: {fragmented: ["?F*"], elongated: rest}
-      arm: {"Veh fragmented": ["?F*"], "Veh elongated": rest}
+      morphology: {elongated: rest, fragmented: ["?F*"]}
   treated:
     work_dir: treated/morphometrics/
     pickle: treated.pkl
+    exclude_tomograms: [TE1]
     groups:
       condition: {Tg: "*"}
-      morphology: {fragmented: ["?F*"], elongated: rest}
-      arm: {"Tg fragmented": ["?F*"], "Tg elongated": rest}
+      morphology: {elongated: rest, fragmented: ["?F*"]}
   tggsk:
     # The cotreatment only appears in the area bar charts and 2D histograms (extras).
     work_dir: tggsk/morphometrics/
@@ -45,37 +45,38 @@ datasets:
     optional: true
     groups:
       condition: {Tg+GSK: "*"}
-      morphology: {fragmented: ["?F*"], elongated: rest}
-      arm: {"Tg+GSK fragmented": ["?F*"], "Tg+GSK elongated": rest}
+      morphology: {elongated: rest, fragmented: ["?F*"]}
 
 # --- the comparison ----------------------------------------------------------------------
 
 # The design is 2x2 (treatment x morphology); treatment is compared WITHIN each
 # morphology, which is what the old 4-column statistics()/ks_statistics() tables held.
+# `within: morphology` makes one violin per treatment x morphology, tests Tg vs Vehicle
+# among elongated cells and among fragmented cells, and corrects over both.
 comparison:
-  group: arm
+  group: condition
   conditions:
-    - {name: Veh elongated, short: "Veh-E", color: "#56B4E9"}
-    - {name: Tg elongated,  short: "Tg-E",  color: "#D55E00"}
-    - {name: Veh fragmented, short: "Veh-F", color: "#0072B2"}
-    - {name: Tg fragmented,  short: "Tg-F",  color: "#E69F00"}
-  pairs:
-    - [Veh elongated, Tg elongated]
-    - [Veh fragmented, Tg fragmented]
-  separator_after: 2
-  correction: holm             # adjust p over the two pairs within each analysis
+    - {name: Vehicle, short: Veh, color: "#0072B2"}
+    - {name: Tg, short: Tg, color: "#D55E00"}
+  reference: Vehicle
+  within: morphology
+  correction: holm             # adjust p over the two comparisons within each analysis
   reps: 5000
   output: output_final
 
-# --- analyses ----------------------------------------------------------------------------
+# --- regions -----------------------------------------------------------------------------
 # Subcompartments of the IMM by distance to the OMM (the old junction_minimum = 19 nm and
-# junction_maximum = 40 nm):
-#   IBM:      IMM:OMM_dist<19
-#   junction: IMM:OMM_dist>19 + IMM:OMM_dist<40
-#   crista:   IMM:OMM_dist>40
-#
+# junction_maximum = 40 nm), defined once and used by name below.
+regions:
+  IBM:      {class: IMM, filters: ["IMM:OMM_dist<19"]}
+  Junction: {class: IMM, filters: ["IMM:OMM_dist>19", "IMM:OMM_dist<40"]}
+  Crista:   {class: IMM, filters: ["IMM:OMM_dist>40"]}
+
+# --- analyses ----------------------------------------------------------------------------
 # `statistic` is the per-tomogram summary for the violin and summary-level tests (the old
 # statistics() call); the pooled-distribution permutation test replaces ks_statistics().
+# `region: X` uses that region's class and filters; an analysis's own `filters` add to
+# them (here: only triangles that found a partner on the same membrane).
 
 analyses:
   # Inter-membrane distances
@@ -87,14 +88,14 @@ analyses:
   # Curvedness of the whole IMM and its subcompartments, the OMM, and the ER
   - {name: imm_curvedness, class: IMM, feature: curvedness_VV, statistic: peak,
      range: [0, 0.1], title: IMM curvedness, xlabel: "Curvedness (1/nm)"}
-  - {name: ibm_curvedness, class: IMM, feature: curvedness_VV, statistic: peak,
-     range: [0, 0.1], filters: ["IMM:OMM_dist<19"],
+  - {name: ibm_curvedness, region: IBM, feature: curvedness_VV, statistic: peak,
+     range: [0, 0.1],
      title: IBM curvedness, xlabel: "Curvedness (1/nm)"}
-  - {name: junction_curvedness, class: IMM, feature: curvedness_VV, statistic: peak,
-     range: [0, 0.1], filters: ["IMM:OMM_dist>19", "IMM:OMM_dist<40"],
+  - {name: junction_curvedness, region: Junction, feature: curvedness_VV, statistic: peak,
+     range: [0, 0.1],
      title: Crista junction curvedness, xlabel: "Curvedness (1/nm)"}
-  - {name: crista_curvedness, class: IMM, feature: curvedness_VV, statistic: peak,
-     range: [0, 0.1], filters: ["IMM:OMM_dist>40"],
+  - {name: crista_curvedness, region: Crista, feature: curvedness_VV, statistic: peak,
+     range: [0, 0.1],
      title: Crista curvedness, xlabel: "Curvedness (1/nm)"}
   - {name: omm_curvedness, class: OMM, feature: curvedness_VV, statistic: peak,
      range: [0, 0.1], title: OMM curvedness, xlabel: "Curvedness (1/nm)"}
@@ -108,25 +109,25 @@ analyses:
   # the same membrane, for triangles that found a partner (self_id_min != -1).
   - {name: intra_imm_spacing, class: IMM, feature: self_dist_min, statistic: peak,
      range: [10, 40], filters: ["IMM:self_id_min!=-1"], title: Intra-IMM spacing}
-  - {name: intra_ibm_spacing, class: IMM, feature: self_dist_min, statistic: peak,
-     range: [10, 40], filters: ["IMM:self_id_min!=-1", "IMM:OMM_dist<19"],
+  - {name: intra_ibm_spacing, region: IBM, feature: self_dist_min, statistic: peak,
+     range: [10, 40], filters: ["IMM:self_id_min!=-1"],
      title: Intra-IBM spacing}
-  - {name: intra_junction_spacing, class: IMM, feature: self_dist_min, statistic: peak,
-     range: [10, 40], filters: ["IMM:self_id_min!=-1", "IMM:OMM_dist>19", "IMM:OMM_dist<40"],
+  - {name: intra_junction_spacing, region: Junction, feature: self_dist_min, statistic: peak,
+     range: [10, 40], filters: ["IMM:self_id_min!=-1"],
      title: Intra-junction spacing}
-  - {name: intra_crista_spacing, class: IMM, feature: self_dist_min, statistic: peak,
-     range: [10, 40], filters: ["IMM:self_id_min!=-1", "IMM:OMM_dist>40"],
+  - {name: intra_crista_spacing, region: Crista, feature: self_dist_min, statistic: peak,
+     range: [10, 40], filters: ["IMM:self_id_min!=-1"],
      title: Intra-crista spacing}
   - {name: inter_imm_spacing, class: IMM, feature: self_dist_far, statistic: peak,
      range: [20, 200], filters: ["IMM:self_id_min!=-1"], title: Inter-IMM spacing}
-  - {name: inter_ibm_spacing, class: IMM, feature: self_dist_far, statistic: peak,
-     range: [20, 200], filters: ["IMM:self_id_min!=-1", "IMM:OMM_dist<19"],
+  - {name: inter_ibm_spacing, region: IBM, feature: self_dist_far, statistic: peak,
+     range: [20, 200], filters: ["IMM:self_id_min!=-1"],
      title: Inter-IBM spacing}
-  - {name: inter_junction_spacing, class: IMM, feature: self_dist_far, statistic: peak,
-     range: [20, 200], filters: ["IMM:self_id_min!=-1", "IMM:OMM_dist>19", "IMM:OMM_dist<40"],
+  - {name: inter_junction_spacing, region: Junction, feature: self_dist_far, statistic: peak,
+     range: [20, 200], filters: ["IMM:self_id_min!=-1"],
      title: Inter-junction spacing}
-  - {name: inter_crista_spacing, class: IMM, feature: self_dist_far, statistic: peak,
-     range: [20, 200], filters: ["IMM:self_id_min!=-1", "IMM:OMM_dist>40"],
+  - {name: inter_crista_spacing, region: Crista, feature: self_dist_far, statistic: peak,
+     range: [20, 200], filters: ["IMM:self_id_min!=-1"],
      title: Inter-crista spacing}
 
   # Orientation relative to the growth plane. The old script recomputed this from n_v_z;
@@ -135,14 +136,14 @@ analyses:
   # location analysis covers this feature, the pooled test is switched back on.
   - {name: imm_verticality, class: IMM, feature: verticality, statistic: std,
      distribution_test: true, range: [0, 90], title: IMM verticality, xlabel: "Angle (º)"}
-  - {name: ibm_verticality, class: IMM, feature: verticality, statistic: std,
-     distribution_test: true, range: [0, 90], filters: ["IMM:OMM_dist<19"],
+  - {name: ibm_verticality, region: IBM, feature: verticality, statistic: std,
+     distribution_test: true, range: [0, 90],
      title: IBM verticality, xlabel: "Angle (º)"}
-  - {name: junction_verticality, class: IMM, feature: verticality, statistic: std,
-     distribution_test: true, range: [0, 90], filters: ["IMM:OMM_dist>19", "IMM:OMM_dist<40"],
+  - {name: junction_verticality, region: Junction, feature: verticality, statistic: std,
+     distribution_test: true, range: [0, 90],
      title: Junction verticality, xlabel: "Angle (º)"}
-  - {name: crista_verticality, class: IMM, feature: verticality, statistic: std,
-     distribution_test: true, range: [0, 90], filters: ["IMM:OMM_dist>40"],
+  - {name: crista_verticality, region: Crista, feature: verticality, statistic: std,
+     distribution_test: true, range: [0, 90],
      title: Crista verticality, xlabel: "Angle (º)"}
 
   # Angle between each IMM triangle and its nearest OMM triangle. The old script rebuilt
@@ -150,12 +151,12 @@ analyses:
   # written by distances_orientations (relative_orientation: true).
   - {name: imm_omm_angle, class: IMM, feature: OMM_orientation, statistic: std,
      distribution_test: true, range: [0, 90], title: IMM-OMM angle, xlabel: "Angle (º)"}
-  - {name: ibm_omm_angle, class: IMM, feature: OMM_orientation, statistic: std,
-     distribution_test: true, range: [0, 90], filters: ["IMM:OMM_dist<19"],
+  - {name: ibm_omm_angle, region: IBM, feature: OMM_orientation, statistic: std,
+     distribution_test: true, range: [0, 90],
      title: IBM-OMM angle, xlabel: "Angle (º)"}
-  - {name: junction_omm_angle, class: IMM, feature: OMM_orientation, statistic: std,
-     distribution_test: true, range: [0, 90], filters: ["IMM:OMM_dist>19", "IMM:OMM_dist<40"],
+  - {name: junction_omm_angle, region: Junction, feature: OMM_orientation, statistic: std,
+     distribution_test: true, range: [0, 90],
      title: Junction-OMM angle, xlabel: "Angle (º)"}
-  - {name: crista_omm_angle, class: IMM, feature: OMM_orientation, statistic: std,
-     distribution_test: true, range: [0, 90], filters: ["IMM:OMM_dist>40"],
+  - {name: crista_omm_angle, region: Crista, feature: OMM_orientation, statistic: std,
+     distribution_test: true, range: [0, 90],
      title: Crista-OMM angle, xlabel: "Angle (º)"}
