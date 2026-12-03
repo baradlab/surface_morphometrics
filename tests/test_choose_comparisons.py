@@ -152,3 +152,89 @@ def test_distribution_test_false_equals_leaving_out_permutation(tmp_path):
     assert _run(_write(two, [dict(A, name="x", tests=["mann_whitney", "welch",
                                                       "ks_summary"])])).exit_code == 0
     pd.testing.assert_frame_equal(_tests(one), _tests(two))
+
+
+# --- B2: within ---
+
+GROUPS = {"condition": {"Ctl": ["ctl_*"], "A": ["a_*"], "B": ["b_*"]},
+          "morphology": {"elongated": ["*_E*"], "fragmented": ["*_F*"]}}
+
+
+def test_within_compares_conditions_inside_each_level(tmp_path):
+    r = _run(_write(tmp_path, [dict(A, name="x")], groups=GROUPS,
+                    comparison={"within": "morphology", "reference": "Ctl"}))
+    assert r.exit_code == 0, r.output
+    t = _tests(tmp_path)
+    for level in ("per_tomogram_summary", "pooled_distribution_permutation"):
+        rows = t[t["level"] == level]
+        got = sorted(zip(rows["within"], rows["condition_a"], rows["condition_b"]))
+        assert got == [("morphology=elongated", "Ctl", "A"),
+                       ("morphology=elongated", "Ctl", "B"),
+                       ("morphology=fragmented", "Ctl", "A"),
+                       ("morphology=fragmented", "Ctl", "B")]
+        assert (rows["n_comparisons"] == 4).all()          # one family across levels
+    summ = t[t["level"] == "per_tomogram_summary"]
+    assert (summ["n_a"] == 2).all() and (summ["n_b"] == 2).all()
+    s = pd.read_csv(tmp_path / "compare_batch" / "summary.csv")
+    assert len(s) == 6 and set(s["within"]) == {"morphology=elongated",
+                                                "morphology=fragmented"}
+    report = (tmp_path / "compare_batch" / "report.txt").read_text()
+    assert "  Within morphology = elongated:\n    Ctl vs A:" in report
+    assert "  Within morphology = fragmented:" in report
+
+
+def test_within_matches_hand_built_combined_buckets(tmp_path):
+    """The old trick (one bucket per condition x level, explicit pairs) gives the same
+    numbers as `within:`."""
+    w = tmp_path / "w"; w.mkdir()
+    h = tmp_path / "h"; h.mkdir()
+    assert _run(_write(w, [dict(A, name="x")], groups=GROUPS,
+                       comparison={"within": "morphology", "pairs": [["Ctl", "A"]]})
+                ).exit_code == 0
+    arms = {"arm": {f"{c} {m}": [f"{p}_{m[0].upper()}*"] for c, p in
+                    (("Ctl", "ctl"), ("A", "a"), ("B", "b"))
+                    for m in ("elongated", "fragmented")}}
+    r = _run(_write(h, [dict(A, name="x")], groups=arms,
+                    comparison={"group": "arm", "pairs": [["Ctl elongated", "A elongated"],
+                                                          ["Ctl fragmented",
+                                                           "A fragmented"]]}))
+    assert r.exit_code == 0, r.output
+    tw, th = _tests(w), _tests(h)
+    numbers = ["mwu_p", "mwu_p_adj", "ttest_p", "ks_p", "p_permutation",
+               "p_permutation_adj", "mean_a", "mean_b", "ks"]
+    for col in numbers:
+        assert tw[col].tolist() == pytest.approx(th[col].tolist(), nan_ok=True), col
+
+
+def test_within_skips_a_level_missing_a_condition(tmp_path):
+    tomos = ["ctl_E0", "ctl_E1", "a_E0", "a_E1", "ctl_F0", "ctl_F1"]
+    r = _run(_write(tmp_path, [dict(A, name="x")], groups={
+        "condition": {"Ctl": ["ctl_*"], "A": ["a_*"]},
+        "morphology": {"elongated": ["*_E*"], "fragmented": ["*_F*"]}}, tomos=tomos,
+        comparison={"within": "morphology"}))
+    assert r.exit_code == 0, r.output
+    assert "morphology=fragmented: fewer than two conditions present -- skipped" in r.output
+    assert set(_tests(tmp_path)["within"]) == {"morphology=elongated"}
+
+
+def test_analysis_within_overrides_and_null_disables(tmp_path):
+    r = _run(_write(tmp_path, [dict(A, name="split", within="morphology"),
+                               dict(A, name="pooled")], groups=GROUPS))
+    assert r.exit_code == 0, r.output
+    t = _tests(tmp_path)
+    assert t[t["analysis"] == "split"]["within"].notna().all()
+    assert "within" not in t or t[t["analysis"] == "pooled"]["within"].isna().all()
+
+
+@pytest.mark.parametrize("comparison, analysis, msg", [
+    ({"within": "condition"}, {}, "is the group being compared"),
+    ({"within": "morphologi"}, {}, "morphology"),
+    ({}, {"within": "morphology", "condition": "Ctl",
+          "subsets": {"lo": {"filters": ["IMM:curvedness_VV<0.05"]},
+                      "hi": {"filters": ["IMM:curvedness_VV>0.05"]}}},
+     "does not apply to a paired"),
+])
+def test_bad_within_is_rejected(tmp_path, comparison, analysis, msg):
+    r = _run(_write(tmp_path, [dict(A, name="x", **analysis)], groups=GROUPS,
+                    comparison=comparison))
+    assert r.exit_code != 0 and msg in r.output, r.output

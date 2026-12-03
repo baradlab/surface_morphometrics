@@ -123,15 +123,17 @@ def _pairs(comparison, present, reference):
 
 COMPARISON_KEYS = ("group", "conditions", "reference", "pairs", "separator_after",
                    "correction", "correction_family", "reps", "seed", "output", "exact",
-                   "stars", "all_summary_pairs", "tests")
+                   "stars", "all_summary_pairs", "tests", "within")
 STATISTICS_KEYS = ("filters", "include_tomograms", "exclude_tomograms", "min_triangles",
                    "min_area", "cache")
 _COMMON_ANALYSIS_KEYS = ("name", "compare", "feature", "statistic", "range", "filters",
                          "ci_statistic", "distribution_test", "title", "xlabel",
                          "min_triangles", "min_area", "stars", "ylim", "tests")
-CONDITION_ANALYSIS_KEYS = _COMMON_ANALYSIS_KEYS + ("class", "region", "reference", "pairs")
+CONDITION_ANALYSIS_KEYS = _COMMON_ANALYSIS_KEYS + ("class", "region", "reference", "pairs",
+                                                   "within")
 SUBSETS_ANALYSIS_KEYS = _COMMON_ANALYSIS_KEYS + ("subsets", "class", "region", "condition",
-                                                 "reference", "pairs", "center", "colors")
+                                                 "reference", "pairs", "center", "colors",
+                                                 "within")
 REGION_KEYS = ("class", "filters")
 CLASS_ANALYSIS_KEYS = _COMMON_ANALYSIS_KEYS + ("classes", "condition", "reference", "pairs",
                                                "center", "colors")
@@ -258,8 +260,10 @@ def _draw_violins(jobs):
         if job["star_col"]:
             labels = job["labels"]
             ka, kb = job.get("pair_keys", ("class_a", "class_b"))
-            annotations = [(labels.index(r[ka]), labels.index(r[kb]), r[job["star_col"]])
-                           for r in job["rows"] if r[ka] in labels and r[kb] in labels]
+            key = job.get("key") or (lambda r, side: r[ka if side == "a" else kb])
+            annotations = [(labels.index(key(r, "a")), labels.index(key(r, "b")),
+                            r[job["star_col"]]) for r in job["rows"]
+                           if key(r, "a") in labels and key(r, "b") in labels]
         violin(job["data"], job["ticks"], title=job["title"], ylabel=job["ylabel"],
                filename=job["filename"], custom_colors=job["colors"],
                separator_after=job.get("separator_after"), annotations=annotations,
@@ -1018,6 +1022,57 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
         units = [units[i] for i in keep]
         strata = [strata[i] for i in keep]
 
+        # `within: <group>`: compare conditions only among tomograms that share a level of
+        # another group (e.g. treatment within each morphology). Each (condition, level)
+        # becomes one violin; pairs are formed inside each level only, and all of the
+        # analysis's tests across levels are one correction family.
+        within_group = (analysis["within"] if "within" in analysis
+                        else comparison.get("within"))
+        split_of, within_wanted, within_all, separators = None, [], [], None
+        if within_group:
+            from .feature_compare import _group_buckets
+            lv = [ds.metadata(st).get(within_group) for st in strata]
+            missing = sum(1 for x in lv if x is None)
+            if missing:
+                log(f"  {missing} unit(s) have no `{within_group}` level -- left out.")
+            split_of, new = {}, ([], [], [], [])
+            separators = []
+            for level in _group_buckets(ds, within_group):
+                here = [n for n in names
+                        if any(c == n and lv[i] == level for i, c in enumerate(conds))]
+                if len(here) < 2:
+                    log(f"  {within_group}={level}: fewer than two conditions present -- "
+                        "skipped.")
+                    continue
+                for n in here:
+                    i = names.index(n)
+                    k = f"{n} [{level}]"
+                    split_of[k] = (n, level)
+                    for lst, val in zip(new, (k, f"{shorts[i]}\n{level}", colors[i],
+                                              colors_light[i])):
+                        lst.append(val)
+                separators.append(len(new[0]))
+                within_wanted += [(f"{a} [{level}]", f"{b} [{level}]")
+                                  for a, b in _pairs(comp, here, reference)]
+                within_all += [(f"{a} [{level}]", f"{b} [{level}]")
+                               for a, b in combinations(here, 2)]
+            separators = separators[:-1] or None
+            keep = [i for i, (c, x) in enumerate(zip(conds, lv)) if f"{c} [{x}]" in split_of]
+            values = [values[i] for i in keep]
+            areas = [areas[i] for i in keep]
+            units = [units[i] for i in keep]
+            strata = [strata[i] for i in keep]
+            conds = [f"{conds[i]} [{lv[i]}]" for i in keep]
+            names, shorts, colors, colors_light = (list(x) for x in new)
+
+        def split_pair(row):
+            """Composite (condition, level) names back to condition_a/b + `within`."""
+            if split_of:
+                (ca, la), (cb, _lb) = split_of[row["condition_a"]], split_of[row["condition_b"]]
+                row["condition_a"], row["condition_b"] = ca, cb
+                row["within"] = f"{within_group}={la}"
+            return row
+
         present = [n for n in names if n in set(conds)]
         counts = Counter(conds)
         log("  units: " + ", ".join(f"{n}={counts[n]}" for n in present))
@@ -1042,29 +1097,38 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
                           "ylabel": analysis.get("xlabel", feature),
                           "filename": os.path.join(output_dir, f"{name}_violin.svg"),
                           "colors": [colors[i] for i in idx],
-                          "separator_after": comp.get("separator_after"),
+                          "separator_after": (separators if split_of
+                                              else comp.get("separator_after")),
                           "star_col": star_column(analysis, comparison), "rows": [],
                           "ylim": analysis.get("ylim"),
                           "pair_keys": ("condition_a", "condition_b")}
+            if split_of:
+                violin_job["key"] = (lambda r, side: f"{r['condition_' + side]} "
+                                     f"[{r['within'].split('=', 1)[1]}]")
             violins.append(violin_job)
 
         for n in present:
             vals = np.asarray(by_condition[n], dtype=float)
-            summary_rows.append({"analysis": name, "class": label, "feature": feature,
-                                 "filter": sf.describe(clauses), "statistic": stat,
-                                 "condition": n, f"n_{unit_word}s": len(vals),
-                                 "mean": vals.mean(),
-                                 "sd": vals.std(ddof=1) if len(vals) > 1 else np.nan})
+            row = {"analysis": name, "class": label, "feature": feature,
+                   "filter": sf.describe(clauses), "statistic": stat,
+                   "condition": split_of[n][0] if split_of else n}
+            if split_of:
+                row["within"] = f"{within_group}={split_of[n][1]}"
+            row.update({f"n_{unit_word}s": len(vals), "mean": vals.mean(),
+                        "sd": vals.std(ddof=1) if len(vals) > 1 else np.nan})
+            summary_rows.append(row)
 
-        wanted = _pairs(comp, present, reference)
+        wanted = within_wanted if split_of else _pairs(comp, present, reference)
         wanted_set = {frozenset(p) for p in wanted}
         # Both levels test the same comparisons: `pairs`, else each condition vs
         # `reference`, else every pair. `all_summary_pairs: true` keeps every pair at the
         # summary level (the behavior before 2.0.0b7), for reproducing older results.
         all_pairs = comp.get("all_summary_pairs", False) and not comp.get("pairs")
+        summary_set = ({frozenset(p) for p in within_all} if split_of and all_pairs
+                       else None if all_pairs else wanted_set)
         summary_tests = [_as_condition_pair(row) for row in pairwise_tests(summaries, present)
-                         if all_pairs
-                         or frozenset((row["class_a"], row["class_b"])) in wanted_set]
+                         if summary_set is None
+                         or frozenset((row["class_a"], row["class_b"])) in summary_set]
         if correction_family == "analysis":
             apply_correction(summary_tests, correction)
         tests = selected_tests(analysis, comparison)
@@ -1075,6 +1139,7 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
                                   if frozenset((r["condition_a"], r["condition_b"]))
                                   in wanted_set]
         for row in summary_tests:
+            split_pair(row)
             row.update({"analysis": name, "level": f"per_{unit_word}_summary"})
             test_rows.append(row)
             log(f"  {row['condition_a']} vs {row['condition_b']} (per-{unit_word} {stat}): "
@@ -1166,7 +1231,7 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
                 log(f"      {ci_stat} {n}: "
                     + (f"{ci['estimate']:.4g} [{ci['ci_low']:.4g}, {ci['ci_high']:.4g}]"
                        if ci else "n/a (<2 tomograms)"))
-            test_rows.append(row)
+            test_rows.append(split_pair(row))
         if plots:
             import matplotlib.pyplot as plt
             plt.close("all")
@@ -1292,7 +1357,20 @@ def compare_batch_cli(configfile, only, conditions, split_components, reps, seed
         if len(pair) != 2 or any(p not in names for p in pair):
             raise click.ClickException(
                 f"comparison.pairs entry {pair} must name two of the conditions {sorted(names)}")
+    within_groups = {comparison.get("within")} | {a.get("within") for a in analyses}
+    for wg in sorted(w for w in within_groups if w):
+        if wg == group:
+            raise click.ClickException(
+                f"within: `{wg}` is the group being compared; `within` names another group "
+                "(e.g. morphology) whose levels the comparison is made inside.")
+        if not _group_buckets(ds, wg):
+            raise click.ClickException("within: " + _missing_group_message(ds, wg))
     for a in analyses:
+        if a.get("within") and resolve_subsets(a).kind == "paired":
+            raise click.ClickException(
+                f"analysis {a['name']!r}: `within` does not apply to a paired (class / "
+                "region) comparison, which already looks inside one condition. Use "
+                "`condition:` to choose it.")
         if resolve_subsets(a).kind == "conditions":
             if a.get("reference") is not None and a["reference"] not in names:
                 raise click.ClickException(
@@ -1516,14 +1594,22 @@ def write_report(path, analyses, summary_rows, test_rows, correction, correction
                 ffilt = ", ".join(plan.subsets[0]["filters"])
             lines.append(f"{name}: {a.get('feature')} on {cls}"
                          + (f" [{ffilt}]" if ffilt else "") + f" -- per-tomogram {stat}")
-            pooled = {frozenset((r["condition_a"], r["condition_b"])): r for r in rows
-                      if r["level"] == "pooled_distribution_permutation"}
-            seen = set()
+            def _within(r):
+                w = r.get("within")
+                return w if isinstance(w, str) else None
+            pooled = {(_within(r), frozenset((r["condition_a"], r["condition_b"]))): r
+                      for r in rows if r["level"] == "pooled_distribution_permutation"}
+            seen, last_within = set(), None
             for r in rows:
                 if r["level"] == "pooled_distribution_permutation":
                     continue
-                pair = frozenset((r["condition_a"], r["condition_b"]))
+                pair = (_within(r), frozenset((r["condition_a"], r["condition_b"])))
                 seen.add(pair)
+                if _within(r) and _within(r) != last_within:
+                    g, lvl = _within(r).split("=", 1)
+                    lines.append(f"  Within {g} = {lvl}:")
+                    last_within = _within(r)
+                start = len(lines)
                 ma, mb = r["mean_a"], r["mean_b"]
                 direction = (f"{r['condition_a']} higher" if ma > mb else
                              f"{r['condition_b']} higher" if mb > ma else "no difference")
@@ -1546,6 +1632,8 @@ def write_report(path, analyses, summary_rows, test_rows, correction, correction
                     note = _floor_note(pr, int(pr["n_tomograms_a"]), int(pr["n_tomograms_b"]))
                     if note:
                         lines.append(note)
+                if _within(r):
+                    lines[start:] = ["  " + line for line in lines[start:]]
             if stat == "std" and not any(r["level"] == "pooled_distribution_permutation"
                                          for r in rows):
                 lines.append("  (A spread analysis: compared on per-tomogram values only.)")

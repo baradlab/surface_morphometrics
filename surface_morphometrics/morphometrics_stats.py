@@ -519,9 +519,9 @@ def violin(datasets, labels, title, ylabel, filename="violin.svg", figsize=(5, 4
             above the violins, connecting dataset i to dataset j (0-based) and
             labelled with `text` (e.g. "**" or "ns"). Narrow comparisons are drawn
             lowest so wider brackets stack above them.
-        separator_after (int): if set, draw a light grey dashed vertical line after
-            this violin index (1-based), e.g. separator_after=2 draws a line between
-            violins 2 and 3.
+        separator_after (int or list of int): if set, draw a light grey dashed vertical
+            line after this violin index (1-based), e.g. separator_after=2 draws a line
+            between violins 2 and 3; a list draws one line after each.
         ylim (tuple): optional (low, high) for the y axis, e.g. to put several figures
             on one scale. With `annotations`, the top is raised if the brackets need
             more room, so they are never cut off.
@@ -571,8 +571,9 @@ def violin(datasets, labels, title, ylabel, filename="violin.svg", figsize=(5, 4
             high = max(high, bracket_top)
         ax.set_ylim(low, high)
     if separator_after is not None:
-        ax.axvline(x=separator_after + 0.5, color='lightgrey', linestyle='--',
-                   linewidth=1.5, zorder=0)
+        for after in np.atleast_1d(separator_after):
+            ax.axvline(x=after + 0.5, color='lightgrey', linestyle='--',
+                       linewidth=1.5, zorder=0)
     ax.set_xticks(range(1, len(datasets) + 1))
     ax.set_xticklabels(labels)
     ax.set_ylabel(ylabel)
