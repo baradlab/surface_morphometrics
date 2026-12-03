@@ -122,10 +122,11 @@ mesh_refinement:
 #     fragmented: ["?F*"]
 #     elongated:  rest            # `rest` = every tomogram no other bucket claimed; "*" = every tomogram
 
-# MULTI-DATASET STUDIES (compare / compare_batch / variogram)
-# To compare several separately processed runs, or run a batch of analyses, write a
-# separate study config with `datasets:`, `comparison:` and `analyses:` blocks -- see
-# docs/dataset.md ("Multi-dataset comparisons" and "compare_batch").
+# STATISTICS STUDY (compare_batch)
+# Run `morphometrics features config.yml` to see what can be compared, then
+# `morphometrics new_study config.yml` to append a starter groups/comparison/analyses block
+# here. For several separately processed runs, use a `datasets:` block instead -- see
+# docs/getting_started.md and docs/dataset.md.
 
 
 

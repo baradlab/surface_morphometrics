@@ -11,6 +11,27 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
 (not the triangle) as the unit of replication.
 
 ### Added
+- One structure for every comparison in `compare_batch`: an analysis compares named
+  `subsets:` of triangles on one feature, and each subset sets `class`, `filters` and/or
+  `condition`. Subsets that differ by condition get the unpaired tests; subsets measured
+  in the same tomograms (different classes, or one class split by filters, e.g. IBM vs
+  junction vs cristae) get the paired tests. Mixing condition with class or filters is
+  refused with an explanation. `class:` (conditions from `comparison:`) and
+  `compare: classes` remain as shorthands. Filter subsets warn when their filters overlap
+  (reporting the shared area) or when they filter on the feature being compared.
+- `morphometrics features config.yml` lists what can be compared: classes, how tomograms
+  fall into groups (reporting a broken `groups:` block instead of failing), and each
+  class's columns with a one-line meaning and how many surfaces carry them.
+- `morphometrics new_study config.yml` appends a starter study to the config: groups
+  guessed from shared tomogram-name prefixes, a `comparison:` block, one analysis ready
+  to run, and every other comparison the data supports as commented-out lines (including
+  class and filter `subsets:` examples). `--print` shows the draft without writing it.
+- `compare_batch` writes `report.txt`: each comparison in words, with both values, which
+  is higher, the per-tomogram and whole-distribution tests with adjusted p-values, and
+  caveats (fewer than 3 tomograms in a group; a p-value at its floor, and whether
+  correction then keeps it above 0.05).
+- `docs/getting_started.md`, "Your first comparison": `features`, `new_study`,
+  `compare_batch`, then the report, with the three kinds of comparison.
 - `compare_batch` analyses take `ylim: [low, high]` for the violin's y axis (the top is
   raised if star brackets need room); `morphometrics_stats.violin` gains `ylim=`.
 - `compare_batch` can draw significance stars on its violins: `stars: mwu | ttest | none`
@@ -155,6 +176,13 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
   cell, numbers to 1e-12, so last-digit float noise across scipy versions passes).
 
 ### Changed
+- `compare_batch`'s default per-tomogram summary is `median` (was `peak`), which needs no
+  histogram range and resists long tails. Analyses that set `statistic` are unchanged.
+- In `compare_batch`'s `tests.csv`, condition comparisons name their pair
+  `condition_a` / `condition_b` (as `compare` does) instead of `class_a` / `class_b`,
+  which in a condition row held conditions while `class` held the membrane class. Paired
+  rows name their pair `subset_a` / `subset_b`, with `class_a`/`class_b` and
+  `filter_a`/`filter_b` describing each side; their summary rows gain `subset`.
 - In `compare_batch`, `reference:` now limits the per-tomogram summary tests too, not
   only the pooled test, so a 5-condition design with a reference runs 4 summary tests
   per analysis instead of 10 and corrects over 4. `comparison.all_summary_pairs: true`

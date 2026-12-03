@@ -173,7 +173,7 @@ def test_batch_prints_summary_tests_and_exact_flag(tmp_path):
                                  "filters": ["IMM:OMM_dist > 30"]}])
     r = _run(cfg, "--reps", "5000")
     assert r.exit_code == 0, r.output
-    assert "(per-tomogram peak)" in r.output and "Mann-Whitney p=" in r.output
+    assert "(per-tomogram median)" in r.output and "Mann-Whitney p=" in r.output
     assert "exact)" in r.output
     t = pd.read_csv(tmp_path / "compare_batch" / "tests.csv")
     assert t["exact"].dropna().astype(bool).all()

@@ -64,8 +64,8 @@ def test_batch_writes_both_levels(tmp_path):
     # no reference -> all 3 pairs, for the two analyses that run the pooled test
     assert set(perm["analysis"]) == {"imm_curv", "omm_far"}
     assert len(perm) == 6
-    row = perm[(perm["analysis"] == "imm_curv") & (perm["class_a"] == "A")
-               & (perm["class_b"] == "B")].iloc[0]
+    row = perm[(perm["analysis"] == "imm_curv") & (perm["condition_a"] == "A")
+               & (perm["condition_b"] == "B")].iloc[0]
     assert row["n_tomograms_a"] == 3 and row["n_tomograms_b"] == 3
     assert row["ks"] > 0.5 and row["mean_b"] > row["mean_a"]
     assert set(perm[perm["analysis"] == "omm_far"]["ci_statistic"]) == {"median"}
@@ -80,7 +80,7 @@ def test_batch_reference_and_conditions_and_only(tmp_path):
     assert r.exit_code == 0, r.output
     tests = pd.read_csv(tmp_path / "compare_batch" / "tests.csv")
     perm = tests[tests["level"] == "pooled_distribution_permutation"]
-    assert list(zip(perm["class_a"], perm["class_b"])) == [("A", "B")]
+    assert list(zip(perm["condition_a"], perm["condition_b"])) == [("A", "B")]
     assert set(tests["analysis"]) == {"imm_curv"}
 
 
@@ -90,7 +90,7 @@ def test_batch_reference_tests_against_reference_only(tmp_path):
     assert r.exit_code == 0, r.output
     perm = pd.read_csv(tmp_path / "compare_batch" / "tests.csv").query(
         "level == 'pooled_distribution_permutation'")
-    assert sorted(zip(perm["class_a"], perm["class_b"])) == [("B", "A"), ("B", "C")]
+    assert sorted(zip(perm["condition_a"], perm["condition_b"])) == [("B", "A"), ("B", "C")]
 
 
 def test_batch_split_components_nests(tmp_path):
@@ -171,9 +171,9 @@ def test_batch_explicit_pairs(tmp_path):
     assert r.exit_code == 0, r.output
     tests = pd.read_csv(tmp_path / "compare_batch" / "tests.csv")
     perm = tests.query("level == 'pooled_distribution_permutation'")
-    assert list(zip(perm["class_a"], perm["class_b"])) == [("A", "B"), ("C", "B")]
+    assert list(zip(perm["condition_a"], perm["condition_b"])) == [("A", "B"), ("C", "B")]
     summ = tests.query("level == 'per_tomogram_summary'")
-    assert {frozenset(p) for p in zip(summ["class_a"], summ["class_b"])} == \
+    assert {frozenset(p) for p in zip(summ["condition_a"], summ["condition_b"])} == \
         {frozenset(("A", "B")), frozenset(("B", "C"))}
 
 

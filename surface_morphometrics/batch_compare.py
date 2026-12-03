@@ -40,7 +40,7 @@ Works on a single run (`seg_dir`/`work_dir` + `groups:`) or on several runs fede
       - name: imm_omm_distance      # output file stem
         class: OMM
         feature: IMM_dist
-        statistic: peak             # per-unit summary: peak | median | mean | std
+        statistic: median           # per-unit summary: median (default) | mean | peak | std
         range: [5, 25]              # histogram x range (and peak binning)
         ylim: [10, 20]              # optional: violin y-axis limits
         filters: ["OMM:IMM_dist<40"]
@@ -130,11 +130,16 @@ _COMMON_ANALYSIS_KEYS = ("name", "compare", "feature", "statistic", "range", "fi
                          "ci_statistic", "distribution_test", "title", "xlabel",
                          "min_triangles", "min_area", "stars", "ylim")
 CONDITION_ANALYSIS_KEYS = _COMMON_ANALYSIS_KEYS + ("class",)
+SUBSETS_ANALYSIS_KEYS = _COMMON_ANALYSIS_KEYS + ("subsets", "class", "condition", "reference",
+                                                 "pairs", "center", "colors")
 CLASS_ANALYSIS_KEYS = _COMMON_ANALYSIS_KEYS + ("classes", "condition", "reference", "pairs",
                                                "center", "colors")
 
 
 STARS = ("mwu", "ttest", "none")
+# Per-tomogram summary when an analysis gives none. `median` needs no histogram range and
+# is robust to long tails; `peak` (the histogram mode) stays available.
+DEFAULT_STATISTIC = "median"
 # The per-tomogram test each `stars` choice reads, for condition / paired-class analyses.
 _STAR_COLUMNS = {"conditions": {"mwu": "mwu_stars", "ttest": "ttest_stars"},
                  "classes": {"mwu": "wilcoxon_stars", "ttest": "ttest_rel_stars"}}
@@ -151,7 +156,8 @@ def star_column(analysis, comparison):
     choice = analysis.get("stars", comparison.get("stars", "none"))
     if choice in (None, "none", False):
         return None
-    return _STAR_COLUMNS[analysis.get("compare", "conditions")][choice]
+    paired = resolve_subsets(analysis).kind == "paired"
+    return _STAR_COLUMNS["classes" if paired else "conditions"][choice]
 
 
 def _draw_violins(jobs):
@@ -163,14 +169,27 @@ def _draw_violins(jobs):
         annotations = None
         if job["star_col"]:
             labels = job["labels"]
-            annotations = [(labels.index(r["class_a"]), labels.index(r["class_b"]),
-                            r[job["star_col"]]) for r in job["rows"]
-                           if r["class_a"] in labels and r["class_b"] in labels]
+            ka, kb = job.get("pair_keys", ("class_a", "class_b"))
+            annotations = [(labels.index(r[ka]), labels.index(r[kb]), r[job["star_col"]])
+                           for r in job["rows"] if r[ka] in labels and r[kb] in labels]
         violin(job["data"], job["ticks"], title=job["title"], ylabel=job["ylabel"],
                filename=job["filename"], custom_colors=job["colors"],
                separator_after=job.get("separator_after"), annotations=annotations,
                ylim=job.get("ylim"))
         plt.close("all")
+
+
+def _as_condition_pair(row):
+    """Rename a pairwise_tests row's pair columns for a condition analysis.
+
+    pairwise_tests calls the two groups class_a / class_b (in `violin` they are membrane
+    classes). In a condition comparison they are conditions, and `class` already names the
+    membrane class of the analysis, so the pair is written condition_a / condition_b, as
+    `compare` does.
+    """
+    renamed = {"condition_a": row.pop("class_a"), "condition_b": row.pop("class_b")}
+    renamed.update(row)
+    return renamed
 
 
 def check_settings(comparison, analyses, statistics=None):
@@ -185,6 +204,9 @@ def check_settings(comparison, analyses, statistics=None):
         kind = a.get("compare", "conditions")
         if kind not in ("conditions", "classes"):
             continue   # validate_analyses reports the bad `compare` value itself
+        if "subsets" in a:
+            problems += unknown_keys(a, SUBSETS_ANALYSIS_KEYS, f"analysis `{name}`")
+            continue
         allowed = CLASS_ANALYSIS_KEYS if kind == "classes" else CONDITION_ANALYSIS_KEYS
         for msg in unknown_keys(a, allowed, f"analysis `{name}`"):
             if kind != "classes" and "`classes`" in msg.split(" in ")[0]:
@@ -204,6 +226,13 @@ def check_against_data(ds, analyses, base_filters=None):
     for a in analyses:
         clauses = parse_filters(list(base_filters or []) + list(a.get("filters") or []))
         where = f"analysis `{a['name']}`"
+        if a.get("subsets") is not None:
+            # Every subset was spelled out, so every one must have data.
+            for sub in resolve_subsets(a).subsets:
+                sub_clauses = parse_filters(list(base_filters or []) + sub["filters"])
+                problems += explain_missing(ds, a["feature"], sub["class"], sub_clauses,
+                                            f"{where}, subset `{sub['name']}`")
+            continue
         if a.get("compare", "conditions") == "classes":
             per_class = {c: explain_missing(ds, a["feature"], c, clauses, where)
                          for c in dict.fromkeys(a["classes"])}
@@ -229,10 +258,17 @@ def validate_analyses(analyses):
         kind = a.get("compare", "conditions")
         if kind not in ("conditions", "classes"):
             raise ValueError(f"analyses[{i}]: compare must be 'conditions' or 'classes'")
-        if kind == "classes" and a.get("center", "median") not in (None, "median", "mean"):
+        if a.get("center", "median") not in (None, "median", "mean"):
             raise ValueError(f"analyses[{i}]: center must be median, mean or null")
-        required = ("name", "class", "feature") if kind == "conditions" else \
-            ("name", "classes", "feature")
+        if a.get("subsets") is not None and kind == "classes":
+            raise ValueError(f"analyses[{i}]: use either `subsets:` or `compare: classes`, "
+                             "not both (`subsets:` can compare classes too)")
+        if a.get("subsets") is not None:
+            required = ("name", "feature")
+        elif kind == "conditions":
+            required = ("name", "class", "feature")
+        else:
+            required = ("name", "classes", "feature")
         missing = [k for k in required if not a.get(k)]
         if missing:
             raise ValueError(f"analyses[{i}] is missing {', '.join(missing)}")
@@ -248,10 +284,22 @@ def validate_analyses(analyses):
             if a.get("reference") is not None and a["reference"] not in classes:
                 raise ValueError(f"analysis {a['name']!r}: reference {a['reference']!r} "
                                  f"is not one of its classes {list(classes)}")
+        if a.get("subsets") is not None:
+            plan = resolve_subsets(a)                  # raises with the reason
+            names = plan.names()
+            for pair in a.get("pairs") or []:
+                if len(pair) != 2 or any(n not in names for n in pair):
+                    raise ValueError(f"analysis {a['name']!r}: pairs entry {pair} must "
+                                     f"name two of its subsets {names}")
+            if a.get("reference") is not None and a["reference"] not in names:
+                raise ValueError(f"analysis {a['name']!r}: reference {a['reference']!r} "
+                                 f"is not one of its subsets {names}")
+            for sub in plan.subsets:
+                parse_filters(sub["filters"])
         if a["name"] in seen:
             raise ValueError(f"duplicate analysis name {a['name']!r}")
         seen.add(a["name"])
-        if a.get("statistic", "peak") not in STATISTICS:
+        if a.get("statistic", DEFAULT_STATISTIC) not in STATISTICS:
             raise ValueError(f"analysis {a['name']!r}: statistic must be one of "
                              f"{STATISTICS}")
         ylim = a.get("ylim")
@@ -302,77 +350,230 @@ def _shared_range(stat, rng, value_arrays):
     return (float(pooled.min()), float(pooled.max()))
 
 
-def _run_class_analysis(ds, analysis, group, output_dir, base_filters=None,
-                        split_components=False, reps=5000, seed=0, plots=True,
-                        correction="holm", log=print, violins=None, star_col=None):
-    """One `compare: classes` analysis: paired comparison of membrane classes.
+class SubsetPlan:
+    """What an analysis compares, resolved from `subsets:` or a shorthand.
 
-    Returns (summary_rows, test_rows). `correction=None` leaves the p-values unadjusted
-    (the caller corrects across the batch instead).
+    `kind` is ``"conditions"`` (the usual shorthand: one `class`, the conditions of
+    `comparison:`), ``"unpaired"`` (explicit subsets that differ only by `condition`), or
+    ``"paired"`` (subsets in the same tomograms that differ by `class` and/or `filters`).
+    `subsets` is a list of dicts: name, class, filters (analysis filters + its own),
+    condition. `lenient` (the `compare: classes` shorthand) drops a class that lacks the
+    feature with a note instead of an error.
+    """
+
+    def __init__(self, kind, subsets, lenient=False):
+        self.kind, self.subsets, self.lenient = kind, subsets, lenient
+
+    def names(self):
+        return [s["name"] for s in self.subsets]
+
+
+SUBSET_KEYS = ("class", "filters", "condition")
+
+
+def resolve_subsets(analysis):
+    """Turn an analysis into a SubsetPlan, or raise ValueError saying what is wrong.
+
+    The three common comparisons share one structure -- named subsets of triangles
+    compared on one feature -- and differ only in what defines each subset:
+
+      * the same class under different conditions (subsets differ by `condition`):
+        independent tomograms, so unpaired tests;
+      * different classes in the same tomograms (subsets differ by `class`): paired;
+      * different filters of one class in the same tomograms (subsets differ by
+        `filters`, e.g. IBM vs cristae): paired.
+
+    Subsets that differ in condition AND class/filters are refused: a comparison should
+    vary one thing.
+    """
+    name = analysis.get("name", "?")
+    shared_filters = list(analysis.get("filters") or [])
+    if analysis.get("subsets") is None:
+        if analysis.get("compare") == "classes":
+            subs = [{"name": c, "class": c, "filters": shared_filters,
+                     "condition": analysis.get("condition")}
+                    for c in dict.fromkeys(analysis.get("classes") or [])]
+            return SubsetPlan("paired", subs, lenient=True)
+        return SubsetPlan("conditions", [])
+    spec = analysis["subsets"]
+    if not isinstance(spec, dict) or len(spec) < 2:
+        raise ValueError(f"analysis {name!r}: `subsets` must name at least two subsets, "
+                         "e.g. {IBM: {filters: [\"IMM:OMM_dist<19\"]}, "
+                         "Crista: {filters: [\"IMM:OMM_dist>40\"]}}")
+    subs = []
+    for sub_name, body in spec.items():
+        body = body or {}
+        if not isinstance(body, dict):
+            raise ValueError(f"analysis {name!r}: subset {sub_name!r} must be a mapping "
+                             "of class / filters / condition")
+        from .config_utils import unknown_keys
+        bad = unknown_keys(body, SUBSET_KEYS, f"subset `{sub_name}` of analysis `{name}`")
+        if bad:
+            raise ValueError("\n  ".join(bad))
+        cls = body.get("class", analysis.get("class"))
+        if not cls:
+            raise ValueError(f"analysis {name!r}: subset {sub_name!r} has no `class` (set "
+                             "it on the subset, or once on the analysis)")
+        subs.append({"name": str(sub_name), "class": cls,
+                     "filters": shared_filters + list(body.get("filters") or []),
+                     "condition": body.get("condition", analysis.get("condition"))})
+    differ_cond = len({s["condition"] for s in subs}) > 1
+    differ_what = len({(s["class"], tuple(s["filters"])) for s in subs}) > 1
+    if differ_cond and differ_what:
+        raise ValueError(
+            f"analysis {name!r}: its subsets differ in condition AND in class or filters. "
+            "Compare one thing at a time: either the same class and filters under "
+            "different conditions, or different classes/filters within one condition.")
+    if not differ_cond and not differ_what:
+        raise ValueError(f"analysis {name!r}: its subsets are identical (same class, "
+                         "filters and condition); give each a different one.")
+    if differ_cond:
+        if any(s["condition"] is None for s in subs):
+            raise ValueError(f"analysis {name!r}: when subsets differ by condition, each "
+                             "must name its `condition`.")
+        if len({s["condition"] for s in subs}) != len(subs):
+            raise ValueError(f"analysis {name!r}: two subsets name the same condition.")
+        return SubsetPlan("unpaired", subs)
+    return SubsetPlan("paired", subs)
+
+
+def _load_stratum(ds, stratum, label):
+    """A surface's dataframe by stratum (`tomo`, or `source/tomo` for a MultiDataset)."""
+    if hasattr(ds, "members"):
+        from .multidataset import split_stratum
+        source, tomo = split_stratum(stratum)
+        return ds[source].load(tomo, label)
+    return ds.load(stratum, label)
+
+
+def _overlap_warnings(ds, subsets, clauses_by, data, feature, log):
+    """Warn when two same-class subsets share triangles, or filter on the feature itself."""
+    from .surface_filters import filter_mask
+
+    for i, sa in enumerate(subsets):
+        for sb in subsets[i + 1:]:
+            if sa["class"] != sb["class"]:
+                continue
+            common = sorted(set(data[sa["name"]]) & set(data[sb["name"]]))
+            shared = total = 0.0
+            for stratum in common:
+                df = _load_stratum(ds, stratum, sa["class"])
+                area = df["area"].to_numpy(dtype=float)
+                ma = filter_mask(df, clauses_by[sa["name"]], sa["class"])
+                mb = filter_mask(df, clauses_by[sb["name"]], sb["class"])
+                shared += float(area[ma & mb].sum())
+                total += float(min(area[ma].sum(), area[mb].sum()))
+            if shared > 0 and total > 0:
+                log(f"  WARNING: subsets {sa['name']} and {sb['name']} share "
+                    f"{100 * shared / total:.0f}% of the smaller one's area (their filters "
+                    "overlap); shared triangles blur the comparison. Make the filters "
+                    "disjoint unless that is intended.")
+    # Subsets defined by different filters on the compared feature differ in it by
+    # construction (e.g. comparing OMM_dist between OMM_dist<19 and OMM_dist>40).
+    on_feature = {s["name"]: frozenset(c["spec"] for c in clauses_by[s["name"]]
+                                       if c["prop"] == feature) for s in subsets}
+    if len(set(on_feature.values())) > 1:
+        log(f"  WARNING: the subsets are defined by different filters on `{feature}`, the "
+            "feature being compared, so they differ in it by construction; the test "
+            "cannot tell you anything new about it.")
+
+
+def _run_paired_analysis(ds, analysis, plan, group, output_dir, base_filters=None,
+                         split_components=False, reps=5000, seed=0, plots=True,
+                         correction="holm", log=print, violins=None, star_col=None):
+    """Paired comparison of subsets measured in the same tomograms.
+
+    Subsets differ by class (OMM vs IMM) and/or filters (IBM vs cristae of the IMM).
+    Each tomogram contributes every subset, so the tests are paired: Wilcoxon
+    signed-rank / paired t on per-tomogram summaries, and a permutation test that swaps
+    the subset labels within tomograms. Returns (summary_rows, test_rows);
+    `correction=None` leaves p-values unadjusted for a batch-wide correction.
     """
     from matplotlib.colors import to_rgba
 
     from . import surface_filters as sf
     from .feature_violin import summary_statistic
-    from .morphometrics_stats import apply_correction, histogram, paired_tests, violin
+    from .morphometrics_stats import apply_correction, histogram, paired_tests
     from .spatial_stats import cluster_t_interval, paired_permutation_test
 
     name, feature = analysis["name"], analysis["feature"]
-    classes = list(dict.fromkeys(analysis["classes"]))
-    condition = analysis.get("condition")
-    clauses = sf.parse_filters(list(base_filters or []) + list(analysis.get("filters") or []))
-    stat = analysis.get("statistic", "peak")
+    subsets = plan.subsets
+    stat = analysis.get("statistic", DEFAULT_STATISTIC)
     rng = analysis.get("range")
     title = analysis.get("title", name)
     ci_stat = analysis.get("ci_statistic", "mean")
+    conditions = {s["condition"] for s in subsets}
+    condition = next(iter(conditions))
     where = f"condition {condition}" if condition else "all tomograms"
-    log(f"\n=== {title} [{' vs '.join(classes)}: {feature}, {where}"
-        f"{', ' + sf.describe(clauses) if clauses else ''}; paired by tomogram] ===")
-    if split_components:
-        log("  NOTE: classes are paired by tomogram, so --split-components is ignored here.")
+    clauses_by = {s["name"]: sf.parse_filters(list(base_filters or []) + s["filters"])
+                  for s in subsets}
+    described = {n: sf.describe(c) for n, c in clauses_by.items()}
 
-    # Pool each class per tomogram (organelles of different classes are not paired).
-    records, _diag = ds.collect_feature(feature, filters=clauses,
-                                        min_triangles=analysis.get("min_triangles", 0),
-                                        min_area=analysis.get("min_area", 0.0))
-    data = {c: {} for c in classes}          # class -> {tomogram: (values, areas)}
-    for label, _unit, stratum, vals, ars in records:
-        if label not in data:
-            continue
-        if condition is not None and ds.metadata(stratum).get(group) != condition:
-            continue
-        data[label][stratum] = (vals, ars)
-    missing = [c for c in classes if not data[c]]
+    def label_of(s):
+        same_class = len({x["class"] for x in subsets}) == 1
+        same_filter = len({described[x["name"]] for x in subsets}) == 1
+        if s["name"] == s["class"] and same_filter:
+            return s["name"]
+        bits = [] if same_class else [s["class"]]
+        if not same_filter and described[s["name"]]:
+            bits.append(described[s["name"]])
+        return f"{s['name']} ({', '.join(bits)})" if bits else s["name"]
+
+    log(f"\n=== {title} [{' vs '.join(label_of(s) for s in subsets)}: {feature}, {where}; "
+        "paired by tomogram] ===")
+    if split_components:
+        log("  NOTE: subsets are paired by tomogram, so --split-components is ignored here.")
+
+    # Pool each subset per tomogram (organelles of different subsets are not paired).
+    collected = {}
+    data = {s["name"]: {} for s in subsets}           # subset -> {tomogram: (values, areas)}
+    for s in subsets:
+        key = tuple(c["spec"] for c in clauses_by[s["name"]])
+        if key not in collected:
+            collected[key] = ds.collect_feature(
+                feature, filters=clauses_by[s["name"]],
+                min_triangles=analysis.get("min_triangles", 0),
+                min_area=analysis.get("min_area", 0.0))[0]
+        for label, _unit, stratum, vals, ars in collected[key]:
+            if label != s["class"]:
+                continue
+            if condition is not None and ds.metadata(stratum).get(group) != condition:
+                continue
+            data[s["name"]][stratum] = (vals, ars)
+    missing = [s["name"] for s in subsets if not data[s["name"]]]
     if missing:
         log(f"  no surfaces with '{feature}' for {', '.join(missing)} -- dropped.")
-    present = [c for c in classes if data[c]]
+    subsets = [s for s in subsets if data[s["name"]]]
+    present = [s["name"] for s in subsets]
     if len(present) < 2:
-        log("  fewer than two classes have this feature -- skipping.")
+        log("  fewer than two subsets have data -- skipping.")
         return [], []
-    log("  tomograms: " + ", ".join(f"{c}={len(data[c])}" for c in present))
+    log("  tomograms: " + ", ".join(f"{n}={len(data[n])}" for n in present))
+    _overlap_warnings(ds, subsets, clauses_by, data, feature, log)
+    by_name = {s["name"]: s for s in subsets}
 
-    peak_range = _shared_range(stat, rng, [v for c in present for v, _a in data[c].values()])
-    summaries = {c: {t: summary_statistic(v, a, stat, bins=100, bin_range=peak_range)
-                     for t, (v, a) in data[c].items()} for c in present}
+    peak_range = _shared_range(stat, rng, [v for n in present for v, _a in data[n].values()])
+    summaries = {n: {t: summary_statistic(v, a, stat, bins=100, bin_range=peak_range)
+                     for t, (v, a) in data[n].items()} for n in present}
     palette = analysis.get("colors") or {}
-    colors = [list(to_rgba(palette.get(c, _PALETTE[i % len(_PALETTE)]), alpha=0.9))
-              for i, c in enumerate(present)]
+    colors = [list(to_rgba(palette.get(n, _PALETTE[i % len(_PALETTE)]), alpha=0.9))
+              for i, n in enumerate(present)]
     violin_job = None
     if plots:
-        violin_job = {"data": [list(summaries[c].values()) for c in present],
+        violin_job = {"data": [list(summaries[n].values()) for n in present],
                       "ticks": present, "labels": present, "title": title,
                       "ylabel": analysis.get("xlabel", feature),
                       "filename": os.path.join(output_dir, f"{name}_violin.svg"),
                       "colors": colors, "star_col": star_col, "rows": [],
-                      "ylim": analysis.get("ylim")}
+                      "ylim": analysis.get("ylim"), "pair_keys": ("subset_a", "subset_b")}
         if violins is not None:
             violins.append(violin_job)
 
     summary_rows = []
-    for c in present:
-        vals = np.asarray(list(summaries[c].values()), dtype=float)
-        summary_rows.append({"analysis": name, "class": c, "feature": feature,
-                             "filter": sf.describe(clauses), "statistic": stat,
+    for n in present:
+        vals = np.asarray(list(summaries[n].values()), dtype=float)
+        summary_rows.append({"analysis": name, "subset": n, "class": by_name[n]["class"],
+                             "feature": feature, "filter": described[n], "statistic": stat,
                              "condition": condition or "all", "n_tomograms": len(vals),
                              "mean": vals.mean(),
                              "sd": vals.std(ddof=1) if len(vals) > 1 else np.nan})
@@ -381,12 +582,23 @@ def _run_class_analysis(ds, analysis, group, output_dir, base_filters=None,
         pairs = [tuple(p) for p in analysis["pairs"] if p[0] in present and p[1] in present]
     elif analysis.get("reference") in present:
         ref = analysis["reference"]
-        pairs = [(ref, c) for c in present if c != ref]
+        pairs = [(ref, n) for n in present if n != ref]
     else:
         pairs = list(combinations(present, 2))
 
+    def describe_pair(row, a, b):
+        """subset_a/subset_b first, then each side's class and filter."""
+        out = {"subset_a": a, "subset_b": b}
+        out.update(row)
+        out.update(class_a=by_name[a]["class"], class_b=by_name[b]["class"],
+                   filter_a=described[a], filter_b=described[b])
+        return out
+
     test_rows = []
-    summary_tests = paired_tests(summaries, pairs)
+    summary_tests = [describe_pair({k: v for k, v in r.items()
+                                    if k not in ("class_a", "class_b")},
+                                   r["class_a"], r["class_b"])
+                     for r in paired_tests(summaries, pairs)]
     if violin_job is not None:
         violin_job["rows"] = summary_tests
     if correction:
@@ -397,7 +609,7 @@ def _run_class_analysis(ds, analysis, group, output_dir, base_filters=None,
         test_rows.append(row)
         adj = (f" ({correction}-adj {row['wilcoxon_p_adj']:.3g})"
                if "wilcoxon_p_adj" in row else "")
-        log(f"  {row['class_a']} vs {row['class_b']} (per-tomogram {stat}, "
+        log(f"  {row['subset_a']} vs {row['subset_b']} (per-tomogram {stat}, "
             f"{row['n_pairs']} pairs): diff {row['mean_diff']:.4g}, "
             f"Wilcoxon p={row['wilcoxon_p']:.3g}{adj}")
 
@@ -408,9 +620,9 @@ def _run_class_analysis(ds, analysis, group, output_dir, base_filters=None,
 
     if plots and rng:
         hist_data, hist_areas = [], []
-        for c in present:
-            v = np.concatenate([x[0] for x in data[c].values()])
-            a = np.concatenate([x[1] for x in data[c].values()])
+        for n in present:
+            v = np.concatenate([x[0] for x in data[n].values()])
+            a = np.concatenate([x[1] for x in data[n].values()])
             hist_data.append(v)
             hist_areas.append(a / a.sum())
         histogram(hist_data, hist_areas, present, title=title,
@@ -420,38 +632,39 @@ def _run_class_analysis(ds, analysis, group, output_dir, base_filters=None,
                   custom_colors_light=[c[:3] + [0.3] for c in colors])
 
     perm_rows = []
-    for ca, cb in pairs:
-        common = sorted(set(data[ca]) & set(data[cb]))
+    for na, nb in pairs:
+        common = sorted(set(data[na]) & set(data[nb]))
         if not common:
-            log(f"  {ca} vs {cb}: no tomogram has both -- skipping.")
+            log(f"  {na} vs {nb}: no tomogram has both -- skipping.")
             continue
         perm = paired_permutation_test(
-            [data[ca][t][0] for t in common], [data[cb][t][0] for t in common],
-            [data[ca][t][1] for t in common], [data[cb][t][1] for t in common],
+            [data[na][t][0] for t in common], [data[nb][t][0] for t in common],
+            [data[na][t][1] for t in common], [data[nb][t][1] for t in common],
             statistic="ks", reps=reps, seed=seed, center=analysis.get("center", "median"))
-        row = {"analysis": name, "level": "pooled_distribution_paired_permutation",
-               "feature": feature, "filter": sf.describe(clauses),
-               "condition": condition or "all", "class_a": ca, "class_b": cb,
-               "ks": perm["observed"], "ks_uncentered": perm["observed_uncentered"],
-               "center": perm["center"], "p_permutation": perm["p_value"],
-               "p_floor": perm["min_possible_p"],
-               "at_floor": perm["p_value"] <= perm["min_possible_p"] + 1e-12,
-               "exact": perm["exact"], "n_pairs": perm["n_pairs"],
-               "ci_statistic": ci_stat}
-        # Per-class CIs over the paired tomograms, and a CI on the paired difference.
-        for tag, c in (("a", ca), ("b", cb)):
-            ci = (cluster_t_interval([data[c][t][0] for t in common],
-                                     [data[c][t][1] for t in common], statistic=ci_stat)
+        row = describe_pair({"analysis": name,
+                             "level": "pooled_distribution_paired_permutation",
+                             "feature": feature, "condition": condition or "all",
+                             "ks": perm["observed"],
+                             "ks_uncentered": perm["observed_uncentered"],
+                             "center": perm["center"], "p_permutation": perm["p_value"],
+                             "p_floor": perm["min_possible_p"],
+                             "at_floor": perm["p_value"] <= perm["min_possible_p"] + 1e-12,
+                             "exact": perm["exact"], "n_pairs": perm["n_pairs"],
+                             "ci_statistic": ci_stat}, na, nb)
+        # Per-subset CIs over the paired tomograms, and a CI on the paired difference.
+        for tag, n in (("a", na), ("b", nb)):
+            ci = (cluster_t_interval([data[n][t][0] for t in common],
+                                     [data[n][t][1] for t in common], statistic=ci_stat)
                   if len(common) >= 2 else None)
             row[f"mean_{tag}"] = ci["estimate"] if ci else np.nan
             row[f"ci_{tag}_low"] = ci["ci_low"] if ci else np.nan
             row[f"ci_{tag}_high"] = ci["ci_high"] if ci else np.nan
         if len(common) >= 2:
             from scipy.stats import t as t_dist
-            fa = cluster_t_interval([data[ca][t][0] for t in common],
-                                    [data[ca][t][1] for t in common], statistic=ci_stat)
-            fb = cluster_t_interval([data[cb][t][0] for t in common],
-                                    [data[cb][t][1] for t in common], statistic=ci_stat)
+            fa = cluster_t_interval([data[na][t][0] for t in common],
+                                    [data[na][t][1] for t in common], statistic=ci_stat)
+            fb = cluster_t_interval([data[nb][t][0] for t in common],
+                                    [data[nb][t][1] for t in common], statistic=ci_stat)
             d = np.array(fa["unit_values"]) - np.array(fb["unit_values"])
             half = t_dist.ppf(0.95, len(d) - 1) * d.std(ddof=1) / np.sqrt(len(d))
             row.update(diff=float(d.mean()), diff_ci_low=float(d.mean() - half),
@@ -464,7 +677,7 @@ def _run_class_analysis(ds, analysis, group, output_dir, base_filters=None,
                if "p_permutation_adj" in row else "")
         diff = (f"; {ci_stat} diff {row['diff']:.4g} [{row['diff_ci_low']:.4g}, "
                 f"{row['diff_ci_high']:.4g}]" if "diff" in row else "")
-        log(f"  {row['class_a']} vs {row['class_b']} (pooled, paired): "
+        log(f"  {row['subset_a']} vs {row['subset_b']} (pooled, paired): "
             f"KS={row['ks']:.3f}  p={row['p_permutation']:.4f}{adj} "
             f"(floor {row['p_floor']:.3g}{', exact' if row['exact'] else ''}){diff}"
             + ("  <-- AT FLOOR: needs more tomograms" if row["at_floor"] else ""))
@@ -498,14 +711,15 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
     group = comparison.get("group", "condition")
     conds_cfg = [c for c in comparison["_conditions"]
                  if conditions is None or c["name"] in conditions]
-    names = [c["name"] for c in conds_cfg]
-    shorts = [c["short"] for c in conds_cfg]
+    run_names = [c["name"] for c in conds_cfg]
+    run_shorts = [c["short"] for c in conds_cfg]
     # The plotting helpers index colors as sequences (color[:3]), so hand them RGBA lists.
-    colors = [list(to_rgba(c["color"], alpha=0.9)) for c in conds_cfg]
-    colors_light = [list(to_rgba(c["color"], alpha=0.3)) for c in conds_cfg]
-    reference = comparison.get("reference")
-    if reference not in names:
-        reference = None
+    run_colors = [list(to_rgba(c["color"], alpha=0.9)) for c in conds_cfg]
+    run_colors_light = [list(to_rgba(c["color"], alpha=0.3)) for c in conds_cfg]
+    run_reference = comparison.get("reference")
+    if run_reference not in run_names:
+        run_reference = None
+    names = run_names
 
     os.makedirs(output_dir, exist_ok=True)
     unit_word = "organelle" if split_components else "tomogram"
@@ -520,21 +734,52 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
     for analysis in analyses:
         if only and analysis["name"] not in only:
             continue
-        if analysis.get("compare", "conditions") == "classes":
-            if conditions and analysis.get("condition") not in conditions:
-                continue   # --conditions restricts class analyses to those conditions
-            s_rows, t_rows = _run_class_analysis(
-                ds, analysis, group, output_dir, base_filters=base_filters,
+        plan = resolve_subsets(analysis)
+        if plan.kind == "paired":
+            cond = plan.subsets[0]["condition"]
+            if conditions and cond not in conditions:
+                continue   # --conditions restricts paired analyses to those conditions
+            s_rows, t_rows = _run_paired_analysis(
+                ds, analysis, plan, group, output_dir, base_filters=base_filters,
                 split_components=split_components, reps=reps, seed=seed, plots=plots,
                 correction=correction if correction_family == "analysis" else None,
                 log=log, violins=violins, star_col=star_column(analysis, comparison))
             summary_rows.extend(s_rows)
             test_rows.extend(t_rows)
             continue
+
+        # Condition comparison: the run's conditions, or this analysis's own subsets.
+        names, shorts = run_names, run_shorts
+        colors, colors_light, reference = run_colors, run_colors_light, run_reference
+        comp = comparison
+        label = analysis.get("class")
+        own_filters = list(analysis.get("filters") or [])
+        if plan.kind == "unpaired":
+            subs = [x for x in plan.subsets
+                    if conditions is None or x["condition"] in conditions]
+            if len(subs) < 2:
+                continue
+            label, own_filters = subs[0]["class"], subs[0]["filters"]
+            to_cond = {x["name"]: x["condition"] for x in subs}
+            run_color = {c["name"]: c["color"] for c in comparison["_conditions"]}
+            palette = analysis.get("colors") or {}
+            names = [x["condition"] for x in subs]
+            shorts = [x["name"] for x in subs]
+            hexes = [palette.get(x["name"], run_color.get(x["condition"],
+                                                          _PALETTE[i % len(_PALETTE)]))
+                     for i, x in enumerate(subs)]
+            colors = [list(to_rgba(h, alpha=0.9)) for h in hexes]
+            colors_light = [list(to_rgba(h, alpha=0.3)) for h in hexes]
+            reference = to_cond.get(analysis.get("reference"))
+            comp = {k: v for k, v in comparison.items()
+                    if k not in ("pairs", "reference", "separator_after")}
+            if analysis.get("pairs"):
+                comp["pairs"] = [[to_cond[a], to_cond[b]] for a, b in analysis["pairs"]
+                                 if a in to_cond and b in to_cond]
         name = analysis["name"]
-        feature, label = analysis["feature"], analysis["class"]
-        clauses = sf.parse_filters(list(base_filters or []) + list(analysis.get("filters") or []))
-        stat = analysis.get("statistic", "peak")
+        feature = analysis["feature"]
+        clauses = sf.parse_filters(list(base_filters or []) + own_filters)
+        stat = analysis.get("statistic", DEFAULT_STATISTIC)
         rng = analysis.get("range")
         title = analysis.get("title", name)
 
@@ -581,9 +826,10 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
                           "ylabel": analysis.get("xlabel", feature),
                           "filename": os.path.join(output_dir, f"{name}_violin.svg"),
                           "colors": [colors[i] for i in idx],
-                          "separator_after": comparison.get("separator_after"),
+                          "separator_after": comp.get("separator_after"),
                           "star_col": star_column(analysis, comparison), "rows": [],
-                          "ylim": analysis.get("ylim")}
+                          "ylim": analysis.get("ylim"),
+                          "pair_keys": ("condition_a", "condition_b")}
             violins.append(violin_job)
 
         for n in present:
@@ -594,13 +840,13 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
                                  "mean": vals.mean(),
                                  "sd": vals.std(ddof=1) if len(vals) > 1 else np.nan})
 
-        wanted = _pairs(comparison, present, reference)
+        wanted = _pairs(comp, present, reference)
         wanted_set = {frozenset(p) for p in wanted}
         # Both levels test the same comparisons: `pairs`, else each condition vs
         # `reference`, else every pair. `all_summary_pairs: true` keeps every pair at the
         # summary level (the behavior before 2.0.0b7), for reproducing older results.
-        all_pairs = comparison.get("all_summary_pairs", False) and not comparison.get("pairs")
-        summary_tests = [row for row in pairwise_tests(summaries, present)
+        all_pairs = comp.get("all_summary_pairs", False) and not comp.get("pairs")
+        summary_tests = [_as_condition_pair(row) for row in pairwise_tests(summaries, present)
                          if all_pairs
                          or frozenset((row["class_a"], row["class_b"])) in wanted_set]
         if correction_family == "analysis":
@@ -608,13 +854,14 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
         if violin_job is not None:
             # Brackets only for the comparisons the design asks for (reference / pairs).
             violin_job["rows"] = [r for r in summary_tests
-                                  if frozenset((r["class_a"], r["class_b"])) in wanted_set]
+                                  if frozenset((r["condition_a"], r["condition_b"]))
+                                  in wanted_set]
         for row in summary_tests:
             row.update({"analysis": name, "level": f"per_{unit_word}_summary"})
             test_rows.append(row)
             adj = (f" ({correction}-adj {row['mwu_p_adj']:.3g})"
                    if "mwu_p_adj" in row else "")
-            log(f"  {row['class_a']} vs {row['class_b']} (per-{unit_word} {stat}): "
+            log(f"  {row['condition_a']} vs {row['condition_b']} (per-{unit_word} {stat}): "
                 f"{row['mean_a']:.4g} vs {row['mean_b']:.4g}, "
                 f"Mann-Whitney p={row['mwu_p']:.3g}{adj}")
 
@@ -652,7 +899,7 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
                 unit_weights=[areas[i] for i in sel],
                 strata=([strata[i] for i in sel] if split_components else None),
                 reps=reps, seed=seed,
-                exact=None if comparison.get("exact", True) else False)
+                exact=None if comp.get("exact", True) else False)
 
             # CIs: the unit is always the tomogram, even when organelles are test units.
             cis = {}
@@ -673,7 +920,7 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
             at_floor = perm["p_value"] <= perm["min_possible_p"] + 1e-12
             row = {"analysis": name, "level": "pooled_distribution_permutation",
                    "class": label, "feature": feature, "filter": sf.describe(clauses),
-                   "class_a": a_name, "class_b": b_name,
+                   "condition_a": a_name, "condition_b": b_name,
                    "ks": perm["observed"], "p_permutation": perm["p_value"],
                    "p_floor": perm["min_possible_p"], "at_floor": at_floor,
                    "exact": perm["exact"],
@@ -692,11 +939,11 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
         for row, cis in perm_rows:
             adj = (f", {correction}-adj {row['p_permutation_adj']:.4f}"
                    if "p_permutation_adj" in row else "")
-            log(f"  {row['class_a']} vs {row['class_b']} (pooled): KS={row['ks']:.3f}  "
+            log(f"  {row['condition_a']} vs {row['condition_b']} (pooled): KS={row['ks']:.3f}  "
                 f"p={row['p_permutation']:.4f}{adj} (floor {row['p_floor']:.3g}"
                 f"{', exact' if row['exact'] else ''})"
                 + ("  <-- AT FLOOR: needs more tomograms" if row["at_floor"] else ""))
-            for n in (row["class_a"], row["class_b"]):
+            for n in (row["condition_a"], row["condition_b"]):
                 ci = cis[n]
                 log(f"      {ci_stat} {n}: "
                     + (f"{ci['estimate']:.4g} [{ci['ci_low']:.4g}, {ci['ci_high']:.4g}]"
@@ -724,7 +971,10 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
     tests = pd.DataFrame(test_rows)
     summary.to_csv(os.path.join(output_dir, "summary.csv"), index=False)
     tests.to_csv(os.path.join(output_dir, "tests.csv"), index=False)
-    log(f"\nWrote {output_dir.rstrip('/')}/summary.csv and tests.csv")
+    ran = [a for a in analyses if not only or a["name"] in only]
+    write_report(os.path.join(output_dir, "report.txt"), ran, summary_rows, test_rows,
+                 correction, correction_family)
+    log(f"\nWrote {output_dir.rstrip('/')}/report.txt, summary.csv and tests.csv")
     return summary, tests
 
 
@@ -823,6 +1073,12 @@ def compare_batch_cli(configfile, only, conditions, split_components, reps, seed
             raise click.ClickException(
                 f"comparison.pairs entry {pair} must name two of the conditions {sorted(names)}")
     for a in analyses:
+        for sub in resolve_subsets(a).subsets:
+            if sub["condition"] is not None and sub["condition"] not in buckets:
+                raise click.ClickException(
+                    f"analysis {a['name']!r}, subset {sub['name']!r}: condition "
+                    f"{sub['condition']!r} is not a bucket of group '{group}' "
+                    f"(buckets: {buckets}).")
         if a.get("compare") == "classes" and a.get("condition") is not None \
                 and a["condition"] not in buckets:
             raise click.ClickException(
@@ -858,6 +1114,173 @@ def compare_batch_cli(configfile, only, conditions, split_components, reps, seed
               seed=seed if seed is not None else comparison.get("seed", 0),
               plots=not no_plots, base_filters=base_filters,
               correction=corr, correction_family=fam)
+
+
+# ---------------------------------------------------------------------------
+# Plain-language report
+# ---------------------------------------------------------------------------
+
+_CUTOFFS = "**** p < 0.001, *** p < 0.005, ** p < 0.01, * p < 0.05"
+
+
+def _p_phrase(row, pcol, correction, exact=False):
+    """'p = 0.029 (exact; Holm-adjusted over 4) *' / 'p = 0.029 (not adjusted)'."""
+    raw, adj = row.get(pcol), row.get(pcol + "_adj")
+    p = adj if adj is not None and adj == adj else raw
+    if p is None or p != p:
+        return "p undefined (too few tomograms, or identical values)"
+    how = ("not adjusted" if correction == "none" or adj is None
+           else f"{_CORRECTION_NAMES.get(correction, correction)}-adjusted over "
+                f"{row.get('n_comparisons', '?')}")
+    stars = _star(p)
+    return (f"p = {p:.3g} ({'exact; ' if exact else ''}{how})"
+            + (f" {stars}" if stars else ""))
+
+
+_CORRECTION_NAMES = {"holm": "Holm", "fdr_bh": "Benjamini-Hochberg",
+                     "bonferroni": "Bonferroni"}
+
+
+def _star(p):
+    from .morphometrics_stats import significance_stars
+    s = significance_stars(p, ns="", na="")
+    return s
+
+
+def _floor_note(row, n_a, n_b, paired=False):
+    """Say when a p-value cannot go lower with this many tomograms, and what that means."""
+    if not row.get("at_floor"):
+        return None
+    design = (f"{n_a} tomograms with both subsets" if paired
+              else f"{n_a} vs {n_b} tomograms")
+    note = (f"      Before correction, p = {row['p_permutation']:.3g} is the smallest "
+            f"possible with {design}: every tomogram agrees, and only more tomograms can "
+            "give a smaller p.")
+    adj = row.get("p_permutation_adj")
+    if adj is not None and adj == adj and adj >= 0.05:
+        note += ("\n      After correction it cannot reach p < 0.05 even with a perfectly "
+                 "consistent difference.")
+    return note
+
+
+def write_report(path, analyses, summary_rows, test_rows, correction, correction_family):
+    """Write report.txt: one short paragraph per comparison, in words.
+
+    Every number comes from summary.csv / tests.csv (already corrected); the report only
+    says what they mean, which way the difference goes, and the main caveat.
+    """
+    family = "each analysis" if correction_family == "analysis" else "the whole run"
+    lines = [
+        "compare_batch report",
+        "",
+        "Each comparison is tested two ways:",
+        "  * per-tomogram summaries: one value per tomogram (the dots on the violin);",
+        "  * whole distributions: every triangle, with a p-value from shuffling whole",
+        "    tomograms, so the tomogram stays the unit of replication.",
+        ("p-values are not adjusted for multiple comparisons."
+         if correction == "none" else
+         f"p-values are adjusted for multiple comparisons "
+         f"({_CORRECTION_NAMES.get(correction, correction)}, within {family})."),
+        f"Stars: {_CUTOFFS}.",
+        "Every number below is also in summary.csv and tests.csv.",
+    ]
+    by_name = {a["name"]: a for a in analyses}
+    order = list(dict.fromkeys(r["analysis"] for r in summary_rows + test_rows))
+    for name in order:
+        a = by_name.get(name, {"name": name})
+        stat = a.get("statistic", DEFAULT_STATISTIC)
+        rows = [r for r in test_rows if r["analysis"] == name]
+        filt = ", ".join(a.get("filters") or [])
+        lines += [""]
+        try:
+            plan = resolve_subsets(a) if "feature" in a else SubsetPlan("conditions", [])
+        except ValueError:
+            plan = SubsetPlan("conditions", [])
+        if plan.kind == "paired":
+            where = plan.subsets[0]["condition"] or "all tomograms"
+            classes = {x["class"] for x in plan.subsets}
+            one_class = len(classes) == 1
+            parts = []
+            for sub_ in plan.subsets:
+                bits = [] if one_class or sub_["name"] == sub_["class"] else [sub_["class"]]
+                if sub_["filters"]:
+                    # With one class, drop its now-redundant `IMM:` scope from each filter.
+                    shown_f = [f.split(":", 1)[1] if one_class and f.startswith(
+                        sub_["class"] + ":") else f for f in sub_["filters"]]
+                    bits.append(", ".join(shown_f))
+                parts.append(sub_["name"] + (f" ({'; '.join(bits)})" if bits else ""))
+            on = f" on {next(iter(classes))}" if one_class else ""
+            lines.append(f"{name}: {a.get('feature')}{on}, {' vs '.join(parts)} in {where}, "
+                         f"paired by tomogram -- per-tomogram {stat}")
+            pooled = {frozenset((r["subset_a"], r["subset_b"])): r for r in rows
+                      if r["level"] == "pooled_distribution_paired_permutation"}
+            for r in rows:
+                if r["level"] != "per_tomogram_paired_summary":
+                    continue
+                d = r["mean_diff"]
+                direction = (f"{r['subset_a']} higher" if d > 0 else
+                             f"{r['subset_b']} higher" if d < 0 else "no difference")
+                lines.append(f"  {r['subset_a']} vs {r['subset_b']}: {r['mean_a']:.4g} vs "
+                             f"{r['mean_b']:.4g} ({direction}; {r['n_pairs']} tomograms "
+                             "with both)")
+                lines.append(f"    Per-tomogram {stat}s, paired: Wilcoxon signed-rank "
+                             + _p_phrase(r, "wilcoxon_p", correction))
+                pr = pooled.get(frozenset((r["subset_a"], r["subset_b"])))
+                if pr is not None:
+                    ci = (f"; {pr['ci_statistic']} difference {pr['diff']:.4g} "
+                          f"[{pr['diff_ci_low']:.4g}, {pr['diff_ci_high']:.4g}]"
+                          if pr.get("diff") == pr.get("diff") and "diff" in pr else "")
+                    lines.append(f"    Whole distributions, paired: KS = {pr['ks']:.2f}, "
+                                 + _p_phrase(pr, "p_permutation", correction,
+                                             exact=bool(pr.get("exact"))) + ci)
+                    note = _floor_note(pr, pr["n_pairs"], None, paired=True)
+                    if note:
+                        lines.append(note)
+        else:
+            shown = {}
+            cls, ffilt = a.get("class"), filt
+            if plan.kind == "unpaired":
+                shown = {x["condition"]: x["name"] for x in plan.subsets}
+                cls = plan.subsets[0]["class"]
+                ffilt = ", ".join(plan.subsets[0]["filters"])
+            lines.append(f"{name}: {a.get('feature')} on {cls}"
+                         + (f" [{ffilt}]" if ffilt else "") + f" -- per-tomogram {stat}")
+            pooled = {frozenset((r["condition_a"], r["condition_b"])): r for r in rows
+                      if r["level"] == "pooled_distribution_permutation"}
+            seen = set()
+            for r in rows:
+                if r["level"] == "pooled_distribution_permutation":
+                    continue
+                pair = frozenset((r["condition_a"], r["condition_b"]))
+                seen.add(pair)
+                ma, mb = r["mean_a"], r["mean_b"]
+                direction = (f"{r['condition_a']} higher" if ma > mb else
+                             f"{r['condition_b']} higher" if mb > ma else "no difference")
+                ca, cb = (shown.get(r["condition_a"], r["condition_a"]),
+                          shown.get(r["condition_b"], r["condition_b"]))
+                direction = (f"{ca} higher" if ma > mb else
+                             f"{cb} higher" if mb > ma else "no difference")
+                lines.append(f"  {ca} vs {cb}: {ma:.4g} vs {mb:.4g} ({direction}; "
+                             f"{int(r['n_a'])} vs {int(r['n_b'])} tomograms)")
+                lines.append(f"    Per-tomogram {stat}s: Mann-Whitney "
+                             + _p_phrase(r, "mwu_p", correction))
+                if min(r["n_a"], r["n_b"]) < 3:
+                    lines.append("      With fewer than 3 tomograms in a group, this test "
+                                 "cannot reach significance.")
+                pr = pooled.get(pair)
+                if pr is not None:
+                    lines.append(f"    Whole distributions: KS = {pr['ks']:.2f}, "
+                                 + _p_phrase(pr, "p_permutation", correction,
+                                             exact=bool(pr.get("exact"))))
+                    note = _floor_note(pr, int(pr["n_tomograms_a"]), int(pr["n_tomograms_b"]))
+                    if note:
+                        lines.append(note)
+            if stat == "std" and not any(r["level"] == "pooled_distribution_permutation"
+                                         for r in rows):
+                lines.append("  (A spread analysis: compared on per-tomogram values only.)")
+    with open(path, "w") as handle:
+        handle.write("\n".join(lines) + "\n")
+    return path
 
 
 if __name__ == "__main__":

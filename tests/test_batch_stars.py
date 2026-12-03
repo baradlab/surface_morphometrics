@@ -62,7 +62,7 @@ def test_stars_follow_the_tested_pairs_and_corrected_p(tmp_path, drawn):
     assert sorted((labels[i], labels[j]) for i, j, _ in ann) == [("Ctl", "Drug"),
                                                                 ("Ctl", "Other")]
     t = pd.read_csv(tmp_path / "compare_batch" / "tests.csv")
-    rows = t[t["level"] == "per_tomogram_summary"].set_index(["class_a", "class_b"])
+    rows = t[t["level"] == "per_tomogram_summary"].set_index(["condition_a", "condition_b"])
     assert len(rows) == 2                     # reference: only its pairs are tested
     for i, j, text in ann:
         assert text == rows.loc[(labels[i], labels[j]), "mwu_stars"]   # corrected-p stars
@@ -120,7 +120,7 @@ def test_reference_limits_summary_tests_and_their_correction(tmp_path, drawn):
     assert r.exit_code == 0, r.output
     t = pd.read_csv(tmp_path / "compare_batch" / "tests.csv")
     summ = t[t["level"] == "per_tomogram_summary"]
-    assert sorted(zip(summ["class_a"], summ["class_b"])) == [("Ctl", "Drug"), ("Ctl", "Other")]
+    assert sorted(zip(summ["condition_a"], summ["condition_b"])) == [("Ctl", "Drug"), ("Ctl", "Other")]
     assert set(summ["n_comparisons"]) == {2}                  # Holm over 2, not 3
 
 

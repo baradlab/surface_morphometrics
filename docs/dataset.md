@@ -1,5 +1,8 @@
 # Datasets, filtering, and grouped comparisons
 
+> **New to the statistics tools?** Start with [Your first comparison](getting_started.md):
+> four commands from quantified surfaces to a written report. This page is the reference.
+
 How to select and group surfaces for analysis, and how to run comparisons more complex
 than a single violin plot. This is the layer between the raw per-surface CSVs the
 pipeline writes and the statistics described in [statistics.md](statistics.md).
@@ -313,8 +316,9 @@ morphometrics compare_batch study.yml --conditions Control --conditions Drug   #
 
 Notes on the analysis fields:
 
-- `statistic` is the per-unit summary for the violin and summary-level tests; `range` is
-  the histogram range (and the binning range for `peak`). Without a `range`, `peak` bins
+- `statistic` is the per-unit summary for the violin and summary-level tests: `median`
+  (the default), `mean`, `peak` (the histogram mode) or `std` (spread); `range` is the
+  histogram range (and the binning range for `peak`). Without a `range`, `peak` bins
   every tomogram over one range spanning all of them, so the peaks are comparable.
 - `ci_statistic: median` makes the confidence intervals robust to a few tomograms with a
   long tail (a mean is dragged by them).
@@ -349,54 +353,99 @@ so figures stay unannotated unless asked.
 - Cutoffs: `****` p < 0.001, `***` p < 0.005, `**` p < 0.01, `*` p < 0.05 (see
   [statistics.md](statistics.md#6-what-the-stars-mean)); state them in the figure legend.
 
-### Comparing membrane classes within a condition (`compare: classes`)
+### Comparing subsets: conditions, classes, or filters (`subsets:`)
 
-An analysis can compare **organelles against each other** instead of conditions — e.g.
-"is the IMM more curved than the OMM in vehicle cells?". Each tomogram contributes every
-class, so this is a **paired** design, and the analysis uses paired tests:
+Every analysis compares named **subsets** of triangles on one feature. The three common
+comparisons differ only in what defines each subset:
+
+| You compare | Subsets differ by | Same tomograms? | Tests |
+|---|---|---|---|
+| one class under different conditions (Control vs Drug) | `condition` | no | unpaired: Mann-Whitney / Welch; permutation across tomograms |
+| different classes (OMM vs IMM) | `class` | yes | paired: Wilcoxon / paired t; labels swapped within tomograms |
+| one class split by filters (IBM vs cristae) | `filters` | yes | paired, as for classes |
 
 ```yaml
 analyses:
-  - name: membrane_curvedness
-    compare: classes             # default `conditions`
-    classes: [OMM, IMM, ER]      # at least two
-    condition: Vehicle           # optional: one bucket of comparison.group (omit = all tomograms)
+  # Subcompartments of the IMM, compared within the vehicle cells (paired)
+  - name: imm_subcompartment_curvature
     feature: curvedness_VV
-    statistic: peak
-    range: [0, 0.1]
-    reference: OMM               # optional: test each class vs this one only
-    colors: {OMM: "#D55E00", IMM: "#0072B2"}   # optional: class -> color (others: palette)
-    # pairs: [[OMM, IMM]]        # optional: exactly these class pairs
-    # center: median             # optional: median (default) | mean | null
+    class: IMM                   # shared by every subset (a subset can set its own)
+    condition: Vehicle           # shared; omit to use all tomograms
+    subsets:
+      IBM:      {filters: ["IMM:OMM_dist<19"]}
+      Junction: {filters: ["IMM:OMM_dist>19", "IMM:OMM_dist<40"]}
+      Crista:   {filters: ["IMM:OMM_dist>40"]}
+    reference: IBM               # optional: test each subset vs this one only
+    # pairs: [[IBM, Crista]]     # optional: exactly these pairs
+    # colors: {Crista: "#009E73"}
+
+  # Membrane classes, compared within the vehicle cells (paired)
+  - name: membrane_curvedness
+    feature: curvedness_VV
+    condition: Vehicle
+    subsets:
+      OMM: {class: OMM}
+      IMM: {class: IMM}
+      ER:  {class: ER}
+
+  # The same cristae under two conditions, with your own names (unpaired)
+  - name: crista_curvedness
+    feature: curvedness_VV
+    class: IMM
+    filters: ["IMM:OMM_dist>40"]  # shared by every subset
+    subsets:
+      Before: {condition: Vehicle}
+      After:  {condition: Tg}
 ```
 
-| Level | Test | Unit |
-|---|---|---|
-| per-tomogram summary | Wilcoxon signed-rank and paired t on each tomogram's class summaries | tomograms with both classes |
-| pooled distribution | area-weighted KS, p-value from swapping the class labels **within** tomograms | same |
+A subset takes `class`, `filters` and `condition`; whatever it leaves out comes from the
+analysis, and analysis-level `filters` apply to every subset. Pairing is decided for you:
+
+- Subsets that differ only by **condition** are independent tomograms, so they get the
+  unpaired tests (the same engine as an ordinary condition analysis).
+- Subsets that differ by **class or filters** are measured in the same tomograms, so
+  they get the paired tests.
+- Subsets that differ in condition **and** class or filters are refused: compare one
+  thing at a time.
+
+Two shorthands write common subset lists for you, and stay valid:
+
+- `class: IMM` with no `subsets:` compares that class across the conditions of
+  `comparison:` (the usual condition analysis).
+- `compare: classes` with `classes: [OMM, IMM, ER]` is the class subsets above; a class
+  that lacks the feature is dropped with a note instead of stopping the run.
 
 Why paired: tomograms differ from one another (cell state, thickness, defocus), and both
-classes share that variation. A paired test holds it fixed, so a class difference that
-is small next to the spread between tomograms is still detectable; treating the classes
-as independent groups would count that spread as noise.
+subsets of a tomogram share that variation. A paired test holds it fixed, so a difference
+that is small next to the spread between tomograms is still detectable; treating the
+subsets as independent groups would count that spread as noise.
 
-Details:
+Details of the paired tests:
 
-- Only tomograms that have **both** classes of a pair enter its test (`n_pairs`). A
-  class lacking the feature (e.g. `IMM_dist` on the IMM) is dropped with a note.
-- The pooled test first shifts both classes of each tomogram by their combined median
+- Only tomograms that have **both** subsets of a pair enter its test (`n_pairs`).
+- The pooled test first shifts both subsets of each tomogram by their combined median
   (`center`), so the effect size describes the within-tomogram difference (column `ks`;
   the plain pooled KS is kept as `ks_uncentered`). Without the shift, large differences
   between tomograms make the pooled KS ignore the pairing.
 - With n tomograms the smallest attainable p is 2 / 2ⁿ (0.125 for 4, 0.0039 for 9);
   when 2ⁿ ≤ `reps` every label swap is enumerated and the p-value is exact (`exact`).
-- Each pooled row reports per-class CIs and a CI on the per-tomogram difference
+  After correction over k comparisons the floor rises about k-fold, so with few
+  tomograms a perfectly consistent difference may still not reach p < 0.05; the report
+  says so when it happens.
+- Each pooled row reports per-subset CIs and a CI on the per-tomogram difference
   (`diff`, `diff_ci_low`, `diff_ci_high`, using `ci_statistic`).
-- Organelles of different classes are not paired, so `--split-components` does not
-  apply. `--conditions` skips class analyses whose `condition` is not listed.
-- Results go into the same `summary.csv` (one row per class) and `tests.csv` (levels
-  `per_tomogram_paired_summary` and `pooled_distribution_paired_permutation`), and are
-  corrected for multiple comparisons over the class pairs.
+- Organelles of different subsets are not paired, so `--split-components` does not
+  apply. `--conditions` skips paired analyses whose `condition` is not listed.
+- **Filter subsets get two warnings.** If two subsets of one class share triangles
+  (overlapping filters such as `OMM_dist<40` and `OMM_dist>19`), the run reports how much
+  area they share, since shared triangles blur the comparison. If the subsets are defined
+  by filters on the very feature being compared (comparing `OMM_dist` between
+  `OMM_dist<19` and `OMM_dist>40`), they differ by construction and the run says so.
+- Rows go into `summary.csv` (one per subset, with `subset`, `class` and `filter`) and
+  `tests.csv` (levels `per_tomogram_paired_summary` and
+  `pooled_distribution_paired_permutation`; `subset_a`/`subset_b` name the pair and
+  `class_a`/`class_b`, `filter_a`/`filter_b` describe each side). Condition comparisons
+  name their pair `condition_a`/`condition_b`.
 
 For a factorial design (e.g. treatment × morphology), make one group whose buckets are the
 cells of the design and list the comparisons you want in `pairs:`. The worked example in
@@ -422,9 +471,16 @@ Error: these analyses would find no data:
   analysis `a`: no column `curvedness` on IMM. Did you mean `curvedness_VV`?
 ```
 
-Outputs, in the output folder: `summary.csv` (analysis × condition), `tests.csv` (one row
-per test, with a `level` column), and `<name>_violin.svg` / `<name>_hist.svg` figures
-(`--no-plots` to skip them). Runs are reproducible: the permutation seed is fixed.
+Outputs, in the output folder:
+
+- `report.txt` — every comparison in words: the two values and which is higher, the
+  per-tomogram test and the whole-distribution test with their adjusted p-values, and
+  the main caveat (too few tomograms, a p-value at its floor). Start here.
+- `summary.csv` — one row per analysis × condition (or subset).
+- `tests.csv` — one row per test, with a `level` column; every number in the report.
+- `<name>_violin.svg` / `<name>_hist.svg` figures (`--no-plots` to skip them).
+
+Runs are reproducible: the permutation seed is fixed.
 
 ---
 
