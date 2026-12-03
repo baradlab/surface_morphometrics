@@ -16,7 +16,8 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
   say `{region: X}`). An analysis's filters add to a region's; regions cannot set a
   condition. Unknown names get a suggestion, region columns are checked against the data
   once, `features` lists each region's area coverage, and `new_study` drafts a commented
-  regions block.
+  regions block, a region-vs-region comparison and region-restricted analyses, plus
+  commented `within:` (named after a second existing group) and `tests:` hints.
 - Choosing what `compare_batch` tests: condition analyses accept their own `reference` /
   `pairs` (overriding `comparison:`; `reference: null` means every pair); `within:
   <group>` compares conditions only inside each level of another group (e.g. treatment

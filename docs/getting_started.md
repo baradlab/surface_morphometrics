@@ -39,9 +39,16 @@ Those names are what you write as `class:` and `feature:` below.
   (`ctrl_ts_001`, `drug_ts_002` → `ctrl`, `drug`). Rename the buckets and check them with
   `morphometrics features`. If the names show no pattern, every tomogram goes in one
   bucket and you list each condition's names or globs yourself.
-- **`comparison:`** — which group to compare, and the multiple-comparison correction.
+- **`comparison:`** — which group to compare, and the multiple-comparison correction,
+  with the optional settings commented out: `reference`, `stars`, `within` (named after
+  your second group if you have one) and `tests`.
+- **`regions:`** (commented) — if one class has a distance to another, two named regions
+  that split it near and far, e.g. `IMM_near_OMM` and `IMM_far_from_OMM`. Uncomment them
+  and adjust the distances to use them.
 - **`analyses:`** — one analysis ready to run, plus every other comparison your data
-  supports, commented out. Delete the `# ` in front of the ones you want.
+  supports, commented out: class against class, the two regions against each other, every
+  class × column, and every column restricted to a region. Delete the `# ` in front of the
+  ones you want.
 
 Use `--print` to see the draft without changing the file.
 
@@ -64,23 +71,33 @@ analyses:
       OMM: {class: OMM}
       IMM: {class: IMM}
 
-  # One class split into regions by a filter (here: IMM near vs far from the OMM)
+  # One class split into regions (here: IMM near vs far from the OMM)
   - name: imm_regions
     feature: curvedness_VV
-    class: IMM
-    subsets:
-      Boundary: {filters: ["IMM:OMM_dist<19"]}
-      Cristae:  {filters: ["IMM:OMM_dist>40"]}
+    subsets: [Boundary, Cristae]
+
+regions:      # top level, next to analyses: -- define each region once
+  Boundary: {class: IMM, filters: ["IMM:OMM_dist<19"]}
+  Cristae:  {class: IMM, filters: ["IMM:OMM_dist>40"]}
 ```
 
-If you compare the same regions on several features, define them once under `regions:`
-and write `region: Crista` or `subsets: [Boundary, Cristae]` instead (see
-[dataset.md](dataset.md#named-regions-define-a-part-of-a-membrane-once-regions)).
+A region is a class plus filters, named once and used anywhere: `subsets: [Boundary,
+Cristae]` compares them, and `region: Cristae` in an analysis compares the cristae across
+conditions. An analysis's own `filters:` add to a region's. See
+[dataset.md](dataset.md#named-regions-define-a-part-of-a-membrane-once-regions).
 
 The first compares independent groups of tomograms. The other two compare subsets
 measured in the same tomograms, so they use paired tests, which hold the
 tomogram-to-tomogram variation fixed. You do not choose this: it follows from what the
 subsets differ by.
+
+**Comparing only within a group.** If your design has a second factor, such as
+morphology, and treatment should be compared only among cells of the same morphology,
+define both groups and add `within: morphology` to `comparison:`. Each analysis then
+compares the conditions among elongated cells, then among fragmented cells, and corrects
+over both. To test only against a control, add `reference: <control>`; to choose the
+statistical tests, add `tests:`. See
+[dataset.md](dataset.md#choosing-which-comparisons-and-tests-run).
 
 ## 4. Run it and read the report
 

@@ -94,7 +94,8 @@ def test_new_study_commented_examples_uncomment_into_valid_analyses(tmp_path):
         if line.startswith("# regions:") or line.startswith("#   IMM_"):
             return line[2:]
         if line.startswith("  # ") and not line.startswith(("  # More", "  # Add",
-                                                              "  # to part")):
+                                                              "  # to part", "  # Restricted",
+                                                              "  #    ")):
             return line.replace("  # ", "  ", 1)
         return line
     uncommented = "\n".join(uncomment(line) for line in r.output.splitlines())
@@ -106,6 +107,20 @@ def test_new_study_commented_examples_uncomment_into_valid_analyses(tmp_path):
     assert kinds == {"conditions", "paired"}
     split = next(a for a in analyses if a["name"].endswith("_by_omm_dist"))
     assert split["subsets"]["IMM_near_OMM"]["filters"] == ["IMM:OMM_dist<20"]
+    in_region = [a for a in analyses if a["name"].startswith("imm_far_from_omm_")]
+    assert in_region and all(a["class"] == "IMM" and a["filters"] == ["IMM:OMM_dist>40"]
+                             for a in in_region)
+    assert config["comparison"]["tests"] == list(
+        ["mann_whitney", "welch", "ks_summary", "wilcoxon", "paired_t", "permutation"])
+    assert "# within: <group>" in r.output
+
+
+def test_new_study_offers_within_for_a_second_existing_group(tmp_path):
+    cfg = _run_dir(tmp_path, groups={"condition": {"ctrl": ["ctrl_*"], "drug": ["drug_*"]},
+                                     "batch": {"one": ["*_001"], "two": ["*_002"]}})
+    r = CliRunner().invoke(fx.new_study_cli, [cfg, "--print"])
+    assert r.exit_code == 0, r.output
+    assert "# within: batch" in r.output and "conditions only inside each batch" in r.output
 
 
 def test_features_lists_regions_with_coverage(tmp_path):
@@ -156,3 +171,18 @@ def test_report_reads_like_sentences(tmp_path):
     assert "  Ctl vs Drug: " in report and "; 2 vs 2 tomograms)" in report
     assert "Mann-Whitney p =" in report and "Holm-adjusted over 1" in report
     assert "With fewer than 3 tomograms in a group" in report
+
+
+def test_getting_started_example_config_is_valid():
+    """The three-kinds-of-comparison block in docs/getting_started.md stays runnable."""
+    import pathlib
+    import re
+
+    from surface_morphometrics.batch_compare import check_settings, validate_analyses
+    doc = (pathlib.Path(__file__).parents[1] / "docs" / "getting_started.md").read_text()
+    block = next(b for b in re.findall(r"```yaml\n(.*?)```", doc, re.S) if "regions:" in b)
+    config = yaml.safe_load(block)
+    assert check_settings({}, config["analyses"], regions=config["regions"]) == []
+    analyses = expand_regions(config["analyses"], config["regions"])
+    validate_analyses(analyses)
+    assert [resolve_subsets(a).kind for a in analyses] == ["conditions", "paired", "paired"]

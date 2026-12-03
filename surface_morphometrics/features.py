@@ -278,6 +278,15 @@ def draft_study(ds, existing_groups=None):
               "  correction: holm        # multiple-comparison correction (or fdr_bh, none)",
               "  # reference: <bucket>   # test each condition against this one only",
               "  # stars: mwu            # significance stars on the violins"]
+    others = [g for g in (existing_groups or {}) if g != group]
+    if others:
+        lines += [f"  # {'within: ' + others[0]:<22s}# compare {group}s only inside each "
+                  f"{others[0]} level"]
+    else:
+        lines += ["  # within: <group>       # compare only inside each level of another "
+                  "group (e.g. morphology)"]
+    lines += ["  # tests: [mann_whitney, welch, ks_summary, wilcoxon, paired_t, permutation]",
+              "  #                       # run only some tests (default: all of these)"]
 
     first_class = next((lab for lab in labels if "curvedness_VV" in columns[lab]),
                        next((lab for lab in labels if columns[lab]), None))
@@ -323,6 +332,14 @@ def draft_study(ds, existing_groups=None):
     for block in (class_block, filter_block):
         lines += ["  # " + line.strip() if i == 0 else "  #   " + line[4:]
                   for i, line in enumerate(block)]
+    region_lines = []
+    if split:
+        lab, col = split
+        far = f"{lab}_far_from_{col[:-len('_dist')]}"
+        region_lines = ["", f"  # Restricted to a region (uncomment `regions:` above; use "
+                            f"{lab}_near_{col[:-len('_dist')]} for the other):"]
+        region_lines += [f"  # - {{name: {_slug(far + '_' + c)}, region: {far}, feature: {c}}}"
+                         for c in columns[lab] if c != col]
     lines += ["", "  # More analyses your data supports -- uncomment the ones you want.",
               "  # Add `filters: [\"IMM:OMM_dist>40\"]` (or `region: <name>`) to restrict one",
               "  # to part of a membrane."]
@@ -333,6 +350,7 @@ def draft_study(ds, existing_groups=None):
             meaning = column_meaning(col, labels)
             lines.append(f"  # - {{name: {_slug(lab + '_' + col)}, class: {lab}, "
                          f"feature: {col}}}" + (f"    # {meaning}" if meaning else ""))
+    lines += region_lines
     return "\n".join(lines) + "\n"
 
 
