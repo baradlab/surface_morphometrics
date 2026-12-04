@@ -25,8 +25,8 @@ datasets:
     work_dir: untreated/morphometrics/
     pickle: untreated.pkl
     # The old script skipped UF3 and TE1 by name in most sections (but not in OMM-ER
-    # distance or OMM curvature). Here the exclusion applies everywhere. In a `datasets:`
-    # config, exclusions go on the dataset that holds the tomogram.
+    # distance or OMM curvature). Here the exclusion applies everywhere, written on the
+    # dataset that holds each tomogram.
     exclude_tomograms: [UF3]
     groups:
       condition: {Vehicle: "*"}

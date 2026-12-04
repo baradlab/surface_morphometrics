@@ -193,9 +193,9 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
 ### Changed
 - `examples/mitochondria/` uses `regions:` for the IBM / junction / crista split and
   `within: morphology` instead of hand-built treatment × morphology buckets (the 24
-  analyses expand to exactly the previous ones). Its UF3 / TE1 exclusion moved onto the
-  datasets that hold them: at the top level it was silently ignored by a `datasets:`
-  config, so earlier runs of the example included both tomograms.
+  analyses expand to exactly the previous ones). Its UF3 / TE1 exclusion is now written on
+  the datasets that hold them. (Earlier runs of the example included both tomograms,
+  because top-level exclusions were ignored by `datasets:` configs; see Fixed.)
 - `compare_batch`'s default per-tomogram summary is `median` (was `peak`), which needs no
   histogram range and resists long tails. Analyses that set `statistic` are unchanged.
 - In `compare_batch`'s `tests.csv`, condition comparisons name their pair
