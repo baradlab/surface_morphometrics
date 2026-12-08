@@ -720,11 +720,31 @@ def _weighted_mean(values, weights):
     return float(np.sum(weights * values) / np.sum(weights))
 
 
-def _weighted_median(values, weights):
+def weighted_median(values, weights):
+    """Weighted median: the value where the cumulative weight first passes one half.
+
+    When the cumulative weight lands exactly on one half, the two middle values are
+    averaged, as for an ordinary median (values [1, 2, 3, 4] with equal weights give
+    2.5). This is the one weighted median of the package: per-tomogram summaries,
+    confidence intervals and paired centering all use it. Returns NaN when the weights
+    sum to zero.
+    """
+    values = np.asarray(values, dtype=float)
+    weights = np.asarray(weights, dtype=float)
+    total = sum(weights)          # sequential sum, as in the original implementation
+    if not total > 0:
+        return float("nan")
     order = np.argsort(values)
-    v, w = values[order], weights[order]
-    c = np.cumsum(w)
-    return float(v[np.searchsorted(c, 0.5 * c[-1])])
+    v = values[order]
+    p = np.cumsum(weights[order] / total)
+    i = int(np.argmax(p >= 0.5)) if np.any(p >= 0.5) else len(v) - 1
+    if p[i] == 0.5 and i + 1 < len(v):
+        return np.mean(v[[i, i + 1]])
+    return v[i]
+
+
+def _weighted_median(values, weights):
+    return float(weighted_median(values, weights))
 
 
 _SUMMARIES = {"mean": _weighted_mean, "median": _weighted_median}

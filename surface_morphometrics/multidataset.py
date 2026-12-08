@@ -340,3 +340,31 @@ def load_for_analysis(config, configfile=None, verbose=False):
         base = os.path.dirname(os.path.abspath(configfile)) if configfile else None
         return MultiDataset.from_config(config, base_dir=base, verbose=verbose)
     return Dataset.from_config(config)
+
+
+# --- groups shared by every analysis command ---
+
+def _group_buckets(ds, group):
+    """Declared bucket names of `group`, in config order ([] if the group is undefined).
+
+    For a multi-dataset this is the union over member datasets; the implicit `dataset`
+    group's buckets are the member names.
+    """
+    members = list(ds.members.values()) if hasattr(ds, "members") else [ds]
+    buckets = []
+    for member in members:
+        for bucket in (member.groups.get(group) or {}):
+            if bucket not in buckets:
+                buckets.append(bucket)
+    if not buckets and hasattr(ds, "members") and group == "dataset":
+        buckets = list(ds.members)
+    return buckets
+
+
+def _available_groups(ds):
+    """Every group name defined on the data (plus `dataset` for a multi-dataset)."""
+    members = list(ds.members.values()) if hasattr(ds, "members") else [ds]
+    names = ["dataset"] if hasattr(ds, "members") else []
+    for member in members:
+        names.extend(g for g in member.groups if g not in names)
+    return names

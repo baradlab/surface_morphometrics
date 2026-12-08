@@ -66,7 +66,8 @@ def per_tomogram_table(ds):
     return pd.DataFrame(rows)
 
 
-def compare_per_tomogram(table, column, arms, pairs, colors, title, ylabel, out):
+def compare_per_tomogram(table, column, arms, pairs, colors, title, ylabel, out,
+                         cutoffs=None):
     """Violin of one per-tomogram column by arm + summary-level tests on `pairs`."""
     data = [table.loc[table["arm"] == a, column].dropna().to_numpy() for a in arms]
     present = [a for a, d in zip(arms, data) if len(d)]
@@ -77,10 +78,10 @@ def compare_per_tomogram(table, column, arms, pairs, colors, title, ylabel, out)
            separator_after=[i for i in range(1, len(present))
                             if present[i].split(" ")[-1] != present[i - 1].split(" ")[-1]])
     wanted = {frozenset(p) for p in pairs}
-    rows = [r for r in pairwise_tests(data, present)
+    rows = [r for r in pairwise_tests(data, present, cutoffs=cutoffs)
             if frozenset((r["class_a"], r["class_b"])) in wanted]
     # Correct over the pairs actually tested for this quantity (same as compare_batch).
-    apply_correction(rows, "holm")
+    apply_correction(rows, "holm", cutoffs=cutoffs)
     for r in rows:
         r["quantity"] = column
     return rows
@@ -99,7 +100,7 @@ def main(configfile):
     # The study compares condition `within` morphology; these per-tomogram quantities use
     # the same design: one violin per condition x morphology ("arm"), and each condition
     # tested against the reference inside each morphology.
-    from surface_morphometrics.feature_compare import _group_buckets
+    from surface_morphometrics.multidataset import _group_buckets
     conds = parse_conditions(comparison, [])
     within = comparison.get("within", "morphology")
     levels = _group_buckets(ds, within)
@@ -128,7 +129,9 @@ def main(configfile):
             ("ER_contact_area", f"ER area within {CONTACT_NM} nm of OMM", "Area (nm²)"),
             ("OMM_contact_fraction", "Fraction of OMM contacting ER", "Fraction of OMM area"),
             ("ER_contact_fraction", "Fraction of ER contacting OMM", "Fraction of ER area")]:
-        tests += compare_per_tomogram(table, column, arms, pairs, colors, title, ylabel, out)
+        tests += compare_per_tomogram(table, column, arms, pairs, colors, title, ylabel, out,
+                                      cutoffs=(config.get("statistics") or {})
+                                      .get("star_cutoffs"))
     pd.DataFrame(tests).to_csv(os.path.join(out, "per_tomogram_tests.csv"), index=False)
     plt.close("all")
 

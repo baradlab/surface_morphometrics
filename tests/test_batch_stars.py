@@ -168,3 +168,33 @@ def test_violin_ylim_top_grows_to_fit_brackets(monkeypatch, tmp_path):
     lo, hi = _limits_of(monkeypatch, ylim=(0, 6), annotations=[(0, 1, "*")],
                         filename=str(tmp_path / "v.svg"))
     assert lo == 0 and hi > 6
+
+
+# --- star cutoffs (statistics.star_cutoffs) ---
+
+def _with_cutoffs(cfgp, cutoffs):
+    config = yaml.safe_load(open(cfgp))
+    config["statistics"] = {"star_cutoffs": cutoffs}
+    yaml.safe_dump(config, open(cfgp, "w"))
+    return cfgp
+
+
+@pytest.mark.parametrize("cutoffs", [None, "legacy", [0.05, 0.01]])
+def test_star_cutoffs_reach_tests_csv_and_report(tmp_path, drawn, cutoffs):
+    cfgp = _write(tmp_path, {}, [COND])
+    if cutoffs is not None:
+        _with_cutoffs(cfgp, cutoffs)
+    r = _run(cfgp, "--no-plots")
+    assert r.exit_code == 0, r.output
+    t = pd.read_csv(tmp_path / "compare_batch" / "tests.csv")
+    summ = t[t["level"] == "per_tomogram_summary"]
+    expected = [ms.significance_stars(p, cutoffs=cutoffs) for p in summ["mwu_p_adj"]]
+    assert list(summ["mwu_stars"].fillna("n/a")) == expected
+    report = (tmp_path / "compare_batch" / "report.txt").read_text()
+    assert f"Stars: {ms.describe_star_cutoffs(cutoffs)}." in report
+
+
+def test_bad_star_cutoffs_are_refused(tmp_path, drawn):
+    cfgp = _with_cutoffs(_write(tmp_path, {}, [COND]), "prism")
+    r = _run(cfgp, "--no-plots")
+    assert r.exit_code != 0 and "statistics.star_cutoffs" in r.output, r.output

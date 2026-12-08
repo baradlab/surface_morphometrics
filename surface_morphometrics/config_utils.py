@@ -18,7 +18,7 @@ DIR_KEYS = ("seg_dir", "tomo_dir", "work_dir")
 # omits them still runs as documented. These mirror config_template.yml (kept in
 # sync by tests/test_config_utils.py) and are the single source of truth for default
 # values. User-data keys with no sensible default are intentionally excluded and left
-# for the user / each command: top-level segmentation_values and exp_name, and within
+# for the user / each command: top-level segmentation_values, and within
 # sections the membership/selection lists (distance intra/inter, thickness components,
 # patch_analysis membrane_label).
 DEFAULTS = {

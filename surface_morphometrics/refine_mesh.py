@@ -36,7 +36,8 @@ from pathlib import Path
 import yaml
 import click
 
-from .config_utils import load_config
+from .config_utils import DEFAULTS, load_config
+from .surface_files import graphs_for_tomogram, tomo_bases_in
 import vtk
 import multiprocessing as mp
 
@@ -1224,7 +1225,7 @@ def refine_mesh_iteration(graph_file, vtp_file, mrc_file, output_base, pixel_siz
     return stats
 
 
-def refine_mesh(config_file, iterations=5, damping_factor=0.6, output_dir=None,
+def refine_mesh(config_file, iterations=None, damping_factor=None, output_dir=None,
                 component=None, tomogram=None, mrc_file_override=None, monolayer=None,
                 max_total_offset=None, use_xcorr=None, xcorr_iterations=None,
                 smooth_offsets=None, laplacian_iterations=None, laplacian_lambda=None,
@@ -1300,30 +1301,35 @@ def refine_mesh(config_file, iterations=5, damping_factor=0.6, output_dir=None,
     average_radius = refinement_config.get("average_radius", thickness_config.get("average_radius", 12))
     # Progressive radius reduction settings
     average_radius_decay = refinement_config.get("average_radius_decay", 1.0)  # 1.0 = no decay
-    average_radius_min = refinement_config.get("average_radius_min", 3.0)  # Minimum radius
+    average_radius_min = refinement_config.get("average_radius_min",
+                                               DEFAULTS["mesh_refinement"]["average_radius_min"])
     sample_spacing = density_config.get("sample_spacing", 0.25)
     scan_range = density_config.get("scan_range", 10)
     interpolation = density_config.get("interpolation", "cubic")
     angstroms = config.get("surface_generation", {}).get("angstroms", False)
     cores = config.get("cores", 6)
 
-    # Override from refinement config if present
-    iterations = refinement_config.get("iterations", iterations)
-    damping_factor = refinement_config.get("damping_factor", damping_factor)
-    # Monolayer mode: CLI override > config > default (False)
+    # Every setting: argument (command line) > config > package default
+    # (config_utils.DEFAULTS["mesh_refinement"], already merged into the config).
+    _default = DEFAULTS["mesh_refinement"]
+    if iterations is None:
+        iterations = refinement_config.get("iterations", _default["iterations"])
+    if damping_factor is None:
+        damping_factor = refinement_config.get("damping_factor", _default["damping_factor"])
     if monolayer is None:
-        monolayer = refinement_config.get("monolayer", False)
-    # Max total offset: CLI override > config > default (5.0 nm)
+        monolayer = refinement_config.get("monolayer", _default["monolayer"])
     if max_total_offset is None:
-        max_total_offset = refinement_config.get("max_total_offset", 5.0)
-    # xcorr_iterations: which iterations use cross-correlation (set of 1-based iteration numbers)
-    # Accepts int (first N iterations), list of iteration numbers, or None (falls back to use_xcorr)
-    # Priority: xcorr_iterations arg > config xcorr_iterations > use_xcorr flag
+        max_total_offset = refinement_config.get("max_total_offset",
+                                                 _default["max_total_offset"])
+    # xcorr_iterations: which iterations use cross-correlation (1-based iteration
+    # numbers). An int means the first N iterations. Priority: --xcorr-iterations >
+    # --xcorr (every iteration) > config xcorr_iterations > config use_xcorr.
+    if xcorr_iterations is None and use_xcorr:
+        xcorr_iterations = set(range(1, iterations + 1))
     if xcorr_iterations is None:
         xcorr_iterations = refinement_config.get("xcorr_iterations", None)
     if xcorr_iterations is None:
-        if use_xcorr is None:
-            use_xcorr = refinement_config.get("use_xcorr", False)
+        use_xcorr = refinement_config.get("use_xcorr", False)
         xcorr_iterations = set(range(1, iterations + 1)) if use_xcorr else set()
     elif isinstance(xcorr_iterations, int):
         xcorr_iterations = set(range(1, xcorr_iterations + 1))
@@ -1334,9 +1340,11 @@ def refine_mesh(config_file, iterations=5, damping_factor=0.6, output_dir=None,
         smooth_offsets = refinement_config.get("smooth_offsets", True)
     offset_smoothing_radius = refinement_config.get("offset_smoothing_radius", None)  # None = use average_radius
     if laplacian_iterations is None:
-        laplacian_iterations = refinement_config.get("laplacian_iterations", 1)
+        laplacian_iterations = refinement_config.get(
+            "laplacian_iterations", DEFAULTS["mesh_refinement"]["laplacian_iterations"])
     if laplacian_lambda is None:
-        laplacian_lambda = refinement_config.get("laplacian_lambda", 0.3)
+        laplacian_lambda = refinement_config.get(
+            "laplacian_lambda", DEFAULTS["mesh_refinement"]["laplacian_lambda"])
     if lowpass_sigma is None:
         lowpass_sigma = refinement_config.get("lowpass_sigma", 0)
     convergence_threshold = refinement_config.get("convergence_threshold", None)
@@ -1394,7 +1402,9 @@ def refine_mesh(config_file, iterations=5, damping_factor=0.6, output_dir=None,
     if mrc_file_override:
         mrc_files = [mrc_file_override]
     elif tomogram:
-        mrc_files = glob(f"{tomo_dir}{tomogram}*.mrc")
+        # The exact tomogram when it exists (so TS_1 does not also select TS_10).
+        exact = f"{tomo_dir}{tomogram}.mrc"
+        mrc_files = [exact] if os.path.exists(exact) else glob(f"{tomo_dir}{tomogram}*.mrc")
     else:
         mrc_files = glob(f"{tomo_dir}*.mrc")
 
@@ -1403,6 +1413,9 @@ def refine_mesh(config_file, iterations=5, damping_factor=0.6, output_dir=None,
         return all_stats
 
     print(f"Found {len(mrc_files)} tomogram(s) to process")
+    tomo_bases = tomo_bases_in(tomo_dir) + [Path(m).stem for m in mrc_files]
+    seg_labels = list((config.get("segmentation_values") or {}).keys())
+    seg_labels += [c for c in (components or []) if c not in seg_labels]
 
     # Mesh refinement improves every surface and is the slowest pipeline step, but
     # it now runs pycurv's normal-vector voting only ONCE per surface — on the final
@@ -1428,9 +1441,11 @@ def refine_mesh(config_file, iterations=5, damping_factor=0.6, output_dir=None,
         for comp in components:
             print(f"\n--- Component: {comp} ---")
 
-            # Find graph files matching this tomogram and component
-            pattern = f"{work_dir}{mrc_basename}*{comp}.AVV_rh{radius_hit}.gt"
-            graph_files = glob(pattern)
+            # Graph files of this tomogram and component (not those of another
+            # tomogram whose name starts with this one, e.g. TS_10 for TS_1).
+            pattern = f"{work_dir}{mrc_basename}*_{comp}.AVV_rh{radius_hit}.gt"
+            graph_files = graphs_for_tomogram(work_dir, mrc_basename, tomo_bases,
+                                              seg_labels, radius_hit, label=comp)
 
             if not graph_files:
                 print(f"  No graph files found matching: {pattern}")
@@ -1924,10 +1939,12 @@ def refine_mesh(config_file, iterations=5, damping_factor=0.6, output_dir=None,
 
 @click.command()
 @click.argument('configfile', type=click.Path(exists=True))
-@click.option('--iterations', '-n', type=int, default=5,
-              help='Number of refinement iterations (default: 5)')
-@click.option('--damping', '-d', type=float, default=0.6,
-              help='Damping factor for vertex movement (default: 0.6)')
+@click.option('--iterations', '-n', type=int, default=None,
+              help='Number of refinement iterations (default: mesh_refinement.iterations, '
+                   'normally 6)')
+@click.option('--damping', '-d', type=float, default=None,
+              help='Damping factor for vertex movement (default: '
+                   'mesh_refinement.damping_factor, normally 0.9)')
 @click.option('--output', '-o', type=str, default=None,
               help='Output directory (defaults to work_dir from config)')
 @click.option('--component', '-c', type=str, default=None,
@@ -1939,17 +1956,22 @@ def refine_mesh(config_file, iterations=5, damping_factor=0.6, output_dir=None,
 @click.option('--monolayer', is_flag=True, default=False,
               help='Fit single Gaussian for high-defocus data where bilayer is not resolved')
 @click.option('--max-offset', type=float, default=None,
-              help='Maximum total displacement from original surface in nm (default: 5.0)')
+              help='Maximum total displacement from original surface in nm (default: '
+                   'mesh_refinement.max_total_offset, normally 8)')
 @click.option('--xcorr', is_flag=True, default=False,
-              help='Use cross-correlation with global average instead of Gaussian fitting for all iterations')
+              help='Use cross-correlation with global average instead of Gaussian fitting for '
+                   'all iterations (default: mesh_refinement.xcorr_iterations, normally the '
+                   'first 3)')
 @click.option('--xcorr-iterations', type=int, default=None,
               help='Number of initial iterations using cross-correlation, then switch to dual Gaussian fitting')
 @click.option('--no-smooth', is_flag=True, default=False,
               help='Disable offset field smoothing')
 @click.option('--laplacian', '-l', type=int, default=None,
-              help='Number of Laplacian smoothing iterations (default: from config, typically 1)')
+              help='Number of Laplacian smoothing iterations (default: '
+                   'mesh_refinement.laplacian_iterations, normally 5)')
 @click.option('--laplacian-lambda', type=float, default=None,
-              help='Laplacian smoothing strength 0-1 (default: from config, typically 0.3)')
+              help='Laplacian smoothing strength 0-1 (default: '
+                   'mesh_refinement.laplacian_lambda, normally 0.5)')
 @click.option('--lowpass', type=float, default=None,
               help='3D Gaussian low-pass filter sigma in nm applied to tomogram (default: from config, 0=disabled)')
 @click.option('-f', '--force', is_flag=True, default=False,

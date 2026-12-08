@@ -142,45 +142,18 @@ class Tomogram():
         self.dataframes[key] = value
 
 def weighted_median(values, weights):
-    """compute the weighted median of values list. The 
-    weighted median is computed as follows:
-    1- sort both lists (values and weights) based on values.
-    2- select the 0.5 point from the weights and return the corresponding values as results
-    e.g. values = [1, 3, 0] and weights=[0.1, 0.3, 0.6] assuming weights are probabilities.
-    sorted values = [0, 1, 3] and corresponding sorted weights = [0.6, 0.1, 0.3] the 0.5 point on
-    weight corresponds to the first item which is 0. so the weighted median is 0.
-    
-    Function provided by Max Ghenis on stack overflow, CC-BY-SA
-    
+    """Area-weighted median of `values`: the value where the cumulative weight first
+    passes one half, averaging the two middle values when it lands exactly on one half
+    (so [1, 2, 3, 4] with equal weights gives 2.5).
+
+    Kept here for existing imports; the implementation is
+    `spatial_stats.weighted_median`, shared by every summary and test in the package.
+
     Args:
         values (array-like): list of values
         weights (array-like): list of weights"""
-
-    #convert the weights into probabilities
-    sum_weights = sum(weights)
-    weights = np.array([(w*1.0)/sum_weights for w in weights])
-    #sort values and weights based on values
-    values = np.array(values)
-    sorted_indices = np.argsort(values)
-    values_sorted  = values[sorted_indices]
-    weights_sorted = weights[sorted_indices]
-    #select the median point
-    it = np.nditer(weights_sorted, flags=['f_index'])
-    accumulative_probability = 0
-    median_index = -1
-    while not it.finished:
-        accumulative_probability += it[0]
-        if accumulative_probability > 0.5:
-            median_index = it.index
-            return values_sorted[median_index]
-        elif accumulative_probability == 0.5:
-            median_index = it.index
-            it.iternext()
-            next_median_index = it.index
-            return np.mean(values_sorted[[median_index, next_median_index]])
-        it.iternext()
-
-    return values_sorted[median_index]
+    from .spatial_stats import weighted_median as _wm
+    return _wm(values, weights)
 
 def weighted_histogram_peak(values, weights, bins, bin_range):
     '''compute the peak of a histogram for a list of values.
@@ -230,10 +203,60 @@ def ks_statistics(datasets, areas, ns, condition_names, morph_names, basename, f
                 f.write(f"{basename},KS,{condition_names[i]},{morph_names[i]},{condition_names[j]},{morph_names[j]},{ks},{p},{p_en},{p_rad}\n")
                 
 
-def significance_stars(p, ns="ns", na="n/a"):
-    """Star notation for a p-value, using this project's thresholds.
+# Significance-star cutoffs: one star per threshold the p-value falls below.
+#   standard -- the common convention in biology (e.g. GraphPad Prism's default):
+#               * p < 0.05, ** p < 0.01, *** p < 0.001, **** p < 0.0001
+#   legacy   -- this project's cutoffs before 2.0.0b7 (and the published scripts):
+#               * p < 0.05, ** p < 0.01, *** p < 0.005, **** p < 0.001
+STAR_PRESETS = {"standard": (0.05, 0.01, 0.001, 0.0001),
+                "legacy": (0.05, 0.01, 0.005, 0.001)}
+DEFAULT_STAR_CUTOFFS = "standard"
 
-    **** p<0.001, *** p<0.005, ** p<0.01, * p<0.05.
+
+def star_cutoffs(spec=None):
+    """Resolve a star-cutoff setting to a tuple of thresholds, largest first.
+
+    `spec` is a preset name (see :data:`STAR_PRESETS`), a list of thresholds (any order;
+    one star per threshold, e.g. ``[0.05, 0.01, 0.001]`` for three levels), or None for
+    the default (``standard``). Raises ValueError, naming the problem, for anything else.
+    """
+    if spec is None:
+        spec = DEFAULT_STAR_CUTOFFS
+    if isinstance(spec, str):
+        if spec not in STAR_PRESETS:
+            raise ValueError(f"star_cutoffs: unknown preset {spec!r}; use one of "
+                             f"{sorted(STAR_PRESETS)} or a list of p-value thresholds "
+                             "such as [0.05, 0.01, 0.001]")
+        return STAR_PRESETS[spec]
+    if isinstance(spec, (int, float)) and not isinstance(spec, bool):
+        spec = [spec]
+    try:
+        values = [float(x) for x in spec]
+    except (TypeError, ValueError):
+        raise ValueError(f"star_cutoffs must be a preset name {sorted(STAR_PRESETS)} or a "
+                         f"list of p-value thresholds, not {spec!r}")
+    if not values:
+        raise ValueError("star_cutoffs: give at least one threshold, e.g. [0.05]")
+    bad = [v for v in values if not 0 < v < 1]
+    if bad:
+        raise ValueError(f"star_cutoffs: thresholds must be between 0 and 1, got {bad}")
+    if len(set(values)) != len(values):
+        raise ValueError(f"star_cutoffs: thresholds repeat: {values}")
+    return tuple(sorted(values, reverse=True))
+
+
+def describe_star_cutoffs(cutoffs=None):
+    """'* p < 0.05, ** p < 0.01, *** p < 0.001, **** p < 0.0001' for figure legends."""
+    return ", ".join(f"{'*' * (i + 1)} p < {c:g}"
+                     for i, c in enumerate(star_cutoffs(cutoffs)))
+
+
+def significance_stars(p, ns="ns", na="n/a", cutoffs=None):
+    """Star notation for a p-value: one star per cutoff that p falls below.
+
+    `cutoffs` is anything :func:`star_cutoffs` accepts; the default is the ``standard``
+    preset (* p<0.05, ** p<0.01, *** p<0.001, **** p<0.0001). ``"legacy"`` gives this
+    project's pre-2.0.0b7 cutoffs (**** p<0.001, *** p<0.005, ** p<0.01, * p<0.05).
 
     `ns` is returned for a finite, non-significant p; `na` for a missing/undefined p
     (e.g. a degenerate comparison). Both are parameterised so callers with a different
@@ -241,15 +264,33 @@ def significance_stars(p, ns="ns", na="n/a"):
     """
     if p is None or not np.isfinite(p):
         return na
-    if p < 0.001:
-        return "****"
-    if p < 0.005:
-        return "***"
-    if p < 0.01:
-        return "**"
-    if p < 0.05:
-        return "*"
-    return ns
+    n = sum(1 for c in star_cutoffs(cutoffs) if p < c)
+    return "*" * n if n else ns
+
+
+SUMMARY_STATISTICS = ("mean", "median", "peak", "std")
+
+
+def summary_statistic(values, areas, statistic, bins=100, bin_range=None):
+    """Area-weighted summary of one surface's feature values (one point on a violin).
+
+    `mean`, `median`, and `peak` (histogram peak, i.e. the mode) summarize the surface's
+    central tendency; `peak` needs `bins` and `bin_range`. `std` is the area-weighted
+    standard deviation -- a measure of within-surface spread / heterogeneity rather than
+    location (e.g. how variable the curvature or thickness is across one organelle).
+    """
+    if statistic == "mean":
+        return float(weighted_avg_and_std(values, areas)[0])
+    if statistic == "std":
+        return float(weighted_avg_and_std(values, areas)[1])
+    if statistic == "median":
+        return float(weighted_median(values, areas))
+    if statistic == "peak":
+        if bin_range is None:
+            bin_range = (float(np.min(values)), float(np.max(values)))
+        return float(weighted_histogram_peak(values, areas, bins, bin_range))
+    raise ValueError(f"Unknown statistic: {statistic!r} (expected one of "
+                     f"{SUMMARY_STATISTICS})")
 
 
 CORRECTIONS = ("holm", "fdr_bh", "bonferroni", "none")
@@ -299,12 +340,12 @@ def adjust_pvalues(pvalues, method="holm"):
 
 
 def apply_correction(rows, method="holm", pcols=("mwu_p", "ttest_p", "ks_p"),
-                     ns="ns", na="n/a"):
+                     ns="ns", na="n/a", cutoffs=None):
     """Adjust the p-value columns of a list of test rows (one family) in place.
 
     For each `pcol` present, adds ``<pcol>_adj``; where the row has a matching
     ``<test>_stars`` column (``mwu_p`` -> ``mwu_stars``), the stars are recomputed from
-    the ADJUSTED p. Each column is adjusted separately (MWU, Welch and KS are
+    the ADJUSTED p (with `cutoffs`, see :func:`significance_stars`). Each column is adjusted separately (MWU, Welch and KS are
     alternative tests of the same comparisons, not more comparisons). Adds
     ``correction`` and ``n_comparisons`` (the family size). Returns `rows`.
     """
@@ -316,14 +357,15 @@ def apply_correction(rows, method="holm", pcols=("mwu_p", "ttest_p", "ks_p"),
         for r, a in zip(rows, adj):
             r[pcol + "_adj"] = float(a)
             if star_col and star_col in r:
-                r[star_col] = significance_stars(a, ns, na)
+                r[star_col] = significance_stars(a, ns, na, cutoffs)
     for r in rows:
         r["correction"] = method
         r["n_comparisons"] = len(rows)
     return rows
 
 
-def pairwise_tests(datasets, labels, include_ks=True, ns="ns", na="n/a", correction=None):
+def pairwise_tests(datasets, labels, include_ks=True, ns="ns", na="n/a", correction=None,
+                   cutoffs=None):
     """Pairwise significance tests between every pair of datasets.
 
     Operates on whatever you pass as `datasets` — in this codebase that is one
@@ -374,8 +416,8 @@ def pairwise_tests(datasets, labels, include_ks=True, ns="ns", na="n/a", correct
                     "n_a": len(a), "n_b": len(b),
                     "mean_a": np.mean(a), "mean_b": np.mean(b),
                     "ci95_a": st.sem(a) * 1.96, "ci95_b": st.sem(b) * 1.96,
-                    "mwu_U": u, "mwu_p": p_u, "mwu_stars": significance_stars(p_u, ns, na),
-                    "ttest_t": t, "ttest_p": p_t, "ttest_stars": significance_stars(p_t, ns, na),
+                    "mwu_U": u, "mwu_p": p_u, "mwu_stars": significance_stars(p_u, ns, na, cutoffs),
+                    "ttest_t": t, "ttest_p": p_t, "ttest_stars": significance_stars(p_t, ns, na, cutoffs),
                 }
                 if include_ks:
                     try:
@@ -383,14 +425,14 @@ def pairwise_tests(datasets, labels, include_ks=True, ns="ns", na="n/a", correct
                     except ValueError:
                         ks, p_ks = np.nan, np.nan
                     row.update(ks_stat=ks, ks_p=p_ks,
-                               ks_stars=significance_stars(p_ks, ns, na))
+                               ks_stars=significance_stars(p_ks, ns, na, cutoffs))
             rows.append(row)
     if correction is not None:
-        apply_correction(rows, correction, ns=ns, na=na)
+        apply_correction(rows, correction, ns=ns, na=na, cutoffs=cutoffs)
     return rows
 
 
-def paired_tests(by_label, pairs, ns="ns", na="n/a", correction=None):
+def paired_tests(by_label, pairs, ns="ns", na="n/a", correction=None, cutoffs=None):
     """Paired tests between classes measured in the same tomograms.
 
     `by_label` is ``{label: {tomogram: summary_value}}`` (one per-tomogram summary per
@@ -429,17 +471,17 @@ def paired_tests(by_label, pairs, ns="ns", na="n/a", correction=None):
             "mean_b": float(b.mean()) if len(b) else np.nan,
             "mean_diff": float(d.mean()) if len(d) else np.nan,
             "wilcoxon_W": float(w), "wilcoxon_p": float(p_w),
-            "wilcoxon_stars": significance_stars(p_w, ns, na),
+            "wilcoxon_stars": significance_stars(p_w, ns, na, cutoffs),
             "ttest_rel_t": float(t), "ttest_rel_p": float(p_t),
-            "ttest_rel_stars": significance_stars(p_t, ns, na),
+            "ttest_rel_stars": significance_stars(p_t, ns, na, cutoffs),
         })
     if correction is not None:
         apply_correction(rows, correction, pcols=("wilcoxon_p", "ttest_rel_p"),
-                         ns=ns, na=na)
+                         ns=ns, na=na, cutoffs=cutoffs)
     return rows
 
 
-def statistics(datasets, basename,  condition_names, morph_names, test_type="median", filename="test.csv", figsize=(5,4), ylabel="Peak Value", custom_colors=None, separator_after=None):
+def statistics(datasets, basename,  condition_names, morph_names, test_type="median", filename="test.csv", figsize=(5,4), ylabel="Peak Value", custom_colors=None, separator_after=None, star_cutoffs="legacy"):
     """Generate mann-whitney U test and violin plots for a set of datasets.
 
     The pairwise CSV's KS columns (KS_summary_Stars / KS_summary_stat / P_KS_summary)
@@ -459,6 +501,8 @@ def statistics(datasets, basename,  condition_names, morph_names, test_type="med
         custom_colors (list): optional list of colors for each violin. Defaults to module colors.
         separator_after (int): if set, draw a light grey dashed vertical line after this violin
             index (1-based), e.g. separator_after=2 draws a line between violins 2 and 3.
+        star_cutoffs: significance-star cutoffs (see significance_stars). Defaults to
+            "legacy" so the published scripts that call this reproduce their figures.
         """
     _colors = custom_colors if custom_colors is not None else colors
     raw_filename = filename[:-10]+"rawstats.csv"
@@ -472,7 +516,8 @@ def statistics(datasets, basename,  condition_names, morph_names, test_type="med
     # test in ks_statistics().
     results = {(r["class_a"], r["class_b"]): r
                for r in pairwise_tests(datasets, list(range(len(datasets))),
-                                       include_ks=True, ns=" ", na=" ")}
+                                       include_ks=True, ns=" ", na=" ",
+                                       cutoffs=star_cutoffs)}
     with open(filename, 'w') as file:
         file.write("Base Experiment,Stat Type,Utest_Stars,KS_summary_Stars,Sample A Condition,Sample A Morph,Sample A Mean,Sample A 95% Error,Sample B Condition,Sample B Morph,Sample B Mean,Sample B 95% Error,U,P_U,T,P_T,KS_summary_stat,P_KS_summary,n_A,n_B\n")
         for i, set_a in enumerate(datasets):

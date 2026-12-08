@@ -25,8 +25,18 @@ This is opt-in QC and interpretation, not part of the pipeline. Two guardrails:
     separation where a membrane folds back on itself (cristae). Keep --max-h modest, or
     use --geodesic (needs graph-tool and the surface .gt graphs).
 
-Writes `<feature>_variogram.csv` (one row per surface plus a pooled row per class) and,
-unless --no-plots, a `<feature>_variogram_<class>.svg` per class.
+Writes an output folder (default `<config dir>/variogram_<feature>/`) holding
+`variogram.csv` (one row per surface, with its groups, plus a pooled row per class),
+`report.txt` (the fitted summary per class) and, unless --no-plots, a
+`<class>_variogram.svg` per class.
+
+A study config can list variograms next to its analyses, in a top-level `variograms:`
+block; `morphometrics variogram study.yml` (no --feature) runs them all, and so does
+`compare_batch`, into `<study output>/variograms/<name>/`:
+
+    variograms:
+      - {name: thickness_qc, feature: thickness, classes: [OMM, IMM], max_h: 60}
+      - {name: crista_curvature, feature: curvedness_VV, region: Crista, geodesic: true}
 """
 
 __author__ = "Benjamin Barad"
@@ -146,8 +156,10 @@ def run_variogram(ds, feature, labels=None, filters=None, max_h=60.0, n_bins=30,
         v, a = values[mask], areas[mask]
         variance = _area_weighted_var(v, a)
         fit = fit_correlation_length(h, gamma, counts=counts, model=model)
-        row = {"class": label, "surface": stratum, "feature": feature,
-               "n_triangles": int(mask.sum()), "area": float(a.sum())}
+        row = {"class": label, "surface": stratum}
+        row.update(ds.metadata(stratum))           # the surface's groups (condition, ...)
+        row.update({"feature": feature, "n_triangles": int(mask.sum()),
+                    "area": float(a.sum())})
         row.update(summarize_variogram_fit(fit, variance=variance, total_area=a.sum()))
         noise = _noise_lookup(member, tomo, label, feature)
         if noise:
@@ -234,10 +246,136 @@ def _plot(curves, feature, label, filename):
     plt.close(fig)
 
 
+VARIOGRAM_KEYS = ("name", "feature", "classes", "region", "filters", "max_h", "bins",
+                  "seeds", "min_pairs", "min_triangles", "geodesic", "classical", "model",
+                  "seed")
+_DEFAULTS = {"max_h": 60.0, "bins": 30, "seeds": 200, "min_pairs": 30,
+             "min_triangles": 200, "geodesic": False, "classical": False, "model": "auto",
+             "seed": 0}
+
+
+def check_variograms(variograms, regions=None):
+    """Messages for a malformed top-level `variograms:` block (empty list = fine)."""
+    from .config_utils import unknown_keys
+    from .surface_filters import parse_filters
+
+    if variograms is None:
+        return []
+    if not isinstance(variograms, list):
+        return ["`variograms:` must be a list, e.g. "
+                "variograms: [{name: thickness_qc, feature: thickness}]"]
+    problems, seen = [], set()
+    for i, v in enumerate(variograms):
+        if not isinstance(v, dict):
+            problems.append(f"variograms[{i}] must be a mapping with at least `feature`")
+            continue
+        name = v.get("name", v.get("feature", f"#{i + 1}"))
+        where = f"variogram `{name}`"
+        problems += unknown_keys(v, VARIOGRAM_KEYS, where)
+        if not v.get("feature"):
+            problems.append(f"{where} has no `feature`")
+        if name in seen:
+            problems.append(f"{where}: duplicate name (give each variogram its own `name`)")
+        seen.add(name)
+        if v.get("region") is not None:
+            if v.get("classes"):
+                problems.append(f"{where}: set either `region` or `classes`, not both")
+            if v["region"] not in (regions or {}):
+                problems.append(f"{where}: no region named `{v['region']}` in `regions:`")
+        if v.get("model", "auto") not in ("auto", "exponential", "gaussian"):
+            problems.append(f"{where}: model must be auto, exponential or gaussian")
+        try:
+            parse_filters(v.get("filters"))
+        except ValueError as exc:
+            problems.append(f"{where}: {exc}")
+    return problems
+
+
+def variogram_job(entry, regions=None):
+    """A `variograms:` entry with defaults filled in and any region written out as its
+    class + filters."""
+    job = dict(_DEFAULTS)
+    job.update(entry)
+    job.setdefault("name", job["feature"])
+    filters = list(entry.get("filters") or [])
+    classes = list(entry.get("classes") or [])
+    if entry.get("region") is not None:
+        r = regions[entry["region"]]
+        classes = [r["class"]]
+        filters = list(r.get("filters") or []) + filters
+    job["classes"], job["filters"] = classes, filters
+    return job
+
+
+def run_variogram_job(ds, job, out_dir, base_filters=(), plots=True, log=print):
+    """Run one variogram job into `out_dir`; returns the rows. Raises ValueError /
+    FileNotFoundError / ImportError with a message for the user."""
+    from .surface_filters import describe, parse_filters
+
+    feature = job["feature"]
+    clauses = parse_filters(list(base_filters) + list(job["filters"]))
+    labels = list(job["classes"]) or ds.labels
+    unknown = [c for c in labels if c not in ds.labels]
+    if unknown:
+        raise ValueError(f"unknown class(es) {unknown}; have {ds.labels}")
+    lines = []
+
+    def say(msg=""):
+        lines.append(msg)
+        log(msg)
+
+    say(f"Semivariogram of '{feature}' ({'geodesic' if job['geodesic'] else '3D'} distance, "
+        f"max lag {job['max_h']:g}, {'classical' if job['classical'] else 'robust'} "
+        "estimator)")
+    if clauses:
+        say(f"  triangle filter: {describe(clauses)}")
+    if any(k in feature for k in NEIGHBORHOOD_AVERAGED):
+        say(f"  NOTE: '{feature}' is neighborhood-averaged, so its nugget is suppressed "
+            "and is not a noise floor."
+            + (" Use measure_thickness --noise-estimate for that."
+               if feature in NOISE_FEATURES else ""))
+    rows, curves = run_variogram(ds, feature, labels=labels, filters=clauses,
+                                 max_h=job["max_h"], n_bins=job["bins"],
+                                 n_seeds=job["seeds"], robust=not job["classical"],
+                                 min_pairs=job["min_pairs"],
+                                 min_triangles=job["min_triangles"],
+                                 geodesic=job["geodesic"], seed=job["seed"],
+                                 model=job["model"], log=say)
+    if not rows:
+        raise ValueError(f"no surface has a '{feature}' column with >= "
+                         f"{job['min_triangles']} triangles after filtering.")
+    os.makedirs(out_dir, exist_ok=True)
+    out_csv = os.path.join(out_dir, "variogram.csv")
+    pd.DataFrame(rows).to_csv(out_csv, index=False)
+    with open(os.path.join(out_dir, "report.txt"), "w") as handle:
+        handle.write(f"variogram report: {job['name']}\n\n" + "\n".join(lines) + "\n")
+    if plots:
+        for label in curves:
+            if "pooled" in curves[label]:
+                _plot(curves, feature, label, os.path.join(out_dir, f"{label}_variogram.svg"))
+    log(f"\nWrote {out_dir.rstrip('/')}/variogram.csv, report.txt"
+        + (" and the per-class figures" if plots else ""))
+    return rows
+
+
+def run_variogram_block(config, ds, study_dir, only=None, plots=True, log=print):
+    """Run a config's `variograms:` entries into <study_dir>/variograms/<name>/."""
+    stats_cfg = config.get("statistics") or {}
+    base = stats_cfg.get("filters", []) if isinstance(stats_cfg, dict) else []
+    for entry in config.get("variograms") or []:
+        job = variogram_job(entry, config.get("regions"))
+        if only and job["name"] not in only:
+            continue
+        log(f"\n=== variogram {job['name']} ===")
+        run_variogram_job(ds, job, os.path.join(study_dir, "variograms", job["name"]),
+                          base_filters=base, plots=plots, log=log)
+
+
 @click.command(name="variogram")
 @click.argument("configfile", type=click.Path(exists=True))
-@click.option("-n", "--feature", required=True,
-              help="Per-triangle column to analyze (e.g. thickness, curvedness_VV).")
+@click.option("-n", "--feature", default=None,
+              help="Per-triangle column to analyze (e.g. thickness, curvedness_VV). "
+                   "Without it, run every entry of the config's `variograms:` block.")
 @click.option("-c", "--class", "classes", multiple=True,
               help="Membrane class(es) to analyze (repeatable; default: all).")
 @click.option("--filter", "filters", multiple=True,
@@ -265,69 +403,51 @@ def _plot(curves, feature, label, filename):
                    "the nugget.")
 @click.option("--seed", type=int, default=0, show_default=True, help="RNG seed.")
 @click.option("--output", default=None,
-              help="Output CSV (default: <work_dir or config dir>/<feature>_variogram.csv).")
+              help="Output folder (default: <config dir>/variogram_<feature>/; for a "
+                   "`variograms:` block, <study output>/variograms/<name>/).")
 @click.option("--no-plots", is_flag=True, default=False, help="Skip the per-class figures.")
 def variogram_cli(configfile, feature, classes, filters, max_h, bins, seeds, min_pairs,
                   min_triangles, geodesic, classical, model, seed, output, no_plots):
     """Semivariogram QC of FEATURE: correlation length, nugget, sill, and noise.
 
-    CONFIGFILE: a pipeline config (seg_dir/work_dir) or a multi-dataset config.
+    CONFIGFILE: a pipeline config (seg_dir/work_dir) or a multi-dataset config. Without
+    --feature, runs every entry of the config's `variograms:` block.
     """
     from .multidataset import load_for_analysis
-    from .surface_filters import describe, parse_filters
 
     config = load_config(configfile)
     if not config.get("datasets"):
         from .config_utils import require_keys
         require_keys(config, ("seg_dir", "work_dir", "segmentation_values"), configfile)
+    problems = check_variograms(config.get("variograms"), config.get("regions"))
+    if problems:
+        raise click.ClickException("\n  ".join(["fix these settings first:"] + problems))
+    if feature is None and not config.get("variograms"):
+        raise click.ClickException(
+            "give a feature with -n, or list variograms in the config, e.g.\n"
+            "  variograms:\n    - {name: thickness_qc, feature: thickness}")
     try:
         ds = load_for_analysis(config, configfile)
     except ValueError as exc:
         raise click.ClickException(str(exc))
-    stats_cfg = config.get("statistics", {}) or {}
-    config_filters = stats_cfg.get("filters", []) if isinstance(stats_cfg, dict) else []
+    config_dir = os.path.dirname(os.path.abspath(configfile))
     try:
-        clauses = parse_filters(list(config_filters) + list(filters))
-    except ValueError as exc:
-        raise click.ClickException(str(exc))
-    labels = list(classes) or ds.labels
-    unknown = [c for c in labels if c not in ds.labels]
-    if unknown:
-        raise click.ClickException(f"unknown class(es) {unknown}; have {ds.labels}")
-
-    print(f"Semivariogram of '{feature}' ({'geodesic' if geodesic else '3D'} distance, "
-          f"max lag {max_h:g}, {'classical' if classical else 'robust'} estimator)")
-    if clauses:
-        print(f"  triangle filter: {describe(clauses)}")
-    if any(k in feature for k in NEIGHBORHOOD_AVERAGED):
-        print(f"  NOTE: '{feature}' is neighborhood-averaged, so its nugget is suppressed "
-              "and is not a noise floor."
-              + (" Use measure_thickness --noise-estimate for that."
-                 if feature in NOISE_FEATURES else ""))
-    try:
-        rows, curves = run_variogram(ds, feature, labels=labels, filters=clauses,
-                                     max_h=max_h, n_bins=bins, n_seeds=seeds,
-                                     robust=not classical, min_pairs=min_pairs,
-                                     min_triangles=min_triangles, geodesic=geodesic,
-                                     seed=seed, model=model)
+        if feature is None:
+            study_dir = output or os.path.join(
+                config_dir, (config.get("comparison") or {}).get("output") or "compare_batch")
+            run_variogram_block(config, ds, study_dir, plots=not no_plots)
+            return
+        stats_cfg = config.get("statistics", {}) or {}
+        base = stats_cfg.get("filters", []) if isinstance(stats_cfg, dict) else []
+        job = variogram_job({"feature": feature, "classes": list(classes),
+                             "filters": list(filters), "max_h": max_h, "bins": bins,
+                             "seeds": seeds, "min_pairs": min_pairs,
+                             "min_triangles": min_triangles, "geodesic": geodesic,
+                             "classical": classical, "model": model, "seed": seed})
+        run_variogram_job(ds, job, output or os.path.join(config_dir, f"variogram_{feature}"),
+                          base_filters=base, plots=not no_plots)
     except (ValueError, FileNotFoundError, ImportError) as exc:
         raise click.ClickException(str(exc))
-    if not rows:
-        raise click.ClickException(
-            f"no surface has a '{feature}' column with >= {min_triangles} triangles after "
-            "filtering.")
-
-    out_dir = config.get("work_dir") or (os.path.dirname(os.path.abspath(configfile)) + "/")
-    out_csv = output or f"{out_dir}{feature}_variogram.csv"
-    pd.DataFrame(rows).to_csv(out_csv, index=False)
-    print(f"\nWrote {out_csv}")
-    if not no_plots:
-        base = os.path.dirname(os.path.abspath(out_csv))
-        for label in curves:
-            if "pooled" in curves[label]:
-                fn = os.path.join(base, f"{feature}_variogram_{label}.svg")
-                _plot(curves, feature, label, fn)
-                print(f"Wrote {fn}")
 
 
 if __name__ == "__main__":

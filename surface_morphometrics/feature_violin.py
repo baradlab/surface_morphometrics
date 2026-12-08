@@ -1,24 +1,28 @@
 #! /usr/bin/env python
 """Violin plot comparing one feature across membrane classes, one point per tomogram.
 
-For every tomogram in the dataset and every segmentation class (the keys of
-`segmentation_values`), the chosen area-weighted summary statistic of the feature is
-computed over that surface's triangles. Each class becomes one violin whose
-distribution is the set of per-tomogram values, with one dot per tomogram overlaid.
+A quick front end to the `compare_batch` engine: it builds a one-analysis study (a
+`compare: classes` comparison of every class that carries the feature) and runs it, so
+the numbers match `compare_batch` for the same settings.
 
-Classes whose surfaces do not carry the feature are skipped (e.g. the IMM surface has
-no `IMM_dist` column), so `--feature IMM_dist` naturally compares the classes that
+For every tomogram and every class, the chosen area-weighted summary of the feature is
+computed over that surface's triangles; each class becomes one violin of those
+per-tomogram values. Classes whose surfaces do not carry the feature are skipped (e.g.
+the IMM has no `IMM_dist` column), so `--feature IMM_dist` compares the classes that
 measure distance to the IMM.
 
-With --test, every pair of classes is compared with a Mann-Whitney U test and a Welch
-t-test, and the plot is annotated with significance stars from the chosen one. p-values
-are adjusted for the number of pairs (--correction, Holm by default); the stars use the
-adjusted p.
+With --test, pairs of classes are tested and the plot gets significance stars. The
+classes come from the same tomograms, so the tests are paired by default (Wilcoxon
+signed-rank, paired t, and a paired permutation test); each pair uses the tomograms that
+have both classes. `--unpaired` tests the classes as independent groups instead.
+With --split-components each organelle is a point and the tests treat organelles as
+independent; the intraclass correlation (ICC) per class says how far that holds.
 
 Usage:
   morphometrics violin config.yml --feature IMM_dist
   morphometrics violin config.yml --feature curvedness_VV --statistic peak
   morphometrics violin config.yml --feature IMM_dist --test mwu
+  morphometrics violin study.yml --feature curvedness_VV --condition Control --test mwu
 """
 
 __author__ = "Benjamin Barad"
@@ -29,36 +33,13 @@ import os
 from glob import glob
 
 import click
-import numpy as np
-import pandas as pd
 
 from .config_utils import load_config
-from .morphometrics_stats import (CORRECTIONS, pairwise_tests, violin, weighted_avg_and_std,
-                                  weighted_median, weighted_histogram_peak)
+from .morphometrics_stats import CORRECTIONS
+from .morphometrics_stats import SUMMARY_STATISTICS as STATISTICS
+from .morphometrics_stats import summary_statistic  # noqa: F401 (re-exported)
 
-STATISTICS = ("mean", "median", "peak", "std")
 TESTS = ("mwu", "ttest")
-
-
-def summary_statistic(values, areas, statistic, bins=100, bin_range=None):
-    """Area-weighted summary of one surface's feature values.
-
-    `mean`, `median`, and `peak` (histogram peak, i.e. the mode) summarize the surface's
-    central tendency; `peak` needs `bins` and `bin_range`. `std` is the area-weighted
-    standard deviation -- a measure of within-surface spread / heterogeneity rather than
-    location (e.g. how variable the curvature or thickness is across one organelle).
-    """
-    if statistic == "mean":
-        return float(weighted_avg_and_std(values, areas)[0])
-    if statistic == "std":
-        return float(weighted_avg_and_std(values, areas)[1])
-    if statistic == "median":
-        return float(weighted_median(values, areas))
-    if statistic == "peak":
-        if bin_range is None:
-            bin_range = (float(np.min(values)), float(np.max(values)))
-        return float(weighted_histogram_peak(values, areas, bins, bin_range))
-    raise ValueError(f"Unknown statistic: {statistic!r} (expected one of {STATISTICS})")
 
 
 def collect_feature(config, feature, split_components=False,
@@ -125,21 +106,28 @@ def collect_feature(config, feature, split_components=False,
               show_default=True,
               help="Per-tomogram area-weighted summary: mean, median, peak (histogram "
                    "peak, i.e. the mode), or std (within-surface spread / heterogeneity).")
+@click.option("-c", "--class", "classes", multiple=True,
+              help="Classes to plot (repeatable; default: every class with the feature).")
+@click.option("--condition", default=None,
+              help="Use only the tomograms in this bucket of GROUP (e.g. Control).")
+@click.option("-g", "--group", default="condition", show_default=True,
+              help="Group that --condition is a bucket of.")
 @click.option("--bins", type=int, default=100, show_default=True,
               help="Histogram bins, used only by --statistic peak.")
 @click.option("--range", "bin_range", type=(float, float), default=None,
               help="Min/max of the peak histogram (default: the feature's full range "
                    "across all surfaces, so peaks are comparable between classes).")
 @click.option("-t", "--test", type=click.Choice(TESTS), default=None,
-              help="Run pairwise significance tests between classes and draw stars on "
-                   "the plot from the chosen test: 'mwu' (Mann-Whitney U) or 'ttest' "
-                   "(Welch). Both tests are always written to a *_tests.csv.")
+              help="Test pairs of classes and draw stars from the chosen test: 'mwu' "
+                   "(Wilcoxon signed-rank when paired, Mann-Whitney U when unpaired) or "
+                   "'ttest' (paired t / Welch). Every test is written to tests.csv.")
+@click.option("--unpaired", is_flag=True, default=False,
+              help="Test the classes as independent groups instead of pairing them by "
+                   "tomogram (the behavior before 2.0.0b7).")
 @click.option("--correction", type=click.Choice(CORRECTIONS), default="holm",
               show_default=True,
               help="Multiple-comparison correction across the class pairs of the plot "
-                   "(each test separately): holm (family-wise error), fdr_bh (false "
-                   "discovery rate), bonferroni, or none. Stars use the adjusted p; raw "
-                   "and adjusted p are both written to the *_tests.csv.")
+                   "(each test separately). Stars use the adjusted p.")
 @click.option("--filter", "filters", multiple=True,
               help="Keep only triangles matching [CLASS:]PROPERTY OP VALUE before "
                    "summarizing (repeatable, ANDed; OP in >= <= == != > <). E.g. "
@@ -161,209 +149,130 @@ def collect_feature(config, feature, split_components=False,
               help="Drop any surface/organelle whose total post-filter area is below this "
                    "(default: keep all). Overrides config statistics.min_area when set.")
 @click.option("--split-components", is_flag=True, default=False,
-              help="Treat each connected component (organelle) as a unit instead of the "
-                   "whole surface. One point per organelle; reports the intraclass "
-                   "correlation (ICC) so you can judge whether organelles cluster by "
-                   "tomogram. Off by default (unit = tomogram).")
-@click.option("--component-column", default="component_number", show_default=True,
-              help="Per-triangle column holding the connected-component id (from "
-                   "`morphometrics label_components`); used with --split-components.")
+              help="One point per connected component (organelle) instead of per "
+                   "tomogram. The tests then treat organelles as independent; the ICC "
+                   "reported per class says whether they cluster by tomogram.")
+@click.option("--reps", type=int, default=5000, show_default=True,
+              help="Permutation replicates for the whole-distribution test.")
+@click.option("--seed", type=int, default=0, show_default=True, help="Permutation RNG seed.")
 @click.option("--output", default=None,
-              help="Output .svg path (default: work_dir/<feature>_<statistic>_violin.svg). "
-                   "A matching .png and .csv of the per-unit values are written too.")
+              help="Output folder (default: <config dir>/violin_<feature>_<statistic>/).")
 @click.option("--figuresize", nargs=2, type=float, default=(5.0, 4.0), show_default=True,
               help="Figure size in inches (x y).")
-def violin_cli(configfile, feature, statistic, bins, bin_range, test, correction, filters,
-               include_tomograms, exclude_tomograms, min_triangles, min_area,
-               split_components, component_column, output, figuresize):
+def violin_cli(configfile, feature, statistic, classes, condition, group, bins, bin_range,
+               test, unpaired, correction, filters, include_tomograms, exclude_tomograms,
+               min_triangles, min_area, split_components, reps, seed, output, figuresize):
     """Violin plot of one FEATURE across membrane classes, one point per tomogram.
 
-    CONFIGFILE: path to config.yml.
+    CONFIGFILE: a pipeline config, or a multi-dataset config (a `datasets:` block).
 
-    Each class (from segmentation_values) gets a violin built from one value per
-    tomogram: the area-weighted mean, median, histogram peak (mode), or standard
-    deviation of the feature over that tomogram's surface for that class. `std`
-    compares within-surface spread (heterogeneity) rather than central tendency.
+    Each class gets a violin built from one value per tomogram: the area-weighted mean,
+    median, histogram peak (mode), or standard deviation of the feature over that
+    tomogram's surface for that class. `std` compares within-surface spread
+    (heterogeneity) rather than central tendency.
 
-    With --test, every pair of classes is compared (Mann-Whitney U, Welch t-test, and
-    a Kolmogorov-Smirnov test) and the plot is annotated with significance stars from
-    the chosen test: **** p<0.001, *** p<0.005, ** p<0.01, * p<0.05, otherwise "ns",
-    applied to the p-value adjusted across all class pairs (--correction; Holm by
-    default, `none` for raw). All three tests, raw and adjusted, are written to <feature>_<statistic>_violin_tests.csv. The KS here
-    compares the per-tomogram summary values (comparison_level column), NOT the pooled
-    triangle distributions with the effective-n correction in ks_statistics().
+    With --test, every pair of classes is tested and the plot is annotated with stars
+    from the chosen test, applied to the p-value adjusted across all class pairs
+    (--correction; Holm by default). The cutoffs come from the config's
+    `statistics.star_cutoffs` (default * p<0.05, ** p<0.01, *** p<0.001,
+    **** p<0.0001). Classes are measured in the same tomograms, so the tests are paired
+    by tomogram unless --unpaired is given; each pair uses the tomograms that have both
+    classes, and the ones left out are listed.
 
-    Note that Mann-Whitney U has a p-value floor set by the number of units (with
-    n=6 vs 6 it cannot go below ~0.002, so **** is unreachable no matter how separated
-    the groups are). Welch's t-test has no such floor but assumes roughly normal means.
+    With --split-components each organelle is a point and the tests treat organelles as
+    independent. The intraclass correlation (ICC) per class says how strongly organelles
+    cluster by tomogram; when it is high the stars overstate significance, and a warning
+    says so.
 
-    With --split-components each connected component (organelle) is a unit instead of the
-    whole surface, giving one point per organelle and reporting the intraclass
-    correlation (ICC) per class. Organelles are treated as independent points (flat), so
-    if the ICC is high (organelles cluster by tomogram) the between-class stars overstate
-    significance -- prefer per-tomogram in that case. For a treatment comparison where the
-    condition is assigned per tomogram, use spatial_stats.permutation_test(strata=...),
-    which permutes at the tomogram level while still using every organelle.
-
-    --filter keeps only triangles matching a per-class comparison before summarizing
-    (e.g. '--filter IMM:OMM_dist>=20' to quantify only the cristae of the IMM). Filters
-    are ANDed; a range is two filters. They are merged with any config statistics.filters.
-
-    Unit selection chooses which surfaces enter the analysis, distinct from filtering
-    triangles within them: --include-tomograms / --exclude-tomograms take names or glob
-    patterns (replacing hardcoded name lists), and --min-triangles / --min-area drop
-    surfaces or organelles too small to be reliable data points.
+    Writes report.txt, summary.csv, units.csv (one row per point), tests.csv (with
+    --test) and the figure (<feature>_violin.svg/.png) into the output folder.
     """
-    from .surface_filters import parse_filters, describe
-    from .surface_selection import describe_selection
+    from .batch_compare import prepare_study
+    from .dataset import explain_missing, explain_missing_anywhere
+    from .multidataset import load_for_analysis
+    from .surface_filters import parse_filters
 
-    config = load_config(configfile, require=("seg_dir", "work_dir", "segmentation_values"))
-    stats_cfg = config.get("statistics", {}) or {}
-    if not isinstance(stats_cfg, dict):
-        stats_cfg = {}
-    from .batch_compare import STATISTICS_KEYS
-    from .config_utils import unknown_keys
-    problems = unknown_keys(stats_cfg, STATISTICS_KEYS, "statistics")
-    if problems:
-        raise click.ClickException("\n  ".join(["fix these settings first:"] + problems))
-    clauses = parse_filters(list(stats_cfg.get("filters", [])) + list(filters))
-    include = list(stats_cfg.get("include_tomograms", [])) + list(include_tomograms)
-    exclude = list(stats_cfg.get("exclude_tomograms", [])) + list(exclude_tomograms)
-    # CLI thresholds (nonzero) override the config; otherwise fall back to config.
-    min_triangles = min_triangles or stats_cfg.get("min_triangles", 0)
-    min_area = min_area or stats_cfg.get("min_area", 0.0)
+    config = dict(load_config(configfile))
+    multi = bool(config.get("datasets"))
+    if not multi:
+        from .config_utils import require_keys
+        require_keys(config, ("seg_dir", "work_dir", "segmentation_values"), configfile)
+        if condition is None:
+            # Plain class comparison: tomogram metadata is not used, so a `groups:` block
+            # that happens to be present (and possibly mislabeled) must not stop the plot.
+            config.pop("groups", None)
+    stats_cfg = dict(config.get("statistics") or {})
+    if include_tomograms:
+        stats_cfg["include_tomograms"] = (list(stats_cfg.get("include_tomograms") or [])
+                                          + list(include_tomograms))
+    if exclude_tomograms:
+        stats_cfg["exclude_tomograms"] = (list(stats_cfg.get("exclude_tomograms") or [])
+                                          + list(exclude_tomograms))
+    config["statistics"] = stats_cfg
 
-    if clauses:
-        print(f"Triangle filter: {describe(clauses)}")
-    selection_str = describe_selection(include, exclude, min_triangles, min_area)
-    if selection_str:
-        print(f"Unit selection: {selection_str}")
+    try:
+        ds = load_for_analysis(config, configfile)
+    except ValueError as exc:
+        raise click.ClickException(str(exc))
+    clauses = parse_filters(list(stats_cfg.get("filters") or []) + list(filters))
+    if classes:
+        unknown = [c for c in classes if c not in ds.labels]
+        if unknown:
+            raise click.ClickException(f"--class {unknown} not among the classes {ds.labels}")
+        used = list(dict.fromkeys(classes))
+    else:
+        used = [lab for lab in ds.labels if feature in ds.columns(lab)
+                and not explain_missing(ds, feature, lab, clauses)]
+    if not used:
+        raise click.ClickException(explain_missing_anywhere(ds, feature, clauses))
+    if test and len(used) < 2:
+        click.echo(f"WARNING: --test needs at least 2 classes with '{feature}'; only found "
+                   f"{used}. Plotting without tests.", err=True)
+        test = None
 
-    labels, records, diag = collect_feature(
-        config, feature, split_components=split_components,
-        component_column=component_column, filters=clauses,
-        include_tomograms=include, exclude_tomograms=exclude,
-        min_triangles=min_triangles, min_area=min_area)
-    if diag["excluded_tomograms"] and (include or exclude):
-        ex = diag["excluded_tomograms"]
-        shown = ", ".join(ex[:10]) + (" ..." if len(ex) > 10 else "")
-        print(f"  Selection excluded {len(ex)} tomogram(s): {shown}")
-    if diag["dropped_units"]:
-        print(f"  Size thresholds dropped {diag['dropped_units']} surface(s)/organelle(s).")
-    if not records:
-        extra = (f" (with connected-component column '{component_column}')"
-                 if split_components else "")
-        from .dataset import Dataset, explain_missing_anywhere
-        probe = Dataset.from_work_dir(config["work_dir"], labels,
-                                      radius_hit=config.get("curvature_measurements", {})
-                                      .get("radius_hit", 9),
-                                      include_tomograms=include, exclude_tomograms=exclude)
-        raise click.ClickException(explain_missing_anywhere(probe, feature, clauses) + extra)
-
-    # For `peak`, share one histogram range across every class so the peaks are
-    # directly comparable (matching how the published scripts fixed the range).
-    if statistic == "peak" and bin_range is None:
-        all_values = np.concatenate([r[3] for r in records])
-        bin_range = (float(all_values.min()), float(all_values.max()))
-
-    values_by_label = {}
-    units_by_label = {}
-    strata_by_label = {}
-    for label, unit, stratum, values, areas in records:
-        stat = summary_statistic(values, areas, statistic, bins=bins, bin_range=bin_range)
-        values_by_label.setdefault(label, []).append(stat)
-        units_by_label.setdefault(label, []).append(unit)
-        strata_by_label.setdefault(label, []).append(stratum)
-
-    used = [label for label in labels if label in values_by_label]
-    datasets = [values_by_label[label] for label in used]
-
-    unit_name_str = "organelle(s)" if split_components else "tomogram(s)"
-    stat_name = {"mean": "area-weighted mean",
-                 "median": "area-weighted median",
+    stat_name = {"mean": "area-weighted mean", "median": "area-weighted median",
                  "peak": "histogram peak (mode)",
                  "std": "area-weighted std (spread)"}[statistic]
-    print(f"Violin plot of '{feature}' across {len(used)} class(es), statistic: {stat_name}")
-    if statistic == "peak":
-        print(f"  Histogram: {bins} bins over range {bin_range[0]:.3f} - {bin_range[1]:.3f}")
-    for label in used:
-        vals = np.asarray(values_by_label[label], dtype=float)
-        line = (f"  {label}: n={len(vals)} {unit_name_str}, "
-                f"{stat_name} = {vals.mean():.3f} +/- {vals.std():.3f}")
-        if split_components:
-            from .spatial_stats import intraclass_correlation
-            icc = intraclass_correlation(values_by_label[label], strata_by_label[label])
-            n_tomo = len(set(strata_by_label[label]))
-            line += f"  [{n_tomo} tomogram(s), ICC={icc:.2f}]"
-        print(line)
-    if split_components:
-        print("  NOTE: organelles are treated as independent points here (flat). If ICC is")
-        print("        high, organelles cluster by tomogram and between-class stars overstate")
-        print("        significance -- prefer per-tomogram (drop --split-components).")
-
-    out_svg = output or f"{config['work_dir']}{feature}_{statistic}_violin.svg"
-    if not out_svg.endswith(".svg"):
-        out_svg += ".svg"
-
-    # Tidy per-unit table alongside the figure, for downstream stats. `unit` is the
-    # plotted point (tomogram, or organelle when split); `tomogram` is its stratum;
-    # `filter` records the active triangle filter (blank if none), for reproducibility.
-    filter_str = describe(clauses)
-    rows = [{"unit": unit, "tomogram": stratum, "class": label, "feature": feature,
-             "statistic": statistic, "filter": filter_str, "value": value}
-            for label in used
-            for unit, stratum, value in zip(units_by_label[label], strata_by_label[label],
-                                            values_by_label[label])]
-    csv_path = out_svg[:-4] + ".csv"
-    pd.DataFrame(rows).to_csv(csv_path, index=False)
-
-    # Optional pairwise significance testing, annotated onto the plot.
-    annotations = None
-    tests_csv = None
-    if test:
-        if len(used) < 2:
-            print(f"  WARNING: --test needs at least 2 classes with '{feature}'; "
-                  f"only found {used}. Skipping tests.")
-        else:
-            # include_ks=True (default) -> the CSV also carries the paired
-            # summary-statistic KS. comparison_level records that these tests operate
-            # on one summary value per tomogram, not on pooled triangle distributions.
-            test_rows = pairwise_tests(datasets, used, correction=correction)
-            for row in test_rows:
-                row["comparison_level"] = "per_tomogram_summary_statistic"
-            tests_csv = out_svg[:-4] + "_tests.csv"
-            cols = (["comparison_level", "class_a", "class_b", "n_a", "n_b",
-                     "mean_a", "mean_b", "ci95_a", "ci95_b",
-                     "mwu_U", "mwu_p", "mwu_p_adj", "mwu_stars",
-                     "ttest_t", "ttest_p", "ttest_p_adj", "ttest_stars",
-                     "ks_stat", "ks_p", "ks_p_adj", "ks_stars",
-                     "correction", "n_comparisons"])
-            pd.DataFrame(test_rows)[cols].to_csv(tests_csv, index=False)
-            star_key = "mwu_stars" if test == "mwu" else "ttest_stars"
-            test_label = "Mann-Whitney U" if test == "mwu" else "Welch t-test"
-            print(f"  Pairwise {test_label} (stars on plot; MWU, Welch & KS in the CSV); "
-                  f"p adjusted by {correction} over {len(test_rows)} pair(s):")
-            for row in test_rows:
-                print(f"    {row['class_a']} vs {row['class_b']}: "
-                      f"MWU p={row['mwu_p']:.3g} adj {row['mwu_p_adj']:.3g} "
-                      f"({row['mwu_stars']}), "
-                      f"Welch p={row['ttest_p']:.3g} adj {row['ttest_p_adj']:.3g} "
-                      f"({row['ttest_stars']}), "
-                      f"KS p={row['ks_p']:.3g} adj {row['ks_p_adj']:.3g} ({row['ks_stars']})")
-            annotations = [(used.index(row["class_a"]), used.index(row["class_b"]),
-                            row[star_key]) for row in test_rows]
-
     title = f"{feature} by class ({stat_name})"
     if clauses:
-        title += f"\nfiltered: {filter_str}"
-    violin(datasets, used,
-           title=title,
-           ylabel=f"{feature} ({statistic})",
-           filename=out_svg, figsize=tuple(figuresize), annotations=annotations)
-    outputs = f"{out_svg}, {out_svg[:-3]}png, and {csv_path}"
-    if tests_csv:
-        outputs += f", {tests_csv}"
-    print(f"Wrote {outputs}")
+        from .surface_filters import describe
+        title += f"\nfiltered: {describe(clauses)}"
+    analysis = {"name": feature, "compare": "classes", "classes": used, "feature": feature,
+                "statistic": statistic, "bins": bins, "title": title,
+                "xlabel": f"{feature} ({statistic})", "figsize": list(figuresize)}
+    if filters:
+        analysis["filters"] = list(filters)
+    if bin_range:
+        analysis["range"] = list(bin_range)
+    if condition is not None:
+        analysis["condition"] = condition
+    if min_triangles:
+        analysis["min_triangles"] = min_triangles
+    if min_area:
+        analysis["min_area"] = min_area
+    if unpaired or split_components:
+        analysis["paired"] = False
+    if test:
+        analysis["stars"] = test
+    else:
+        analysis.update(tests="none", stars="none")
+    study_cfg = {k: v for k, v in config.items()
+                 if k not in ("comparison", "analyses", "regions", "variograms")}
+    study_cfg["comparison"] = {"group": group, "correction": correction, "reps": reps,
+                               "seed": seed}
+    study_cfg["analyses"] = [analysis]
+    out_dir = output or os.path.join(os.path.dirname(os.path.abspath(configfile)),
+                                     f"violin_{feature}_{statistic}")
+    try:
+        study = prepare_study(study_cfg, configfile, output=out_dir, ds=ds, verbose=False,
+                              require_group=condition is not None,
+                              report_title="violin report")
+    except ValueError as exc:
+        raise click.ClickException(str(exc))
+    if multi and condition is None:
+        print(f"Pooling every tomogram of {len(ds.members)} datasets (pass --condition to "
+              "use one group's tomograms).")
+    study.run(split_components=split_components)
 
 
 if __name__ == "__main__":

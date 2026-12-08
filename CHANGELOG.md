@@ -26,6 +26,12 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
   `ks_summary`, `wilcoxon`, `paired_t` and `permutation` (default all; dropping a test
   never changes another's adjusted p).
 - `violin(separator_after=...)` accepts a list of positions.
+- Configurable significance-star cutoffs: `statistics.star_cutoffs` takes `standard`
+  (default), `legacy`, or a list of p-value thresholds (one star per threshold). Used by
+  `violin`, `compare_batch` (violins, `tests.csv` star columns, `report.txt`) and the
+  mitochondria extras; the report's header states the cutoffs in use.
+  `significance_stars`, `apply_correction`, `pairwise_tests` and `paired_tests` take a
+  `cutoffs` argument.
 - One structure for every comparison in `compare_batch`: an analysis compares named
   `subsets:` of triangles on one feature, and each subset sets `class`, `filters` and/or
   `condition`. Subsets that differ by condition get the unpaired tests; subsets measured
@@ -116,7 +122,8 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
 - `morphometrics variogram config.yml -n F` — opt-in spatial QC of a per-triangle feature:
   per-surface and per-class pooled semivariograms (3D distance from the CSV, or
   `--geodesic` on the graph), fitted for correlation length, nugget, sill, structured
-  fraction, drift and N_eff, written to `<feature>_variogram.csv` with per-class plots.
+  fraction, drift and N_eff, written to a `variogram_<feature>/` folder (`variogram.csv`,
+  `report.txt`, a plot per class) or, from a study's `variograms:` block, alongside it.
   Backed by new `spatial_stats.euclidean_semivariogram`, poolable `VariogramSums`,
   `summarize_variogram_fit`, and a `model=` choice in `fit_correlation_length`
   (`exponential` default, `gaussian`, or `auto`): an exponential model fits a smooth
@@ -128,13 +135,14 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
   `work_dir/thickness_noise.csv` and reported by `variogram`, because the variogram nugget
   of a neighborhood-averaged field is suppressed and is not a noise floor.
 - `morphometrics compare config.yml -n F -g GROUP` — a spatially-aware treatment
-  comparison of one feature between the two conditions of a config `groups:` block, per
-  membrane class. Effect size is an area-weighted KS (or `--statistic wasserstein`)
-  between the pooled condition distributions; the p-value comes from a permutation test
+  comparison of one feature between the conditions of a config `groups:` block, per
+  membrane class. Effect size is an area-weighted KS (or `--distribution-statistic
+  wasserstein`) between the pooled condition distributions; the p-value comes from a permutation test
   that treats the tomogram as the unit of replication (flat, or nested at the tomogram
   level with `--split-components`), and reports the permutation floor; per-condition means
   come with `cluster_t_interval` CIs. Composes with `--filter` (e.g. compare cristae).
-  Writes `<feature>_<group>_compare.csv`. New docs: `docs/dataset.md`.
+  Writes a `compare_<feature>_<group>/` folder (see "One engine" below). New docs:
+  `docs/dataset.md`.
 - `dataset.Dataset.collect_feature` — the shared per-unit `(values, areas)` collection now
   backing both `violin` and `compare`, so filtering, selection, and the parquet cache are
   consistent across commands (the `violin` command now reads through it and gains the
@@ -142,8 +150,8 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
 - `morphometrics violin config.yml --feature F` — one violin per membrane class, one
   point per tomogram, from an area-weighted mean / median / histogram-peak (mode) of
   the feature per surface. Classes lacking the feature are skipped. `--test {mwu,ttest}`
-  annotates significance stars and writes a `*_tests.csv` (Mann-Whitney U, Welch t, and
-  a paired summary-statistic KS, tagged with a `comparison_level` column).
+  annotates significance stars from paired tests between classes (see "One engine"
+  below) and writes a `violin_<feature>_<statistic>/` folder.
 - `violin --filter '[CLASS:]PROPERTY OP VALUE'` (repeatable, ANDed) keeps only triangles
   matching a per-class comparison before summarizing — e.g. `--filter 'IMM:OMM_dist>=20'`
   isolates cristae; a range is two filters. Mirrored by a `statistics.filters` config
@@ -190,6 +198,46 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
 - Golden-file characterization tests pinning `statistics()`'s CSV output (raw stats byte-for-byte; pairwise rows cell for
   cell, numbers to 1e-12, so last-digit float noise across scipy versions passes).
 
+- One engine behind `violin`, `compare` and `compare_batch`. `violin` and `compare` now
+  build a one-off study in memory and run it through the `compare_batch` engine, so the
+  same data and settings give the same numbers in all three, and every command writes the
+  same folder: `report.txt`, `summary.csv`, `tests.csv` (only when something was tested),
+  `units.csv`, and figures.
+  - `units.csv` (new, all three commands): one row per plotted point (tomogram or
+    organelle) with its analysis, class/subset, condition, `within` level and value, for
+    re-plotting or your own statistics.
+  - `violin` gains `--class` (repeatable; default every class with the feature),
+    `--condition` (only the tomograms of one bucket of `-g`), `--unpaired`, `--correction`,
+    `--seed`, `--output`, and works on multi-dataset configs (all tomograms pooled, or one
+    `--condition`). Its report names the tomograms left out of each paired test.
+  - `compare` gains `-c/--class` and `-r/--region` (repeatable), `--reference`,
+    `--within`, `--tests`, `--stars`, `--distribution-statistic`, `--no-plots`, and any
+    number of conditions. `-g` defaults to `condition`.
+- New `compare_batch` analysis settings:
+  - `paired: false` on a `compare: classes` / `subsets:` analysis tests the subsets as
+    independent groups (Mann-Whitney / Welch / summary KS, and a permutation test across
+    units) instead of pairing them by tomogram. Use it to reproduce the pre-b7 `violin`
+    tests, or when the subsets do not come from the same tomograms.
+  - `distribution_statistic: ks | wasserstein` (in `comparison:` or per analysis) chooses
+    what the pooled-distribution permutation test measures; `tests.csv` names the column
+    after it (`ks` or `wasserstein`).
+  - `tests: none` makes an analysis plots-and-`units.csv` only.
+  - `bins` (histogram bins for `statistic: peak`, default 100) and `figsize`
+    (`[width, height]` of the violin, inches).
+- Paired tests report missing classes: when a tomogram has one class of a pair but not
+  the other (e.g. no ER segmented), it is left out of that pair; the log and report name
+  it, and `tests.csv` gains `n_only_a` / `n_only_b`. When the number of pairs limits how
+  small the Wilcoxon p can be (2 / 2^n), a note says so.
+- Organelle-level class comparisons (`violin --split-components`, or `paired: false` with
+  `--split-components`) report the intraclass correlation, design effect and effective n
+  per class (log, `summary.csv`, `report.txt`) and warn when organelles cluster by
+  tomogram (ICC ≥ 0.5 or design effect ≥ 1.5). The tests stay flat: one point per
+  organelle is the question being asked.
+- Variograms in a study: a top-level `variograms:` block (name, feature, classes or
+  region, filters, and the `variogram` command's settings) runs with `compare_batch` into
+  `<output>/variograms/<name>/`. `--only` accepts variogram names; `--no-variograms`
+  skips them. `morphometrics variogram config.yml` without `-n` runs the block. Variogram
+  rows now carry the tomogram's group columns (e.g. `condition`).
 ### Changed
 - `examples/mitochondria/` uses `regions:` for the IBM / junction / crista split and
   `within: morphology` instead of hand-built treatment × morphology buckets (the 24
@@ -216,8 +264,31 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
   (output verified byte-identical for existing callers).
 - `geodesic_semivariogram` accepts a `mask` (filtered subsets; paths still run through the
   whole surface) and can return its poolable sums.
+- `measure_thickness` measures every membrane in `segmentation_values` when
+  `thickness_measurements.components` is omitted, as distances and refinement already
+  did (it used to measure none). An explicit empty list still measures none.
+- Docs: a README "Inputs" section (integer label volumes, the pixel size in the MRC
+  header, units, matching tomograms), a glossary for `report.txt` in getting_started, and
+  a dictionary of every `summary.csv` / `tests.csv` / `units.csv` column in dataset.md.
+  The README's patch-analysis section describes the current in-place, prefixed columns,
+  and its refinement section says pycurv runs once, at the end.
+- The pipeline now hands off to the cross-tomogram statistics: the "Next:" hints after
+  `distances_orientations`, `measure_thickness` and `stats` point to `morphometrics
+  features` and the getting-started guide (not only the pickle and histograms), `compare`,
+  `violin` and `variogram` print where their report is, and the README's pipeline table,
+  Quick start and statistics section lead with `features` → `new_study` → `compare_batch`
+  (`stats` and its pickle are listed as optional, for pandas).
+- `compare` and `compare_batch` default to 5000 permutation replicates (`compare` used
+  2000). With exact enumeration of small designs this rarely changes a p-value; pass
+  `--reps 2000` to match older sampled results.
 
 ### ⚠️ Breaking changes
+- Significance stars use the standard cutoffs by default: `*` p < 0.05, `**` p < 0.01,
+  `***` p < 0.001, `****` p < 0.0001. Earlier versions used `***` p < 0.005 and `****`
+  p < 0.001, so a p between 0.001 and 0.005 now gets `**` instead of `***`, and one
+  between 0.0001 and 0.001 gets `***` instead of `****`. p-values are unchanged. Set
+  `statistics: {star_cutoffs: legacy}` to reproduce older figures. The legacy
+  `statistics()` helper used by the published scripts keeps the old cutoffs.
 - `violin --test`, `compare` and `compare_batch` now correct for multiple comparisons
   by default (Holm), so their stars and significance calls are stricter than in earlier
   betas for the same data. Pass `--correction none` for the previous, uncorrected
@@ -229,8 +300,79 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
   to `KS_summary_Stars` / `KS_summary_stat` / `P_KS_summary`, to make explicit that this
   KS compares per-tomogram summary statistics, not pooled triangle distributions. Column
   order is unchanged, so positional readers are unaffected.
+- **Output folders replace the old file names.** `violin` no longer writes
+  `work_dir/<feature>_<statistic>_violin.{svg,png,csv}` and `…_violin_tests.csv`; it writes
+  `<config dir>/violin_<feature>_<statistic>/`. `compare` no longer writes
+  `work_dir/<feature>_<group>_compare.csv`; it writes `<config dir>/compare_<feature>_<group>/`.
+  `variogram` no longer writes `<feature>_variogram.csv` and
+  `<feature>_variogram_<class>.svg`; `--output` is now a folder (default
+  `<config dir>/variogram_<feature>/`) holding `variogram.csv`, `report.txt` and
+  `<class>_variogram.svg`. The columns are those of `compare_batch` (`summary.csv`,
+  `tests.csv`, `units.csv`): per-tomogram values are in `units.csv`, test results in
+  `tests.csv` with a `level` column. Pass `--output` to choose the folder. Update any
+  script that reads the old files.
+- **`violin --test` pairs the classes by tomogram.** Every class is measured in the same
+  tomograms, so the tests are now a Wilcoxon signed-rank (`--test mwu`) or paired t-test
+  (`--test ttest`) on the per-tomogram differences, which is usually more powerful.
+  Tomograms missing a class are left out of that pair and named. Pass `--unpaired` (or
+  `paired: false` in a study) for the earlier independent Mann-Whitney / Welch tests; with
+  `--correction none` they reproduce earlier p-values exactly.
+- **`compare` runs the full test set.** Besides the pooled permutation test it reports the
+  per-tomogram Mann-Whitney, Welch and summary-KS tests, corrected together across every
+  class and pair of the run (one correction family). `--tests permutation` keeps only the
+  pooled test. `compare` now compares every condition of the group (or `--conditions`,
+  repeatable or comma-separated: `--conditions Ctl,Drug`) instead of exactly two.
+- **`compare -s` now chooses the per-tomogram summary** (`median`, `mean`, `peak`, `std`;
+  default `median`), as in `violin` and `compare_batch`. The whole-distribution statistic
+  moved to `--distribution-statistic ks|wasserstein`. `-s ks` / `-s wasserstein` still work
+  in this beta, with a note, and will be removed in the next.
+- **`--component-column` is removed** from `compare` and `violin`. Both use
+  `component_number`, which is what the pipeline writes.
+- `violin --split-components` still tests organelles as independent units (p-values
+  unchanged), and now also reports the ICC and warns when it is high (see Added).
 
 ### Fixed
+- `refine_mesh --iterations`, `--damping` and `--xcorr` had no effect: the config
+  defaults (6 iterations, damping 0.9, cross-correlation on iterations 1–3) always won.
+  The command line now overrides the config, which overrides the defaults, and `--help`
+  states the real defaults (it advertised 5 / 0.6 / max-offset 5.0 / Laplacian 1 /
+  lambda 0.3). Runs that passed these flags got the defaults; rerun them if the flags
+  mattered.
+- Surfaces are paired with the tomogram whose name is the longest prefix of the
+  segmentation's name (as `validate` already reported). `sample_density` and
+  `refine_mesh` matched any name starting with the tomogram's, so with `TS_1.mrc` and
+  `TS_10.mrc` the `TS_10` surfaces were also sampled against `TS_1`'s density (the last
+  one written won). `sample_density` also no longer re-samples leftover
+  `_refined_iter*` graphs, and `refine_mesh --tomogram TS_1` no longer also selects
+  `TS_10`. Check sampling/thickness results of datasets with such names.
+- `measure_thickness` crashed (IndexError) on surfaces whose name has fewer than five
+  `_`-separated parts (e.g. `TE1_OMM`), and on longer names filled
+  `component_list.csv`'s `Component Number` (and the per-surface fit-plot name) with an
+  arbitrary part of the tomogram name. It is now the number ending the surface name, or 1.
+  `measure_thickness` also no longer picks up a label that merely ends with another
+  (`pOMM` for `OMM`), and a surface whose average profile is flat no longer raises a
+  TypeError.
+- One weighted median everywhere. `spatial_stats` used a lower median (values
+  [1, 2, 3, 4] with equal weights gave 2 instead of 2.5) for `ci_statistic: median`
+  confidence intervals and paired `center: median`, while summaries used the averaged
+  one. Those two now match the summaries; they change only when the cumulative weight
+  lands exactly on one half. The shared implementation is vectorized (faster on large
+  surfaces) and bit-identical to the previous `morphometrics_stats.weighted_median`.
+- The report's "cannot reach p < 0.05" notes used 0.05 regardless of
+  `statistics.star_cutoffs`; they now use its first cutoff. The Mann-Whitney note
+  ("fewer than 3 tomograms… cannot reach significance") was wrong for unbalanced designs
+  (2 vs 10 tomograms can reach p = 0.03); it now states the exact smallest p for the
+  group sizes.
+- `features` and `new_study` stopped with a Python traceback (or printed "Tomograms: 0")
+  when nothing was found; they now say why: a missing `seg_dir` / `work_dir`, pycurv not
+  run yet, or `radius_hit` not matching the files.
+- The full config template (`new_config --verbose`) pointed at the repository's test
+  data (`./thickness_examples/...`), so `validate` failed in a new project; it now uses
+  `./segmentations/`, `./tomograms/`, `./morphometrics/` like the simple template, explains
+  how tomograms pair with segmentations, and warns that the OMM/IMM/ER lists must follow
+  any renamed labels. The unused `exp_name` setting is gone.
+- `compare_batch` ignored `statistics.min_triangles` / `statistics.min_area`; they now
+  apply to every analysis that does not set its own, as `violin` always did.
 - In a `datasets:` config, top-level `statistics.include_tomograms` /
   `exclude_tomograms` were silently ignored (only per-dataset lists were read). They now
   apply to every dataset as a default, merged with each entry's own lists. The load log

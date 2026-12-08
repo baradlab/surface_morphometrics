@@ -141,15 +141,17 @@ def test_variogram_cli_writes_per_surface_and_pooled(tmp_path):
                                            "--bins", "12"])
     assert r.exit_code == 0, r.output
     assert "neighborhood-averaged" in r.output
-    df = pd.read_csv(work / "thickness_variogram.csv")
+    out = tmp_path / "variogram_thickness"
+    df = pd.read_csv(out / "variogram.csv")
     assert list(df["surface"]) == ["T1", "T2", POOLED]
     pooled = df[df["surface"] == POOLED].iloc[0]
     assert pooled["ok"] and pooled["ell"] > 0 and pooled["area"] == 5000
     t1 = df[df["surface"] == "T1"].iloc[0]
     assert t1["split_half_noise_var"] == 0.01
     assert t1["split_half_reliability"] == pytest.approx(1 - 0.01 / t1["variance"])
-    assert (work / "thickness_variogram_IMM.svg").exists()
+    assert (out / "IMM_variogram.svg").exists()
     assert "split-half noise SD" in r.output
+    assert "split-half noise SD" in (out / "report.txt").read_text()
 
 
 def test_variogram_cli_filter_and_missing_feature(tmp_path):
@@ -157,7 +159,7 @@ def test_variogram_cli_filter_and_missing_feature(tmp_path):
     r = CliRunner().invoke(variogram_cli, [cfgp, "-n", "thickness", "--filter",
                                            "OMM_dist<25", "--no-plots", "--max-h", "15"])
     assert r.exit_code == 0, r.output
-    df = pd.read_csv(work / "thickness_variogram.csv")
+    df = pd.read_csv(tmp_path / "variogram_thickness" / "variogram.csv")
     assert set(df["n_triangles"][df["surface"] != POOLED]) == {25 * 50}
     r = CliRunner().invoke(variogram_cli, [cfgp, "-n", "nope", "--no-plots"])
     assert r.exit_code != 0 and "nope" in r.output
@@ -180,5 +182,48 @@ def test_variogram_cli_on_multidataset(tmp_path):
     r = CliRunner().invoke(variogram_cli, [str(cfgp), "-n", "thickness", "--no-plots",
                                            "--max-h", "15"])
     assert r.exit_code == 0, r.output
-    df = pd.read_csv(tmp_path / "thickness_variogram.csv")
+    df = pd.read_csv(tmp_path / "variogram_thickness" / "variogram.csv")
     assert list(df["surface"]) == ["a/T1", "b/T1", POOLED]
+    assert list(df["dataset"][:2]) == ["a", "b"]        # each surface's groups
+
+
+def test_variograms_block_runs_with_the_study(tmp_path):
+    """A study's `variograms:` block runs from `variogram` (no -n) and `compare_batch`."""
+    from surface_morphometrics.batch_compare import compare_batch_cli
+    cfgp, _work = _write_run(tmp_path)
+    config = yaml.safe_load(open(cfgp))
+    config["groups"] = {"condition": {"A": ["T1"], "B": ["T2"]}}
+    config["regions"] = {"near": {"class": "IMM", "filters": ["IMM:OMM_dist<25"]}}
+    config["comparison"] = {"group": "condition", "reps": 50}
+    config["analyses"] = [{"name": "thick", "class": "IMM", "feature": "thickness"}]
+    config["variograms"] = [{"name": "all", "feature": "thickness", "max_h": 15},
+                            {"name": "near_only", "feature": "thickness", "region": "near",
+                             "max_h": 15}]
+    yaml.safe_dump(config, open(cfgp, "w"))
+    r = CliRunner().invoke(variogram_cli, [cfgp, "--no-plots"])
+    assert r.exit_code == 0, r.output
+    vdir = tmp_path / "compare_batch" / "variograms"
+    near = pd.read_csv(vdir / "near_only" / "variogram.csv")
+    assert set(near["n_triangles"][near["surface"] != POOLED]) == {25 * 50}
+    assert list(near["condition"][:2]) == ["A", "B"]
+    (vdir / "all" / "variogram.csv").unlink()
+    r = CliRunner().invoke(compare_batch_cli, [cfgp, "--no-plots"])
+    assert r.exit_code == 0, r.output
+    assert (vdir / "all" / "variogram.csv").exists()
+    assert (tmp_path / "compare_batch" / "summary.csv").exists()
+    # --only can name a variogram; the analyses' tables are then left alone.
+    (tmp_path / "compare_batch" / "summary.csv").write_text("kept\n")
+    r = CliRunner().invoke(compare_batch_cli, [cfgp, "--no-plots", "--only", "all"])
+    assert r.exit_code == 0, r.output
+    assert (tmp_path / "compare_batch" / "summary.csv").read_text() == "kept\n"
+
+
+def test_variograms_block_is_checked(tmp_path):
+    cfgp, _work = _write_run(tmp_path)
+    config = yaml.safe_load(open(cfgp))
+    config["variograms"] = [{"name": "x", "feature": "thickness", "max_lag": 15},
+                            {"feature": "thickness", "region": "nowhere"}]
+    yaml.safe_dump(config, open(cfgp, "w"))
+    r = CliRunner().invoke(variogram_cli, [cfgp])
+    assert r.exit_code != 0
+    assert "max_lag" in r.output and "no region named `nowhere`" in r.output

@@ -136,7 +136,7 @@ def _global_bilayer_prior(thickness_set, x, force=False):
     avg = avg - avg.min()
     total = avg.sum()
     if total <= 0:
-        return None
+        return None, False
     avg = avg / (80 / 81 * total)
     mid = len(avg) // 2
     lm = np.argmin(avg[:mid]); rm = np.argmin(avg[mid:]) + mid
@@ -237,6 +237,15 @@ def _fit_rows(thickness_arr, distances, neighbor_indices, x, global_fit_params, 
             np.array([r[1] for r in results], dtype=float))
 
 
+def _component_number(surface):
+    """The number at the end of a surface name (`TS1_OMM2` or `TS1_OMM_2` -> "2"), for
+    labels that number their components; "1" when there is none. Used only to name the
+    per-surface fit plot and the `Component Number` column of component_list.csv."""
+    import re
+    match = re.search(r"(\d+)$", surface.split("_")[-1]) if "_" in surface else None
+    return match.group(1) if match else "1"
+
+
 def process_single_surface(filename, average_radius, output_dir, force_bilayer_prior=False,
                            noise_samples=0, noise_seed=0):
     """
@@ -273,8 +282,8 @@ def process_single_surface(filename, average_radius, output_dir, force_bilayer_p
     from graph_tool import load_graph
     from .intradistance_verticality import export_csv
 
-    tsname = Path(filename).stem.split(".")[0]
-    comp_num = Path(filename).stem.split("_")[-5].split(".")[0]
+    tsname = Path(filename).stem.split(".")[0]          # <tomogram>_<label>
+    comp_num = _component_number(tsname)
     print(f"Processing {tsname}")
 
     # Load thickness csv file (header contains relative positions)
@@ -535,14 +544,19 @@ def run_measure_thickness(config, output_dir=None, noise_samples=0, noise_seed=0
 
     # Get thickness settings
     thickness_config = config.get("thickness_measurements", {})
-    components = thickness_config.get("components", [])
+    # Omitted -> every membrane in segmentation_values (as for distances and
+    # refinement); an explicit empty list measures none.
+    components = thickness_config.get("components")
+    if components is None:
+        components = list((config.get("segmentation_values") or {}).keys())
     average_radius = thickness_config.get("average_radius", 12)
     force_bilayer_prior = bool(thickness_config.get("force_bilayer_prior", False))
     radius_hit = config.get("curvature_measurements", {}).get("radius_hit", 9)
     # Note: nsamples and scan_range are now read from CSV headers (set by sample_density.py)
 
     if not components:
-        print("No components specified in config.yml thickness_measurements section")
+        print("No components to measure: thickness_measurements.components is empty "
+              "(delete it to measure every membrane in segmentation_values)")
         return
 
     print(f"Thickness plots settings:")
@@ -556,7 +570,8 @@ def run_measure_thickness(config, output_dir=None, noise_samples=0, noise_seed=0
     # Find files for each component
     filenames = {component: [] for component in components}
     for component in components:
-        basename = work_dir + f"*{component}.AVV_rh{radius_hit}_sampling.csv"
+        # `_` before the label, so OMM does not also pick up e.g. pOMM surfaces.
+        basename = work_dir + f"*_{component}.AVV_rh{radius_hit}_sampling.csv"
         fileset = glob(basename)
         filenames[component].extend(fileset)
         print(f"  Found {len(fileset)} files for {component}")

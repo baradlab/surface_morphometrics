@@ -40,39 +40,87 @@ def _run(args):
     return CliRunner().invoke(compare_cli, args)
 
 
+def _tables(tmp_path, feature="curvedness_VV", group="condition"):
+    """(pooled-permutation rows, per-tomogram summary rows) of a compare run."""
+    t = pd.read_csv(tmp_path / f"compare_{feature}_{group}" / "tests.csv")
+    return (t[t["level"] == "pooled_distribution_permutation"],
+            t[t["level"].str.endswith("_summary")])
+
+
 def test_compare_detects_difference(tmp_path):
-    cfgp, work = _write_grouped_run(tmp_path, sep=True)
-    r = _run([cfgp, "-n", "curvedness_VV", "-g", "condition", "--reps", "2000"])
+    cfgp, _work = _write_grouped_run(tmp_path, sep=True)
+    r = _run([cfgp, "-n", "curvedness_VV", "-g", "condition", "--reps", "2000",
+              "--no-plots"])
     assert r.exit_code == 0, r.output
-    df = pd.read_csv(glob.glob(work + "*_compare.csv")[0])
-    assert set(df["class"]) == {"OMM", "IMM"}
-    row = df[df["class"] == "IMM"].iloc[0]
+    pooled, summary = _tables(tmp_path)
+    assert set(pooled["class"]) == {"OMM", "IMM"}
+    row = pooled[pooled["class"] == "IMM"].iloc[0]
     assert row["condition_a"] == "Tg" and row["condition_b"] == "Vehicle"
-    assert row["observed"] > 0.5                       # clearly separated distributions
-    assert row["n_blocks_a"] == 3 and row["n_blocks_b"] == 3
-    # means recover the two levels with the right ordering
-    assert row["mean_a"] > row["mean_b"]
-    assert row["p_value"] == pytest.approx(row["min_possible_p"], abs=0.02)  # at the floor
+    assert row["ks"] > 0.5                             # clearly separated distributions
+    assert row["n_tomograms_a"] == 3 and row["n_tomograms_b"] == 3
+    assert row["mean_a"] > row["mean_b"]               # means in the right order
+    assert row["p_permutation"] == pytest.approx(row["p_floor"], abs=0.02)  # at the floor
+    # The full test set runs, and correction spans every class (one pair per class).
+    assert {"mwu_p", "ttest_p", "ks_p"} <= set(summary.columns)
+    assert set(pooled["n_comparisons"]) == {2}
+    out = tmp_path / "compare_curvedness_VV_condition"
+    for name in ("report.txt", "summary.csv", "units.csv"):
+        assert (out / name).exists()
+
+
+def test_compare_matches_compare_batch(tmp_path):
+    """compare is a one-off compare_batch study: same numbers for the same analysis."""
+    from surface_morphometrics.batch_compare import compare_batch_cli
+    cfgp, _work = _write_grouped_run(tmp_path, sep=True)
+    r = _run([cfgp, "-n", "curvedness_VV", "--class", "IMM", "--reps", "300",
+              "--no-plots"])
+    assert r.exit_code == 0, r.output
+    config = yaml.safe_load(open(cfgp))
+    # compare corrects across the whole run (every class and pair).
+    config["comparison"] = {"group": "condition", "reps": 300, "correction_family": "batch"}
+    config["analyses"] = [{"name": "IMM", "class": "IMM", "feature": "curvedness_VV"}]
+    yaml.safe_dump(config, open(cfgp, "w"))
+    r = CliRunner().invoke(compare_batch_cli, [cfgp, "--no-plots"])
+    assert r.exit_code == 0, r.output
+    a = pd.read_csv(tmp_path / "compare_curvedness_VV_condition" / "tests.csv")
+    b = pd.read_csv(tmp_path / "compare_batch" / "tests.csv")
+    pd.testing.assert_frame_equal(a, b)
 
 
 def test_compare_split_components_permutes_at_tomogram_level(tmp_path):
-    cfgp, work = _write_grouped_run(tmp_path, sep=True)
+    cfgp, _work = _write_grouped_run(tmp_path, sep=True)
     r = _run([cfgp, "-n", "curvedness_VV", "-g", "condition", "--split-components",
-              "--reps", "1000"])
+              "--reps", "1000", "--no-plots"])
     assert r.exit_code == 0, r.output
-    df = pd.read_csv(glob.glob(work + "*_compare.csv")[0])
-    row = df[df["class"] == "IMM"].iloc[0]
+    pooled, _summary = _tables(tmp_path)
+    row = pooled[pooled["class"] == "IMM"].iloc[0]
     # organelles are the units, but blocks (the p-value floor) are still the 3+3 tomograms
-    assert row["n_units_a"] > row["n_blocks_a"]
-    assert row["n_blocks_a"] == 3 and row["n_blocks_b"] == 3
+    assert row["n_units_a"] > row["n_tomograms_a"]
+    assert row["n_tomograms_a"] == 3 and row["n_tomograms_b"] == 3
 
 
 def test_compare_with_filter(tmp_path):
-    cfgp, work = _write_grouped_run(tmp_path, sep=True)
+    cfgp, _work = _write_grouped_run(tmp_path, sep=True)
     r = _run([cfgp, "-n", "curvedness_VV", "-g", "condition",
-              "--filter", "OMM_dist>=20", "--reps", "500"])
+              "--filter", "OMM_dist>=20", "--reps", "500", "--no-plots"])
     assert r.exit_code == 0, r.output
-    assert "triangle filter: OMM_dist>=20" in r.output
+    assert "OMM_dist>=20" in r.output
+
+
+def test_compare_wasserstein_and_old_spelling(tmp_path):
+    cfgp, _work = _write_grouped_run(tmp_path, sep=True)
+    r = _run([cfgp, "-n", "curvedness_VV", "--distribution-statistic", "wasserstein",
+              "--reps", "200", "--no-plots"])
+    assert r.exit_code == 0, r.output
+    pooled, _summary = _tables(tmp_path)
+    assert "wasserstein" in pooled.columns and "ks" not in pooled.columns
+    first = pooled["wasserstein"].tolist()
+    r = _run([cfgp, "-n", "curvedness_VV", "-s", "wasserstein", "--reps", "200",
+              "--no-plots"])
+    assert r.exit_code == 0, r.output
+    assert "deprecated" in r.output
+    pooled, _summary = _tables(tmp_path)
+    assert pooled["wasserstein"].tolist() == first
 
 
 def test_compare_missing_group_errors(tmp_path):
@@ -82,14 +130,24 @@ def test_compare_missing_group_errors(tmp_path):
     assert "no group `morphology`" in r.output
 
 
-def test_compare_requires_two_buckets(tmp_path):
+def test_compare_runs_every_pair_or_a_reference(tmp_path):
     cfgp, _work = _write_grouped_run(tmp_path)
     config = yaml.safe_load(open(cfgp))
-    config["groups"]["condition"]["Extra"] = ["ZZ*"]     # now three buckets
+    config["groups"]["condition"] = {"Tg": ["TF1", "TF2", "TF3"], "Vehicle": ["TE1", "TE2"],
+                                     "Other": ["TE3"]}
     yaml.safe_dump(config, open(cfgp, "w"))
-    r = _run([cfgp, "-n", "curvedness_VV", "-g", "condition"])
-    assert r.exit_code != 0
-    assert "exactly" in r.output and "two conditions" in r.output
+    r = _run([cfgp, "-n", "curvedness_VV", "--class", "IMM", "--reps", "100",
+              "--no-plots", "--tests", "permutation"])
+    assert r.exit_code == 0, r.output
+    pooled, summary = _tables(tmp_path)
+    assert len(pooled) == 3                             # every pair
+    assert "mwu_p" not in summary.columns               # only the permutation test ran
+    r = _run([cfgp, "-n", "curvedness_VV", "--class", "IMM", "--reps", "100",
+              "--no-plots", "--reference", "Tg", "--conditions", "Tg,Vehicle,Other"])
+    assert r.exit_code == 0, r.output
+    pooled, _summary = _tables(tmp_path)
+    assert sorted(zip(pooled["condition_a"], pooled["condition_b"])) == [
+        ("Tg", "Other"), ("Tg", "Vehicle")]
 
 
 def test_compare_missing_feature_errors(tmp_path):

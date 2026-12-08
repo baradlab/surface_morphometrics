@@ -39,7 +39,7 @@ The fastest, easiest starting point for most Linux boxes, and now for Mac as wel
 2. Create the environment (this also installs the toolkit and the `morphometrics` command via `pip install -e .`): `conda env create -f environment.yml`
 3. Activate it: `conda activate morphometrics`
 4. Check the install: `morphometrics --help` should list the pipeline subcommands.
-5. To set up the gui, from the morphometrics folder run `pip install -e .[gui]`
+5. *(Optional)* To set up the napari GUI, from the surface_morphometrics folder run `pip install -e ".[gui]"` (the quotes are needed in zsh, the macOS default shell).
 
 > Older Ubuntu installs (and some other Linux distributions) have known issues with graph-tool. If the main environment file fails, try `conda env create -f environment-ubuntu.yml` instead (tested on Ubuntu 22.04 LTS).
 
@@ -82,8 +82,13 @@ morphometrics pycurv config.yml                      # 2. curvature
 morphometrics distances_orientations config.yml      # 3. distances & orientations
 morphometrics sample_density config.yml              # 4. sample tomogram density (for thickness)
 morphometrics measure_thickness config.yml           # 5. membrane thickness
+
+morphometrics features config.yml                    # 6. what can be compared
+morphometrics violin config.yml -n thickness         #    one violin per membrane
 ```
-Each command prints what to run next. See [The pipeline](#the-pipeline) for what every step does and how to configure it for your own data.
+Each command prints what to run next. The example is a single tomogram, so there is nothing
+to test yet; with your own data (several tomograms, ideally several conditions), continue
+with [Your first comparison](docs/getting_started.md). See [The pipeline](#the-pipeline) for what every step does and how to configure it for your own data.
 
 ---
 
@@ -117,14 +122,22 @@ Each step reads a `config.yml` and writes its outputs into the configured `work_
 | 3 | *(optional)* [Mesh refinement](#mesh-refinement-optional) | `morphometrics refine_mesh config.yml` → `accept_refinement` |
 | 4 | Distances & orientations | `morphometrics distances_orientations config.yml` |
 | 5 | [Thickness](#data-organization-for-thickness-and-refinement) (needs tomograms) | `morphometrics sample_density config.yml` → `measure_thickness` |
-| 6 | Aggregate statistics | `morphometrics stats config.yml <name>` |
+| 6 | [Compare conditions, classes or regions](docs/getting_started.md) | `morphometrics features config.yml` → `new_study` → `compare_batch` |
+| – | *(optional, legacy)* Assemble an Experiment pickle for pandas | `morphometrics stats config.yml <name>` |
 
 Most steps also accept a single input (e.g. `morphometrics pycurv config.yml TE1_OMM.surface.vtp`, `morphometrics distances_orientations config.yml TE1.mrc`) so you can parallelize per tomogram on a cluster.
 
 ### Configuration
 `morphometrics new_config` writes a fully-commented `config.yml` into the current directory (`-o NAME` for a different name); edit it for your project. For a stripped-down starting point, `morphometrics new_config --simple` writes a minimal config with just the most commonly-adjusted settings — directories, `segmentation_values`, cores, the main meshing options, and the thickness/refinement averaging radii; everything omitted falls back to documented defaults, so a partial config still runs. A few starting tips:
 - For higher-quality meshes with near-equilateral triangles, set `isotropic_remesh: true` and `simplify: false` in `surface_generation`. `target_area` of 1.0–3.0 nm² works well (smaller = finer but slower).
-- Set the directories and labels: `seg_dir`, `tomo_dir`, `work_dir`, and `segmentation_values` (the label value → name mapping for your segmentation).
+- Set the directories and labels: `seg_dir`, `tomo_dir`, `work_dir`, and `segmentation_values` (the label value → name mapping for your segmentation). Relative paths are read from the folder you run `morphometrics` in (in a multi-dataset config, `datasets:` paths are read from the config's own folder).
+- The membrane names in `segmentation_values` are used everywhere else in the config and in every file name (`TS_001_OMM.AVV_rh9.csv`). The full template lists `OMM` / `IMM` / `ER` under `distance_and_orientation_measurements.intra` / `inter` and `thickness_measurements.components`: if you rename your membranes, edit those lists too, or delete them to measure every membrane (otherwise those measurements are skipped with "No file found").
+
+#### Inputs: what the segmentations must look like
+- **Label volumes.** Each segmentation is an MRC whose voxels hold one integer per membrane (0 = background), matching `segmentation_values`. Probability maps or binary masks with one label for everything must be converted first. `morphometrics validate config.yml` reports which configured labels actually occur in each file.
+- **Pixel size in the header.** All distances, areas and curvatures are converted to nm using the voxel size stored in the MRC header (in Å). If it is unset, the header says 1 Å and every number downstream is wrong by your pixel size; the pipeline prints a `[WARNING] Voxel size is 1.0 angstrom` line when it sees that. Check with `python -c "import mrcfile; print(mrcfile.open('TS_001.mrc', permissive=True).voxel_size)"` (or IMOD `header`), and fix it in the tool that wrote the file (or with `alterheader` in IMOD) before meshing.
+- **Units.** Output is in nm (areas nm², curvature 1/nm) unless `surface_generation.angstroms: true`, which keeps Å throughout.
+- **For thickness and refinement**, the raw tomogram in `tomo_dir` must have the same dimensions, binning and pixel size as its segmentation (see below).
 
 ### Checking your setup and progress
 Two read-only helpers make it easy to sanity-check a run:
@@ -142,19 +155,19 @@ Thickness (step 5) and refinement (step 3) read the **raw tomogram** density, no
 - `tomo_dir` — the **raw (greyscale) tomogram** MRC files the segmentations were drawn on.
 - `work_dir` — the working/output directory where pycurv writes its graphs (`.gt`) and CSVs.
 
-**Each raw tomogram in `tomo_dir` must share the basename (the part before `.mrc`) of its segmentation.** Tomograms are matched to surfaces by globbing `work_dir` for `{tomogram_basename}*{component}.AVV_rh{radius_hit}.gt`. For example, segmentation `TE1.mrc` (producing `TE1_OMM.AVV_rh9.gt`) needs a raw tomogram also named `TE1.mrc`. A typical layout:
+**Each raw tomogram's name (the part before `.mrc`) must be the start of its segmentation's name.** Segmentation `TE1.mrc` (producing `TE1_OMM.AVV_rh9.gt`) pairs with tomogram `TE1.mrc`; segmentation `TE1_labels.mrc` also pairs with `TE1.mrc`. When several tomogram names fit, the longest wins, so `TS_1.mrc` and `TS_10.mrc` each get their own surfaces; zero-padded names (`TS_001`) avoid any doubt. `morphometrics validate` shows the pairing it found for every segmentation. A typical layout:
 ```
 project/
 ├── segmentations/   # seg_dir  ->  TE1.mrc, TF1.mrc   (label volumes)
 ├── tomograms/       # tomo_dir ->  TE1.mrc, TF1.mrc   (raw density, matching basenames)
 └── morphometrics/   # work_dir ->  TE1_OMM.AVV_rh9.gt, ... (pycurv output + results)
 ```
-A basename mismatch is the most common reason thickness or refinement "finds no files" (the tomogram is silently skipped).
+A name mismatch is the most common reason thickness or refinement "finds no files" (the tomogram is skipped with a "No graph files" message).
 
 ### Mesh refinement (optional)
-After pycurv and *before* the distance/thickness steps, `morphometrics refine_mesh config.yml` nudges surface vertices onto the true membrane bilayer center. It samples the raw tomogram density along surface normals and iteratively recenters vertices on the fitted bilayer (or, for high-defocus data, a single Gaussian), re-running pycurv each iteration. It needs raw tomograms organized as in [Data organization](#data-organization-for-thickness-and-refinement), and is tuned via the `mesh_refinement` section of `config.yml`.
+After pycurv and *before* the distance/thickness steps, `morphometrics refine_mesh config.yml` nudges surface vertices onto the true membrane bilayer center. It samples the raw tomogram density along surface normals and iteratively recenters vertices on the fitted bilayer (or, for high-defocus data, a single Gaussian), then runs pycurv once on the final surface. It needs raw tomograms organized as in [Data organization](#data-organization-for-thickness-and-refinement), and is tuned via the `mesh_refinement` section of `config.yml`.
 
-Refinement **improves every surface**, so it is worth running — but it is **by far the slowest step** (it runs pycurv internally on each Gaussian-fitting iteration, ≈ several `morphometrics pycurv` runs per surface). For large datasets, process one surface at a time (`--tomogram`/`--mrc`) in parallel on a cluster, or set aside time for the full run.
+Refinement **improves every surface**, so it is worth running — but it is **by far the slowest step** (several rounds of density sampling and fitting per surface, plus a full pycurv run at the end; hours per tomogram). For large datasets, process one surface at a time (`--tomogram`/`--mrc`) in parallel on a cluster, or set aside time for the full run.
 
 Refinement does **not** replace your working surfaces automatically. It writes a numbered surface per iteration (`*_refined_iter*.surface.vtp`) plus convergence plots (`*_refinement_convergence.png`, `*_profile_evolution.png`). Inspect those, then commit the best iteration:
 ```bash
@@ -170,24 +183,27 @@ This backs the originals up to `*.orig.bak`, promotes the chosen iteration to th
 After the pipeline, per-triangle quantifications live in the `.gt` graphs, `.vtp` surfaces, and `.csv` tables in `work_dir`.
 
 ### Statistics & plotting
-The `stats` command (step 6) assembles an Experiment pickle across all tomograms in your data folder; from there, analysis is done in pandas (the `Experiment`/`Tomogram` classes and helpers in `surface_morphometrics.morphometrics_stats`). Quick single-file plots:
-- `morphometrics histogram filename.csv -n feature` — area-weighted histogram of one feature.
-- `morphometrics hist2d filename.csv -n1 feature1 -n2 feature2` — area-weighted 2D histogram of two features.
+Cross-tomogram statistics read the per-surface CSVs directly (lazily, with an optional parquet cache), so no pickle is needed. New to them? Follow **[Your first comparison](docs/getting_started.md)**.
 
-Cross-tomogram statistics read the per-surface CSVs directly (lazily, with an optional parquet cache), so no pickle is needed. New to them? Follow [Your first comparison](docs/getting_started.md).
 - `morphometrics features config.yml` — what can be compared: classes, group assignments, each class's columns with their meaning, and the area each named region covers.
 - `morphometrics new_study config.yml` — append a starter study (groups, comparison, regions, analyses) built from your data.
-- `morphometrics violin config.yml -n feature` — one violin per membrane class, one point per tomogram (or organelle).
-- `morphometrics compare config.yml -n feature -g condition` — two-condition comparison whose p-value treats the tomogram as the unit (permutation test + cluster CIs), driven by a config `groups:` block.
 - `morphometrics compare_batch config.yml` — a list of analyses comparing conditions, membrane classes, or regions of one class (`subsets:`; regions can be named once under `regions:`), at both the per-tomogram and pooled-distribution levels, with a plain-language `report.txt`. Choose exactly what is tested with `reference` / `pairs`, `within: <group>` (e.g. treatment within each morphology) and `tests:`. Works across several separately processed runs via a `datasets:` block.
+- `morphometrics violin config.yml -n feature` — one violin per membrane class, one point per tomogram (or organelle); `--test` adds paired tests between classes.
+- `morphometrics compare config.yml -n feature -g condition` — compare one feature between the conditions of a group, per class: per-tomogram tests plus a permutation test that treats the tomogram as the unit, with cluster CIs.
+- `violin` and `compare` are quick single-feature front ends to the `compare_batch` engine: same numbers, same output folder (`report.txt`, `summary.csv`, `tests.csv`, `units.csv`, figures), written next to the config.
 - `morphometrics variogram config.yml -n feature` — spatial QC: correlation length, nugget/sill, and (with `measure_thickness --noise-estimate`) split-half measurement noise.
+
+Quick looks and custom analysis:
+- `morphometrics histogram filename.csv -n feature` — area-weighted histogram of one feature.
+- `morphometrics hist2d filename.csv -n1 feature1 -n2 feature2` — area-weighted 2D histogram of two features.
+- `morphometrics stats config.yml <name>` — assemble an Experiment pickle across all tomograms for analysis in pandas (the `Experiment`/`Tomogram` classes and helpers in `surface_morphometrics.morphometrics_stats`). The tools above do not need it.
 
 See [docs/statistics.md](docs/statistics.md) and [docs/dataset.md](docs/dataset.md).
 
 Paper-specific analyses (e.g. `old_scripts/mitochondria_statistics.py`, which generated every plot/statistic in the preprint) live in `old_scripts/` and are run directly with `python` from the repo root.
 
 ### Protein patch and connected-component analysis (optional)
-These tools tag regions of a membrane graph with an integer id so per-region statistics (curvature, thickness, etc.) can be computed and compared. They share the `patch_analysis` section of `config.yml`. Both patch and component tools write `*_patches.{gt,vtp,csv}` / `*_components.{gt,vtp,csv}`, so every per-triangle property is available for pandas.
+These tools tag regions of a membrane graph with an integer id so per-region statistics (curvature, thickness, etc.) can be computed and compared. They share the `patch_analysis` section of `config.yml`. `generate_patches` adds its columns to the membrane's own `.gt/.vtp/.csv` in place; `label_components` writes separate `*_components.{gt,vtp,csv}` files. Either way every per-triangle property is available for pandas.
 
 **Protein-centered patches** — `morphometrics generate_patches`. Given a STAR file of particle coordinates (ATP synthase, ribosomes, …) and a membrane graph, places a circular patch (`patch_radius` nm) on the nearest membrane triangle to each particle:
 ```bash
@@ -195,15 +211,16 @@ morphometrics generate_patches config.yml                                    # b
 morphometrics generate_patches config.yml --graph TS1_IMM.AVV_rh9.gt --star TS1.star
 morphometrics generate_patches config.yml --no-random                       # skip random control patches
 ```
-- Each patch is identified by the particle's **STAR line ID** (`patch_number`/`patch_center`).
-- Triangles in overlapping patches go to the **nearest** center; the deciding distances are stored as `patch_center_distance` and `protein_distance`.
-- With `generate_random: true`, matched **random control patches** are placed (`random_min_distance`, reproducible via `random_seed`) as `patch_random_number`/`patch_random_center`, reusing ids so `patch_random_number == i` controls for `patch_number == i`.
+- Column names start with `measurement_prefix` (default `ribo`), so several kinds of particle can be patched onto the same membrane by re-running with another prefix. Below, `<p>` is that prefix.
+- Each patch is identified by the particle's **STAR line ID** (`<p>_patch_number` / `<p>_patch_center`).
+- Triangles in overlapping patches go to the **nearest** center; the deciding distances are stored as `<p>_patch_center_distance` and `<p>_protein_distance`.
+- With `generate_random: true`, matched **random control patches** are placed (`random_min_distance`, reproducible via `random_seed`) as `<p>_random_patch_number` / `<p>_random_patch_center`, reusing ids so `<p>_random_patch_number == i` controls for `<p>_patch_number == i`.
 - `particle_max_distance` skips particles too far from the membrane (`null` disables).
 - **Batch STAR matching:** STAR files live in `star_dir`, matched per tomogram via `star_pattern` (default `"{tomo}.star"`); coordinate/pixel-size columns are configurable and default to RELION conventions.
 - **Which particles are used:** by default *every* row in the STAR is used, so each STAR must hold only that tomogram's particles. For a **combined multi-tomogram STAR**, set `star_tomo_column` (e.g. `rlnMicrographName`); rows are matched to the tomogram by **basename** (tolerating paths, `.mrc` extensions, and different pixel-size/bin names like `/data/TS_004.mrc_6.65Apx.mrc`). `patch_id` stays tied to the original STAR row. Single-graph mode: `--star-tomo-column`/`--tomo-name`.
 - **Annotated STAR output:** with `annotate_star: true`, writes `{star}_{label}_meshannotated.star` adding `patch_id`, `mesh_distance`, and `mesh_neighbor_id` per particle — useful for particle-side filtering (e.g. selecting cotranslating ribosomes by `mesh_distance`).
 
-**Connected components** — `morphometrics label_components`. Labels each connected component with `component_number` (1..N by size; `min_component_size` drops small ones). Parallels `patch_number`, so the same per-region math applies:
+**Connected components** — `morphometrics label_components`. Labels each connected component with `component_number` (1..N by size; `min_component_size` drops small ones) and writes `<surface>_components.{gt,vtp,csv}`. Parallels `<p>_patch_number`, so the same per-region math applies:
 ```bash
 morphometrics label_components config.yml                  # all AVV graphs
 morphometrics label_components config.yml --graph TS1_IMM.AVV_rh9.gt
@@ -211,15 +228,15 @@ morphometrics label_components config.yml --graph TS1_IMM.AVV_rh9.gt
 
 **Per-region statistics** — `morphometrics patch_statistics`. One property-agnostic, area-weighted aggregator for patches *and* components; reads the per-triangle CSVs and writes one tidy `patch_statistics.csv` (one row per region):
 ```bash
-morphometrics patch_statistics config.yml                              # all *_patches.csv in work_dir
+morphometrics patch_statistics config.yml                              # every membrane CSV (*.AVV_rh<radius_hit>.csv) in work_dir
 morphometrics patch_statistics config.yml --pattern "*_components.csv" # components instead
-morphometrics patch_statistics config.yml --properties curvedness_VV,thickness --csv TS1_IMM.AVV_rh9_patches.csv
+morphometrics patch_statistics config.yml --properties curvedness_VV,thickness --csv TS1_IMM.AVV_rh9.csv
 ```
-Auto-detects whichever label columns are present (`patch_number`, `patch_random_number`, `component_number`) and tags each row with `region_type` (`patch`/`random`/`component`) so real patches and controls land in one table. Reports area-weighted mean and median per property (`statistics_properties`), plus `n_triangles` and `total_area`. Zero/NaN values are dropped per property (`--keep-zeros` to keep); region id 0 is always excluded.
+Auto-detects whichever label columns are present (`<p>_patch_number`, `<p>_random_patch_number`, `component_number`) and tags each row with `region_type` (e.g. `ribo_patch` / `ribo_random_patch` / `component`) so real patches and controls land in one table. Reports area-weighted mean and median per property (`statistics_properties`), plus `n_triangles` and `total_area`. Zero/NaN values are dropped per property (`--keep-zeros` to keep); region id 0 is always excluded.
 
 **Arbitrary region extractor** — `morphometrics extract_patches`. Splits a graph into independent `.gt/.vtp/.csv` subsets by a label column or by thresholding any vertex property:
 ```bash
-morphometrics extract_patches config.yml --graph TS1_IMM.AVV_rh9_patches.gt --by patch_number    # one file per patch
+morphometrics extract_patches config.yml --graph TS1_IMM.AVV_rh9.gt --by ribo_patch_number       # one file per patch
 morphometrics extract_patches config.yml --graph TS1_ER.AVV_rh9.gt --property OMM_dist --max 30   # ER within 30 nm of OMM
 ```
 

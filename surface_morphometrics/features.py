@@ -17,6 +17,7 @@ __license__ = "GPLv3"
 
 import os
 import re
+from glob import glob
 
 import numpy as np
 
@@ -116,6 +117,8 @@ def features_cli(configfile, all_columns):
         from .config_utils import require_keys
         require_keys(config, ("seg_dir", "work_dir", "segmentation_values"), configfile)
     ds, group_problem = _load(config, configfile)
+    if not any(True for lab in ds.labels for _ in _present(ds, lab)):
+        raise click.ClickException(diagnose_no_surfaces(config))
 
     print(f"Tomograms: {len(ds)}")
     print("Classes:   " + ", ".join(
@@ -197,6 +200,40 @@ def _print_regions(ds, regions):
         share, hit, total = region_coverage(ds, r)
         note = "" if hit == total else f"  (empty on {total - hit} of {total} surfaces)"
         print(f"  {name:<16s} {r['class']:<6s} {100 * share:5.1f}%  {filters}{note}")
+
+
+def diagnose_no_surfaces(config):
+    """Why no quantified surface was found, as a message naming the likely fixes."""
+    if config.get("datasets"):
+        return ("no quantified surfaces were found in any dataset. Check each dataset's "
+                "`work_dir` (relative paths are read from the config's folder) and "
+                "`segmentation_values`, and that the pipeline has run pycurv there.")
+    seg_dir, work_dir = config.get("seg_dir", ""), config.get("work_dir", "")
+    rh = (config.get("curvature_measurements") or {}).get("radius_hit", 9)
+    if not os.path.isdir(seg_dir):
+        return (f"seg_dir {seg_dir!r} does not exist (relative paths are read from the "
+                f"folder you run the command in: {os.getcwd()}).")
+    segs = sorted(glob(os.path.join(seg_dir, "*.mrc")))
+    if not segs:
+        return f"no .mrc segmentations in seg_dir {seg_dir!r}."
+    if not os.path.isdir(work_dir):
+        return (f"work_dir {work_dir!r} does not exist; run the pipeline first "
+                "(make_meshes, then pycurv).")
+    csvs = glob(os.path.join(work_dir, "*.AVV_rh*.csv"))
+    if not csvs:
+        return (f"no curvature results (*.AVV_rh{rh}.csv) in work_dir {work_dir!r}; run "
+                "`morphometrics pycurv` first (`morphometrics status` shows what has run).")
+    other = sorted({c.split(".AVV_rh")[1].split(".")[0].split("_")[0] for c in csvs})
+    if str(rh) not in other:
+        return (f"work_dir has curvature results for radius_hit {', '.join(other)}, but "
+                f"curvature_measurements.radius_hit is {rh}. Set it to the value you ran "
+                "pycurv with.")
+    labels = list((config.get("segmentation_values") or {}).keys())
+    return (f"work_dir has *.AVV_rh{rh}.csv files, but none is named "
+            f"<segmentation>_<label>.AVV_rh{rh}.csv for a segmentation in seg_dir "
+            f"({os.path.basename(segs[0])}, ...) and a label in segmentation_values "
+            f"({', '.join(labels)}). Check that seg_dir and segmentation_values are the ones "
+            "the pipeline ran with.")
 
 
 def _present(ds, label):
@@ -382,6 +419,8 @@ def new_study_cli(configfile, print_only):
             f"{configfile} already has {' and '.join(f'`{k}:`' for k in present)}; edit it "
             "directly, or run with --print to see a fresh draft without changing the file.")
     ds, group_problem = _load(config, configfile)
+    if not any(True for lab in ds.labels for _ in _present(ds, lab)):
+        raise click.ClickException(diagnose_no_surfaces(config))
     if group_problem:
         raise click.ClickException(
             "the config's `groups:` block does not assign every tomogram; fix it first "

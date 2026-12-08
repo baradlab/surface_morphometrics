@@ -116,13 +116,38 @@ def test_violin_with_significance_annotations(tmp_path):
 
 
 def test_significance_stars_thresholds():
-    assert significance_stars(0.0005) == "****"
-    assert significance_stars(0.002) == "***"
+    # Default = standard: * <0.05, ** <0.01, *** <0.001, **** <0.0001.
+    assert significance_stars(0.00005) == "****"
+    assert significance_stars(0.0005) == "***"
+    assert significance_stars(0.002) == "**"
     assert significance_stars(0.007) == "**"
     assert significance_stars(0.03) == "*"
+    assert significance_stars(0.05) == "ns"           # cutoffs are strict
     assert significance_stars(0.2) == "ns"
     assert significance_stars(np.nan) == "n/a"
     assert significance_stars(None) == "n/a"
+
+
+def test_significance_stars_legacy_and_custom_cutoffs():
+    # legacy: **** <0.001, *** <0.005, ** <0.01, * <0.05 (the pre-2.0.0b7 cutoffs).
+    assert significance_stars(0.0005, cutoffs="legacy") == "****"
+    assert significance_stars(0.002, cutoffs="legacy") == "***"
+    assert significance_stars(0.007, cutoffs="legacy") == "**"
+    # A list, in any order: one star per threshold.
+    assert significance_stars(0.00001, cutoffs=[0.001, 0.05, 0.01]) == "***"
+    assert significance_stars(0.02, cutoffs=[0.05]) == "*"
+
+
+def test_star_cutoffs_validation_and_description():
+    from surface_morphometrics.morphometrics_stats import describe_star_cutoffs, star_cutoffs
+    assert star_cutoffs(None) == (0.05, 0.01, 0.001, 0.0001)
+    assert describe_star_cutoffs("legacy") == \
+        "* p < 0.05, ** p < 0.01, *** p < 0.005, **** p < 0.001"
+    for bad, msg in (("prism", "unknown preset"), ([], "at least one"),
+                     ([0.05, 1.5], "between 0 and 1"), ([0.05, 0.05], "repeat"),
+                     ({"a": 1}, "must be")):
+        with pytest.raises(ValueError, match=msg):
+            star_cutoffs(bad)
 
 
 def test_pairwise_tests_reports_all_three_tests():

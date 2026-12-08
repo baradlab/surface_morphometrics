@@ -12,8 +12,8 @@ intuition (the numbers below are from those simulations; see
 
 | You want to… | Use | Unit of replication |
 |---|---|---|
-| Compare a **summary** of a feature across classes, one point per tomogram | `morphometrics violin -n <feature> --test mwu` | tomogram |
-| Same, but one point per **organelle** | `morphometrics violin … --split-components` | organelle (flat; check the reported ICC) |
+| Compare a **summary** of a feature across classes, one point per tomogram | `morphometrics violin -n <feature> --test mwu` (paired Wilcoxon by default; `--unpaired` for independent tests) | tomogram (paired) |
+| Same, but one point per **organelle** | `morphometrics violin … --split-components` | organelle (flat; the ICC is reported per class, with a warning when it is high) |
 | Compare two **full distributions** (e.g. treatment vs control) | `spatial_stats.permutation_test(...)` | tomogram (or organelle, nested via `strata=`) |
 | A **confidence interval** on a per-condition mean | `spatial_stats.cluster_t_interval(...)` | tomogram |
 | A **corrected pooled KS** with an effective-N | `spatial_stats.estimate_neff(...)` then a KS with that N | tomogram-equivalent patches |
@@ -54,7 +54,9 @@ purpose:
   mean, median, or histogram-peak/mode of the feature), then compare those ~6 numbers
   per class. `n` = number of tomograms, so the significance floor is honest (6-vs-6
   cannot go below p≈0.002). This is what `morphometrics violin --test` and the legacy
-  `statistics()` do.
+  `statistics()` do. Since every class is measured in the same tomograms, `violin` pairs
+  them (Wilcoxon signed-rank on the per-tomogram differences); a tomogram missing one of
+  two classes is left out of that pair and named in the log and report.
 - **Full-distribution level.** Compare the *pooled* per-triangle distributions, but
   correct for autocorrelation so the p-value still reflects the number of tomograms.
   This is what `spatial_stats` does.
@@ -83,7 +85,9 @@ statistics, **not** the pooled triangle distributions (which need the correction
 ### `feature_violin.py` — the `violin` command
 Discovers every surface for each class, reduces each to one summary value, and plots one
 violin per class with the points overlaid. `--test` annotates significance stars.
-`--split-components` switches the unit from surface to organelle.
+`--split-components` switches the unit from surface to organelle. Since 2.0.0b7 it is a
+front end to the `compare_batch` engine (a `compare: classes` analysis), so it writes the
+same `report.txt`, `summary.csv`, `tests.csv` and `units.csv` into one folder.
 
 ### `spatial_stats.py` — spatially-aware distribution comparison
 The statistically load-bearing module.
@@ -180,12 +184,25 @@ this explicit; the summary statistics per surface are area-weighted.
 
 ### 6. What the stars mean
 
-Stars are bins of a p-value: `****` p < 0.001, `***` p < 0.005, `**` p < 0.01,
-`*` p < 0.05, `ns` otherwise, `n/a` when the test is undefined (e.g. identical groups).
-These cutoffs are this project's long-standing convention and are **not** the common
-`*** < 0.001`, `**** < 0.0001` one, so state them in figure legends. Stars are only
-drawn for the per-tomogram summary tests (Mann-Whitney / Welch / summary KS); the
-pooled-distribution permutation rows report the p-value with its floor instead.
+Stars are bins of a p-value, one star per cutoff the p-value falls below; `ns` otherwise,
+`n/a` when the test is undefined (e.g. identical groups). Set the cutoffs with
+`statistics.star_cutoffs`; every command that draws or writes stars (`violin`,
+`compare_batch`, the report) reads it:
+
+| `star_cutoffs` | `*` | `**` | `***` | `****` |
+|---|---|---|---|---|
+| `standard` (default) | p < 0.05 | p < 0.01 | p < 0.001 | p < 0.0001 |
+| `legacy` | p < 0.05 | p < 0.01 | p < 0.005 | p < 0.001 |
+| a list, e.g. `[0.05, 0.01, 0.001]` | p < 0.05 | p < 0.01 | p < 0.001 | — |
+
+`standard` is the common convention in biology (GraphPad Prism's default). `legacy` is
+this project's convention before 2.0.0b7: use it to reproduce older figures, and say so
+in the legend, since a reader will assume the standard cutoffs. Whichever you use, the
+report's header line states the cutoffs; copy it into the figure legend. Stars are only
+drawn for the per-tomogram summary tests: Mann-Whitney (`stars: mwu`) or Welch
+(`stars: ttest`) between conditions, and their paired versions, Wilcoxon or paired t,
+between classes or regions of the same tomograms. The pooled-distribution permutation rows
+report the p-value with its floor instead.
 
 ### 7. Multiple comparisons: adjust within a stated family
 
@@ -194,7 +211,7 @@ Every comparison is a chance for a false positive, and a study runs many: a 5-co
 analyses. So `violin`, `compare` and `compare_batch` adjust p-values for multiple
 comparisons by default, and the stars use the **adjusted** p. Raw p-values are kept; the
 adjusted ones are written alongside (`mwu_p_adj`, `ttest_p_adj`, `ks_p_adj`,
-`p_value_adj`, `p_permutation_adj`), with `correction` and `n_comparisons` columns
+`wilcoxon_p_adj`, `ttest_rel_p_adj`, `p_permutation_adj`), with `correction` and `n_comparisons` columns
 recording how.
 
 | Method (`--correction`) | Controls | Use when |
@@ -252,8 +269,11 @@ The library makes this a **data-driven choice** rather than an assumption:
   assigned per tomogram (the usual treatment design). `strata=None` gives the **flat**
   test (organelles fully exchangeable), valid when ICC is low.
 
-`morphometrics violin --split-components` plots one point per organelle and prints the
-ICC per class. Note that the violin compares *membrane classes*, which are **crossed**
+`morphometrics violin --split-components` plots one point per organelle, tests the
+organelles flat (that is the question being asked; some organelles, such as synaptic
+vesicles, can have a low ICC), and reports the ICC, design effect and effective n per
+class in the log, `summary.csv` and `report.txt`, with a warning when organelles cluster
+by tomogram (ICC ≥ 0.5 or design effect ≥ 1.5). Note that the violin compares *membrane classes*, which are **crossed**
 with tomogram (every tomogram has an OMM and an ER surface), so there the split adds
 per-organelle resolution plus a flat test plus the ICC check; the nested (tomogram-
 stratified) test applies to *treatment* comparisons, where condition is nested in the
@@ -324,7 +344,13 @@ For each surface it estimates the semivariogram γ(h) (half the mean squared dif
 between triangles a distance h apart; robust Cressie–Hawkins estimator, area-weighted) and
 fits γ(h) = nugget + sill·(1 − ρ(h; ℓ)) + drift·h². It also pools the per-bin sums across
 the surfaces of each class (pairs are only ever taken *within* a surface) for a more stable
-class-level fit. Per surface and per class, `<feature>_variogram.csv` reports:
+class-level fit. The command writes a folder (`--output`, default
+`<config dir>/variogram_<feature>/`) holding `variogram.csv`, `report.txt` and one
+`<class>_variogram.svg` per class. Rows carry the tomogram's group columns (e.g.
+`condition`), so per-condition variograms can be compared directly. A study config can list
+variograms under `variograms:`; `compare_batch` then runs them into
+`<study output>/variograms/<name>/` ([dataset.md](dataset.md#variograms-in-a-study-variograms)).
+Per surface and per class, `variogram.csv` reports:
 
 | Column | Meaning |
 |---|---|
@@ -392,9 +418,10 @@ sampled triangle. The split-half applies only to quantities re-fitted from a nei
   non-Gaussian check before it is trusted for a smooth, skewed feature.
 - **ℓ for smooth features is genuinely not identifiable** from a single surface (no scale
   separation). This is a property of the data, not a bug; use the permutation test.
-- **`morphometrics compare`** wraps `permutation_test` (with the flat/nested choice and a
-  KS or Wasserstein effect size) plus `cluster_t_interval`, driven by the config `groups:`
-  metadata — see [dataset.md](dataset.md#morphometrics-compare-a-spatially-aware-treatment-comparison).
+- **`morphometrics compare`** is a single-feature front end to `compare_batch`: per-tomogram
+  summary tests plus `permutation_test` (with the flat/nested choice and a KS or
+  Wasserstein effect size, `--distribution-statistic`) and `cluster_t_interval`, driven by
+  the config `groups:` metadata — see [dataset.md](dataset.md#morphometrics-compare-a-spatially-aware-treatment-comparison).
   For designs it does not express, call `spatial_stats` directly on
   `Dataset.collect_feature` output.
 - **`ks_statistics` still uses one `rad` for all features.** Per-feature ℓ (from
@@ -407,10 +434,10 @@ sampled triangle. The split-half applies only to quantities re-fitted from a nei
 
 The numbers above come from Monte-Carlo simulations that generate spatially-correlated
 Gaussian fields (via FFT, with a known correlation length) and measure how often each
-method rejects a *true* null. The scripts live in the project scratchpad and are
-summarized in `PLAN_stats_refactor.md` (Phase 4 calibration, robustness sweep, N_eff
-sensitivity; Phase 3 estimator validation; Phase 5 bootstrap coverage). The library's own
-correctness is covered by `tests/test_spatial_stats.py`,
+method rejects a *true* null (calibration, robustness sweep, N_eff sensitivity, estimator
+validation, bootstrap coverage). Those simulation scripts are not part of the package; ask
+the authors if you want to rerun them. The library's own correctness is covered by
+`tests/test_spatial_stats.py`,
 `tests/test_feature_violin.py`, and the golden-file characterization tests in
 `tests/test_statistics_golden.py` (which pin `statistics()`'s CSV output cell for cell, so
 the refactor could be shown not to change any number for existing callers).

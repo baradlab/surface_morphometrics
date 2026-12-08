@@ -200,37 +200,44 @@ def _multi_config(tmp_path, sep=True):
 def test_compare_across_datasets(tmp_path):
     cfgp = _multi_config(tmp_path)
     r = CliRunner().invoke(compare_cli, [cfgp, "-n", "curvedness_VV", "-g", "condition",
-                                         "--reps", "500"])
+                                         "--reps", "500", "--no-plots"])
     assert r.exit_code == 0, r.output
-    df = pd.read_csv(glob.glob(str(tmp_path / "*_compare.csv"))[0])
+    df = _pooled(tmp_path, "condition")
     row = df[df["class"] == "IMM"].iloc[0]
-    assert row["n_blocks_a"] == 3 and row["n_blocks_b"] == 3    # T1 in each is distinct
-    assert row["observed"] > 0.5 and row["mean_b"] > row["mean_a"]
+    assert row["n_tomograms_a"] == 3 and row["n_tomograms_b"] == 3  # T1 in each is distinct
+    assert row["ks"] > 0.5 and row["mean_b"] > row["mean_a"]
 
 
 def test_compare_implicit_dataset_group(tmp_path):
     cfgp = _multi_config(tmp_path)
     r = CliRunner().invoke(compare_cli, [cfgp, "-n", "curvedness_VV", "-g", "dataset",
-                                         "--reps", "200"])
+                                         "--reps", "200", "--no-plots"])
     assert r.exit_code == 0, r.output
-    df = pd.read_csv(glob.glob(str(tmp_path / "*_dataset_compare.csv"))[0])
-    assert set(df["condition_a"]) == {"ctrl"}
+    assert set(_pooled(tmp_path, "dataset")["condition_a"]) == {"ctrl"}
 
 
-def test_compare_conditions_picks_two_of_many(tmp_path):
+def _pooled(tmp_path, group, feature="curvedness_VV"):
+    t = pd.read_csv(tmp_path / f"compare_{feature}_{group}" / "tests.csv")
+    return t[t["level"] == "pooled_distribution_permutation"]
+
+
+def test_compare_conditions_picks_some_of_many(tmp_path):
     cfgp = _multi_config(tmp_path)
     config = yaml.safe_load(open(cfgp))
     _write_work_dir(tmp_path / "third", ["T1", "T2"], 0.05, seed=2)
     config["datasets"]["third"] = {"work_dir": "third",
                                    "groups": {"condition": {"Third": "*"}}}
     yaml.safe_dump(config, open(cfgp, "w"))
-    r = CliRunner().invoke(compare_cli, [cfgp, "-n", "curvedness_VV", "-g", "condition"])
-    assert r.exit_code != 0 and "--conditions" in r.output
     r = CliRunner().invoke(compare_cli, [cfgp, "-n", "curvedness_VV", "-g", "condition",
-                                         "--conditions", "Control", "Third", "--reps", "200"])
+                                         "--reps", "100", "--no-plots"])
+    assert r.exit_code == 0, r.output                   # all three: every pair
+    assert len(_pooled(tmp_path, "condition")) == 2 * 3
+    r = CliRunner().invoke(compare_cli, [cfgp, "-n", "curvedness_VV", "-g", "condition",
+                                         "--conditions", "Control", "--conditions", "Third",
+                                         "--reps", "200", "--no-plots"])
     assert r.exit_code == 0, r.output
-    df = pd.read_csv(glob.glob(str(tmp_path / "*_condition_compare.csv"))[0])
-    assert set(df["condition_b"]) == {"Third"} and set(df["n_blocks_b"]) == {2}
+    df = _pooled(tmp_path, "condition")
+    assert set(df["condition_b"]) == {"Third"} and set(df["n_tomograms_b"]) == {2}
 
 
 # --- top-level statistics include/exclude in a datasets config ---

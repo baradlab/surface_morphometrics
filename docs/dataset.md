@@ -14,9 +14,14 @@ Three capabilities, each usable on its own and composable:
 - **Grouping** — attach metadata (condition, morphology, …) to tomograms so a treatment
   comparison flows from the config instead of hand-coded lists.
 
-They are available as command-line flags (`violin`, `compare`, `compare_batch`), across
-several runs at once via a `datasets:` block, and, for anything bespoke, through the
-`Dataset` object in Python.
+They are available as config settings (the `statistics:` block and each analysis, for
+`compare_batch` and the commands below), as command-line flags on `violin` (`--filter`,
+`--include/--exclude-tomograms`, `--min-triangles`, `--min-area`) and `compare`
+(`--filter`), across several runs at once via a `datasets:` block, and, for anything bespoke, through the
+`Dataset` object in Python. `violin` and `compare` are quick, single-feature front ends
+to the `compare_batch` engine: each builds a one-off study and runs it, so the same data
+and settings give the same numbers in all three, and each writes the same kind of
+output folder (see [Output](#output-one-folder-per-run)).
 
 ---
 
@@ -29,7 +34,7 @@ morphometrics violin config.yml -n curvedness_VV --statistic std --filter 'IMM:O
 # Drop known-bad tomograms and tiny surfaces
 morphometrics violin config.yml -n thickness --exclude-tomograms UF3 TE1 --min-triangles 500
 
-# Treatment comparison between two conditions defined in the config `groups:` block
+# Treatment comparison between the conditions defined in the config `groups:` block
 morphometrics compare config.yml -n curvedness_VV -g condition
 
 # A whole study: many analyses x N conditions, possibly across several runs
@@ -93,14 +98,16 @@ self-documenting.
 Distinct from filtering *within* a surface, selection chooses *which units* enter the
 analysis at all.
 
-- `--include-tomograms` / `--exclude-tomograms` take names or shell globs (`TF*`, `?E*`,
+- `--include-tomograms` / `--exclude-tomograms` (`violin`) take names or shell globs (`TF*`, `?E*`,
   `UF3`); **exclude wins over include**. This replaces the hardcoded `if key in [...]`
   and `key[1] == "F"` lists that recur in older analysis scripts.
-- `--min-triangles` / `--min-area` drop a surface or organelle that, after filtering, is
-  too small to be a reliable data point.
+- `--min-triangles` / `--min-area` (`violin`) drop a surface or organelle that, after
+  filtering, is too small to be a reliable data point.
 
 All four are mirrored by `statistics.{include_tomograms, exclude_tomograms, min_triangles,
-min_area}` config keys (command-line thresholds override the config). The number of
+min_area}` config keys, which every command (`compare` and `compare_batch` included)
+reads; command-line values override the config. An analysis's own `min_triangles` /
+`min_area` override both. The number of
 tomograms excluded and surfaces dropped is reported so a filter's effect is visible.
 
 ---
@@ -151,27 +158,34 @@ tomograms exist; grouping labels the ones that do.
 
 ## `morphometrics compare`: a spatially-aware treatment comparison
 
-The command form of "is this feature different between two conditions?", done correctly.
-It compares one feature between the two buckets of a group, **per membrane class**:
+The command form of "is this feature different between conditions?", done correctly. It
+compares one feature between the buckets of a group, **per membrane class**:
 
 ```bash
 morphometrics compare config.yml -n curvedness_VV -g condition
 ```
 
 ```
-Comparing 'curvedness_VV' across group 'condition': Tg vs Vehicle
-  effect size: area-weighted ks; unit = tomogram(s); 2000 permutations
-
-  IMM:  ks = 0.673, p = 0.111 (floor 0.1; 3+3 tomogram-blocks)
-    mean Tg: 0.0603 [0.0563, 0.0644]
-    mean Vehicle: 0.0404 [0.0371, 0.0438]
+=== curvedness_VV on IMM [IMM.curvedness_VV] ===
+  units: Tg=3, Vehicle=3
+  Tg vs Vehicle (per-tomogram median): 0.06 vs 0.0402, Mann-Whitney p=0.1
+  Tg vs Vehicle (pooled): KS=0.673  p=0.1000 (floor 0.1, exact)  <-- AT FLOOR: needs more tomograms
+      mean Tg: 0.0603 [0.0563, 0.0644]
+      mean Vehicle: 0.0404 [0.0371, 0.0438]
 ```
 
-What it does, and why (see [statistics.md](statistics.md) for the full rationale):
+It is a one-off `compare_batch` study with one analysis per class that carries the
+feature (or the classes / regions named with `--class` / `--region`), so everything in
+[the batch runner](#morphometrics-compare_batch-many-analyses-n-conditions-one-config)
+applies. What it
+reports, and why (see [statistics.md](statistics.md) for the full rationale):
 
-- **Effect size** is an area-weighted KS (or `--statistic wasserstein`) between the two
-  *pooled* condition distributions — it uses every triangle, so it is sensitive to
-  differences anywhere in the distribution, not just the mean.
+- **Per-tomogram summary tests** (Mann-Whitney, Welch, KS on one value per tomogram;
+  `--statistic` chooses the summary, `median` by default), drawn as one violin per class.
+- **A whole-distribution test**: an area-weighted KS distance between the two *pooled*
+  condition distributions (or `--distribution-statistic wasserstein`, in the feature's
+  own units). It uses every triangle, so it is sensitive to differences anywhere in the
+  distribution, not just the mean.
 - **The p-value treats the tomogram as the unit of replication**, via a permutation test
   that shuffles the condition label across tomograms. This is the one thing that makes the
   comparison honest: a pooled test with *n = triangles* would report `p < 10⁻³⁰⁰` for
@@ -179,14 +193,16 @@ What it does, and why (see [statistics.md](statistics.md) for the full rationale
 - **Small designs get exact p-values.** When the number of ways to split the tomograms
   between the two conditions is no larger than `--reps` (70 for 4 vs 4, 1,365 for 4 vs 11),
   every split is scored, so the p-value is exact and reproducible (`exact` column).
-  Larger designs sample `--reps` random splits. In `compare_batch`, `comparison.exact:
-  false` always samples, which reproduces results from before 2.0.0b7.
+  Larger designs sample `--reps` random splits (5000 by default). In `compare_batch`,
+  `comparison.exact: false` always samples, which reproduces results from before 2.0.0b7.
 - **The `floor`** is the smallest p-value the permutation could ever return given the
   number of tomograms (`1 / C(n_a+n_b, n_a)`, doubled when n_a = n_b). With 3 vs 3 tomograms it is 0.1 — so even
   perfectly separated conditions cannot beat p ≈ 0.1. The command flags when p is at the
   floor: the fix is *more tomograms*, not more triangles.
 - **Per-condition means** come with `cluster_t_interval` confidence intervals over the
   per-tomogram means, so you see the direction and magnitude, not only significance.
+- **Multiple comparisons** are corrected across every class and pair of the run
+  (`--correction`, Holm by default).
 
 With `--split-components`, each organelle is a unit (more power for the effect size), but
 the condition is permuted at the **tomogram** level (nested), so the p-value floor is
@@ -197,10 +213,41 @@ replicates. `--filter` composes, so comparing *cristae* curvature between condit
 morphometrics compare config.yml -n curvedness_VV -g condition --filter 'IMM:OMM_dist>=20'
 ```
 
-Results are written to `<feature>_<group>_compare.csv` (one row per class, with the effect
-size, p-value, floor, and per-condition means + CIs).
+A group with more than two buckets compares every pair; `--reference Control` compares
+each against one, `--conditions Control,Drug` (or `--conditions Control --conditions
+Drug`) picks some, and `--within morphology` compares conditions only inside each level
+of another group. `--tests permutation` runs only the whole-distribution test.
 
-If a group has more than two buckets, pick the pair with `--conditions A B`.
+Results go to `compare_<feature>_<group>/` next to the config (`--output` to change it).
+
+## `morphometrics violin`: one feature across membrane classes
+
+```bash
+morphometrics violin config.yml -n IMM_dist                     # plot only
+morphometrics violin config.yml -n IMM_dist --test mwu          # paired tests + stars
+morphometrics violin study.yml -n curvedness_VV --condition Control --test mwu
+```
+
+One violin per class carrying the feature, one point per tomogram (the area-weighted
+summary chosen with `--statistic`). It is a one-off `compare: classes` study:
+
+- **Tests are paired by tomogram** (Wilcoxon signed-rank, paired t, and a paired
+  permutation test), because every class is measured in the same tomograms. Each pair
+  uses the tomograms that have both classes; the ones left out (e.g. tomograms without
+  ER) are listed in the log and the report, and a note says when a pair has too few
+  tomograms to reach significance. `--test mwu` draws Wilcoxon stars, `--test ttest`
+  paired-t stars. `--unpaired` tests the classes as independent groups instead
+  (Mann-Whitney / Welch, as before 2.0.0b7).
+- **`--split-components`** plots one point per organelle and tests organelles as
+  independent groups. Each class's intraclass correlation (ICC) is reported with its
+  design effect and effective number of organelles; a warning says when organelles
+  cluster by tomogram strongly enough that the stars overstate significance.
+- **Multi-dataset configs** work: `--condition X` (a bucket of `-g`, `condition` by
+  default) uses one group's tomograms; without it every tomogram is pooled.
+- Without `--test` it only plots (and writes the per-tomogram values). A plain
+  single-run violin ignores a `groups:` block, so a mislabeled one does not stop it.
+
+Results go to `violin_<feature>_<statistic>/` next to the config.
 
 ---
 
@@ -209,7 +256,7 @@ If a group has more than two buckets, pick the pair with `--conditions A B`.
 Real studies often span several independently processed runs — a control dataset, a
 treatment dataset, a mutant segmented months later — each with its own `work_dir`. A
 **`datasets:`** block federates them into one comparison. Every analysis command
-(`compare`, `compare_batch`, `variogram`) accepts such a config in place of the usual
+(`compare`, `violin`, `compare_batch`, `variogram`) accepts such a config in place of the usual
 `seg_dir`/`work_dir`:
 
 ```yaml
@@ -236,7 +283,7 @@ datasets:
 ```
 
 ```bash
-morphometrics compare study.yml -n curvedness_VV -g condition --conditions Control Drug
+morphometrics compare study.yml -n curvedness_VV -g condition --conditions Control,Drug
 morphometrics compare study.yml -n IMM_dist -g dataset     # whole datasets, no groups needed
 ```
 
@@ -337,7 +384,10 @@ Notes on the analysis fields:
 - `distribution_test: false` skips the pooled test. It defaults to false for
   `statistic: std`: the pooled distribution does not depend on the summary statistic, so a
   spread analysis would only repeat the location analysis's pooled row under another name.
-- `min_triangles` / `min_area` drop tiny units, as for `violin`.
+- `min_triangles` / `min_area` drop tiny units, as for `violin`; without them an
+  analysis uses `statistics.min_triangles` / `min_area`.
+- `bins` (default 100) is the histogram bin count for `statistic: peak`; `figsize:
+  [width, height]` sets the violin's size in inches.
 - `statistics.filters` (top level) applies to every analysis, e.g. a data-quality cut.
 - `stars` (here or in `comparison:`) draws significance brackets on the violin; see below.
 - `ylim: [low, high]` fixes the violin's y axis, e.g. to put related figures on one scale
@@ -362,8 +412,10 @@ so figures stay unannotated unless asked.
   drawn at the end of the run, so `correction_family: batch` is applied before drawing.
 - Brackets are drawn for the comparisons tested (`reference:` or `pairs:`, else every
   pair), each labeled with stars or `ns`.
-- Cutoffs: `****` p < 0.001, `***` p < 0.005, `**` p < 0.01, `*` p < 0.05 (see
-  [statistics.md](statistics.md#6-what-the-stars-mean)); state them in the figure legend.
+- Cutoffs: by default `*` p < 0.05, `**` p < 0.01, `***` p < 0.001, `****` p < 0.0001.
+  Change them with `statistics.star_cutoffs` (`legacy` for the pre-2.0.0b7 cutoffs, or a
+  list of thresholds; see [statistics.md](statistics.md#6-what-the-stars-mean)); state
+  them in the figure legend.
 
 ### Comparing subsets: conditions, classes, or filters (`subsets:`)
 
@@ -434,7 +486,10 @@ subsets as independent groups would count that spread as noise.
 
 Details of the paired tests:
 
-- Only tomograms that have **both** subsets of a pair enter its test (`n_pairs`).
+- Only tomograms that have **both** subsets of a pair enter its test (`n_pairs`). The
+  log names the tomograms left out (e.g. those without ER), and `tests.csv` counts them
+  (`n_only_a`, `n_only_b`). A note says when a pair has too few tomograms for its
+  Wilcoxon test to reach p < 0.05 after correction (the smallest possible p is 2 / 2ⁿ).
 - The pooled test first shifts both subsets of each tomogram by their combined median
   (`center`), so the effect size describes the within-tomogram difference (column `ks`;
   the plain pooled KS is kept as `ks_uncentered`). Without the shift, large differences
@@ -448,6 +503,12 @@ Details of the paired tests:
   (`diff`, `diff_ci_low`, `diff_ci_high`, using `ci_statistic`).
 - Organelles of different subsets are not paired, so `--split-components` does not
   apply. `--conditions` skips paired analyses whose `condition` is not listed.
+- **`paired: false`** tests the subsets as independent groups instead (Mann-Whitney /
+  Welch / KS on per-unit summaries, and a permutation of the unit labels). Use it to
+  reproduce an earlier unpaired analysis. With `--split-components` the unit is then the
+  organelle, and `summary.csv` reports each subset's ICC, design effect and effective
+  number of organelles (see [statistics.md](statistics.md)); the run warns when the
+  organelles cluster by tomogram.
 - **Filter subsets get two warnings.** If two subsets of one class share triangles
   (overlapping filters such as `OMM_dist<40` and `OMM_dist>19`), the run reports how much
   area they share, since shared triangles blur the comparison. If the subsets are defined
@@ -569,7 +630,13 @@ does not apply to an analysis is ignored for it, so one list can serve condition
 paired analyses; an analysis left with no applicable test is an error. Each test's
 p-values are corrected on their own, so leaving one out never changes another's adjusted
 p. `stars:` must name a test that runs. `distribution_test: false` is shorthand for
-leaving out `permutation`.
+leaving out `permutation`. `tests: none` runs no tests at all: the analysis writes its
+summaries, per-tomogram values and violin only.
+
+**`distribution_statistic:`** (in `comparison:` or per analysis) chooses what the
+whole-distribution permutation test measures: `ks` (default, the area-weighted KS
+distance, 0 to 1) or `wasserstein` (the area-weighted earth mover's distance, in the
+feature's own units, e.g. nm for a distance). The `tests.csv` column is named after it.
 
 p-values are adjusted for multiple comparisons, by default with Holm over the pairs
 tested within each analysis; stars use the adjusted p and the raw p is kept. See
@@ -588,16 +655,100 @@ Error: these analyses would find no data:
   analysis `a`: no column `curvedness` on IMM. Did you mean `curvedness_VV`?
 ```
 
-Outputs, in the output folder:
+### Output: one folder per run
+
+`compare_batch`, `compare` and `violin` all write the same files into one folder next to
+the config (`--output` to change it): `comparison.output` or `compare_batch/` for a
+study, `compare_<feature>_<group>/` for `compare`, `violin_<feature>_<statistic>/` for
+`violin`.
 
 - `report.txt` — every comparison in words: the two values and which is higher, the
   per-tomogram test and the whole-distribution test with their adjusted p-values, and
   the main caveat (too few tomograms, a p-value at its floor). Start here.
 - `summary.csv` — one row per analysis × condition (or subset).
 - `tests.csv` — one row per test, with a `level` column; every number in the report.
+  Absent when no test ran.
+- `units.csv` — one row per plotted point: the analysis, the unit (tomogram, or
+  organelle), its tomogram, class, filter, condition, subset, `within` level and the
+  summary value. Re-plot or re-analyze from this.
 - `<name>_violin.svg` / `<name>_hist.svg` figures (`--no-plots` to skip them).
+- `variograms/<name>/` for each entry of a `variograms:` block (below).
 
 Runs are reproducible: the permutation seed is fixed.
+
+#### What the columns mean
+
+Every row names its `analysis`, `class`, `feature`, `filter`, and (when they apply)
+`condition`, `subset` and `within` level. "Summary" below means each unit's area-weighted
+`statistic` (median by default).
+
+**`units.csv`** — one row per plotted point.
+
+| Column | Meaning |
+|---|---|
+| `unit` | the tomogram, or `<tomogram>#c<component>` with `--split-components` |
+| `tomogram` | the tomogram the unit belongs to |
+| `statistic`, `value` | the summary used and its value for this unit |
+
+**`summary.csv`** — one row per analysis × condition (or subset).
+
+| Column | Meaning |
+|---|---|
+| `n_tomograms` / `n_organelles` | number of units |
+| `mean`, `sd` | mean and standard deviation of the units' summaries (not of triangles) |
+| `icc`, `design_effect`, `n_effective` | organelle-level analyses only: intraclass correlation, the variance inflation it implies (1 + (m − 1)·ICC), and the number of independent points it is worth |
+
+**`tests.csv`** — one row per test. The `level` column says which kind:
+
+| `level` | What was compared |
+|---|---|
+| `per_tomogram_summary` | per-tomogram summaries between two conditions (or unpaired subsets) |
+| `per_organelle_summary` | the same, one point per organelle |
+| `per_tomogram_paired_summary` | per-tomogram summaries of two subsets of the same tomograms |
+| `pooled_distribution_permutation` | whole pooled distributions, tomograms shuffled between conditions |
+| `pooled_distribution_paired_permutation` | whole distributions of two subsets, labels swapped within each tomogram |
+
+| Columns | Meaning |
+|---|---|
+| `condition_a` / `condition_b`, `subset_a` / `subset_b`, `class_a` / `class_b`, `filter_a` / `filter_b` | the two sides of the comparison |
+| `n_a`, `n_b`; `n_pairs`; `n_only_a`, `n_only_b` | units per side; tomograms with both subsets; tomograms left out of a paired test because they have only one side |
+| `mean_a`, `mean_b` | summary rows: mean of the units' summaries. Pooled rows: the pooled (`ci_statistic`) estimate over tomograms |
+| `ci95_a`, `ci95_b` | summary rows: 1.96 × standard error of the units' summaries |
+| `mean_diff` | paired rows: mean per-tomogram difference (a − b) |
+| `mwu_U`, `mwu_p` | Mann-Whitney U and p |
+| `ttest_t`, `ttest_p` | Welch t and p |
+| `ks_stat`, `ks_p` | KS test on the per-unit summaries (not on triangles) |
+| `wilcoxon_W`, `wilcoxon_p`; `ttest_rel_t`, `ttest_rel_p` | paired tests |
+| `ks` or `wasserstein` | pooled rows: the whole-distribution statistic (named after `distribution_statistic`) |
+| `ks_uncentered`, `center` | paired pooled rows: the statistic before each tomogram was shifted by its `center` (median or mean), and that setting |
+| `p_permutation` | permutation p-value of the pooled statistic |
+| `p_floor`, `at_floor`, `exact` | smallest p the design allows; whether p is at it; whether every shuffle was tried |
+| `n_units_a`, `n_units_b`, `n_tomograms_a`, `n_tomograms_b` | pooled rows: units and tomograms per side |
+| `ci_statistic`, `ci_a_low`, `ci_a_high`, `ci_b_low`, `ci_b_high` | 90% cluster confidence interval per side, over tomograms |
+| `diff`, `diff_ci_low`, `diff_ci_high` | paired pooled rows: mean per-tomogram difference with its 90% interval |
+| `*_p_adj` | the p-value after multiple-comparison correction |
+| `*_stars` | stars for that test, from its adjusted p (the violins draw those of the test chosen with `stars:`) |
+| `correction`, `n_comparisons` | the correction applied and how many tests it covered |
+
+### Variograms in a study (`variograms:`)
+
+Spatial QC (`morphometrics variogram`, see [statistics.md](statistics.md)) can live in
+the same study config, next to the analyses:
+
+```yaml
+variograms:
+  - {name: thickness_qc, feature: thickness, classes: [OMM, IMM], max_h: 60}
+  - {name: crista_curvature, feature: curvedness_VV, region: Crista, geodesic: true}
+```
+
+An entry takes `feature` (required), `name` (default: the feature), `classes` or a
+`region`, `filters`, and the command's settings (`max_h`, `bins`, `seeds`, `min_pairs`,
+`min_triangles`, `geodesic`, `classical`, `model`, `seed`). `compare_batch` runs them
+after the analyses (`--no-variograms` to skip, `--only <name>` for one), and
+`morphometrics variogram study.yml` with no `--feature` runs only them. Each writes
+`variograms/<name>/` in the study's output folder: `variogram.csv` (one row per surface,
+with that tomogram's groups, plus a pooled row per class), `report.txt`, and a figure
+per class.
 
 ---
 
@@ -654,7 +805,7 @@ print(result["observed"], result["p_value"], result["min_possible_p"])
 
 Because `records` carry the `stratum` (tomogram), nested designs are a one-line change —
 pass `strata=[stratum for …]` to `permutation_test` when the unit is the organelle but the
-condition is assigned per tomogram. See [statistics.md](statistics.md#the-tools) for the
+condition is assigned per tomogram. See [statistics.md](statistics.md#library-map) for the
 full menu (`estimate_neff`, `intraclass_correlation`, `cluster_bootstrap`, …).
 
 ### Caching

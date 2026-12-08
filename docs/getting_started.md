@@ -108,7 +108,7 @@ stops it with a message saying what to type. Then it writes, to `compare_batch/`
 - **`report.txt`** — one short paragraph per comparison:
 
   ```
-  imm_curvedness_vv: curvedness_VV on IMM -- per-tomogram median
+  imm_curvature: curvedness_VV on IMM -- per-tomogram median
     ctrl vs drug: 0.0401 vs 0.05022 (drug higher; 4 vs 4 tomograms)
       Per-tomogram medians: Mann-Whitney p = 0.0286 (Holm-adjusted over 1) *
       Whole distributions: KS = 0.38, p = 0.0286 (exact; Holm-adjusted over 1) *
@@ -116,13 +116,53 @@ stops it with a message saying what to type. Then it writes, to `compare_batch/`
         every tomogram agrees, and only more tomograms can give a smaller p.
   ```
 
-- `summary.csv` and `tests.csv` with every number, and a violin and histogram per analysis.
+- `summary.csv` and `tests.csv` with every number, `units.csv` with the value of every
+  tomogram (the dots on the violins), and a violin and histogram per analysis.
+
+For a quick look at one feature, `morphometrics violin` (classes side by side) and
+`morphometrics compare` (conditions side by side) run the same engine on a one-off study
+and write the same files.
 
 Each comparison is tested two ways. **Per-tomogram summaries** use one value per tomogram
 (the dots on the violin). **Whole distributions** use every triangle, but take the p-value
 from shuffling whole tomograms, because triangles of one membrane are not independent.
 Either way, the number of tomograms sets how small a p-value can be. When the report
 says a p-value is at its floor, more tomograms is the only way to a stronger result.
+
+### Reading the report: the words it uses
+
+- **`0.0401 vs 0.05022`** — the average, over tomograms, of each tomogram's summary (here
+  its area-weighted median). The number of tomograms follows.
+- **Area-weighted** — every triangle counts in proportion to its area, so a finely meshed
+  patch does not outvote a coarse one.
+- **Unit of replication** — what counts as one independent observation. Here it is the
+  tomogram (or, with `--split-components`, the organelle), never the triangle: triangles
+  of one membrane are neighbors and move together.
+- **Mann-Whitney / Welch** — tests on the per-tomogram values between conditions (ranks,
+  or means). **Wilcoxon / paired t** are their paired versions, used when two classes or
+  regions come from the same tomograms; a tomogram missing one of them is left out of that
+  pair, and the report says so.
+- **KS** (Kolmogorov-Smirnov distance) — how far apart two whole distributions are, from 0
+  (identical) to 1 (no overlap). **Wasserstein** (with `distribution_statistic:
+  wasserstein`) is the same idea in the feature's own units: how far, on average, one
+  distribution must shift to match the other.
+- **Exact** — every possible way of shuffling the tomograms between the groups was tried,
+  so the p-value has no sampling error. Otherwise `reps` random shuffles are used.
+- **Floor** — the smallest p-value the design can produce (all tomograms of one group on
+  the same side). With 4 vs 4 tomograms it is 0.029; no effect size can beat it.
+- **Holm-adjusted over N** — the p-value after correcting for the N comparisons run
+  together (see `correction` in [dataset.md](dataset.md)); the stars use this adjusted
+  value. `fdr_bh` is a less strict alternative for large screens.
+- **Stars** — `*` p < 0.05, `**` < 0.01, `***` < 0.001, `****` < 0.0001 by default
+  (`statistics.star_cutoffs` changes them; the report's header line states the ones used).
+- **Confidence intervals** in `[low, high]` are 90% intervals computed over tomograms.
+- **ICC** (with `--split-components`) — how much of the variation between organelles is
+  really variation between tomograms. Near 0, organelles behave as independent points;
+  near 1, organelles from one tomogram are alike, and the effective number of points is
+  closer to the number of tomograms. The report warns when it is high.
+
+Every column of `summary.csv`, `tests.csv` and `units.csv` is listed in
+[dataset.md](dataset.md#what-the-columns-mean).
 
 ## Settings worth knowing on day one
 
@@ -136,7 +176,11 @@ says a p-value is at its floor, more tomograms is the only way to a stronger res
 | `regions` | top level | name parts of a membrane once; use them as `region:` or in `subsets:` |
 | `tests` | `comparison:` or analysis | run only some statistical tests |
 | `stars: mwu` | `comparison:` | significance stars on the violins |
+| `star_cutoffs` | `statistics:` | the p-value cutoffs for the stars (default `standard`: `*` < 0.05 … `****` < 0.0001) |
 | `statistic` | analysis | the per-tomogram summary: `median` (default), `mean`, `peak`, `std` |
+| `distribution_statistic` | `comparison:` or analysis | what the whole-distribution test measures: `ks` (default) or `wasserstein` |
+| `paired: false` | analysis with `subsets:` | test classes or regions as independent groups instead of pairing them by tomogram |
+| `variograms` | top level | spatial-correlation QC run with the study ([dataset.md](dataset.md#variograms-in-a-study-variograms)) |
 
 Everything else (several datasets at once, custom pairs, colors, corrections, the
 statistical reasoning) is in [dataset.md](dataset.md) and [statistics.md](statistics.md).

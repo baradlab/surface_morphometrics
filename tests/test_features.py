@@ -170,7 +170,8 @@ def test_report_reads_like_sentences(tmp_path):
     assert "imm: curvedness_VV on IMM -- per-tomogram median" in report
     assert "  Ctl vs Drug: " in report and "; 2 vs 2 tomograms)" in report
     assert "Mann-Whitney p =" in report and "Holm-adjusted over 1" in report
-    assert "With fewer than 3 tomograms in a group" in report
+    # 2 vs 2: the smallest exact two-sided Mann-Whitney p is 2 / C(4, 2) = 0.333.
+    assert "With 2 vs 2 tomograms, the smallest possible Mann-Whitney p is 0.333" in report
 
 
 def test_getting_started_example_config_is_valid():

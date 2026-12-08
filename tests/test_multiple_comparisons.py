@@ -99,27 +99,31 @@ def test_violin_tests_csv_has_adjusted_columns(tmp_path, method):
     from surface_morphometrics.feature_violin import violin_cli
     cfgp, work = _write_run(tmp_path)
     r = CliRunner().invoke(violin_cli, [cfgp, "-n", "IMM_dist", "--test", "mwu",
-                                        "--correction", method])
+                                        "--correction", method, "--unpaired", "--reps",
+                                        "100"])
     assert r.exit_code == 0, r.output
-    df = pd.read_csv(glob.glob(str(work / "*_tests.csv"))[0])
+    df = pd.read_csv(tmp_path / "violin_IMM_dist_median" / "tests.csv")
+    df = df[df["level"] == "per_tomogram_summary"]
     assert set(df["correction"]) == {method} and set(df["n_comparisons"]) == {3}
     if method == "none":
         np.testing.assert_allclose(df["mwu_p_adj"], df["mwu_p"])
     else:
         assert (df["mwu_p_adj"] >= df["mwu_p"]).all()
-    assert f"adjusted by {method} over 3 pair(s)" in r.output
 
 
 def test_compare_adjusts_across_classes(tmp_path):
     from surface_morphometrics.feature_compare import compare_cli
     cfgp, work = _write_run(tmp_path)
     r = CliRunner().invoke(compare_cli, [cfgp, "-n", "IMM_dist", "-g", "condition",
-                                         "--reps", "200", "--correction", "bonferroni"])
+                                         "--reps", "200", "--correction", "bonferroni",
+                                         "--no-plots"])
     assert r.exit_code == 0, r.output
-    df = pd.read_csv(glob.glob(str(work / "*_compare.csv"))[0])
+    df = pd.read_csv(tmp_path / "compare_IMM_dist_condition" / "tests.csv")
+    df = df[df["level"] == "pooled_distribution_permutation"]
     assert len(df) == 3 and set(df["n_comparisons"]) == {3}
-    np.testing.assert_allclose(df["p_value_adj"], np.minimum(df["p_value"] * 3, 1.0))
-    assert "adjusted by bonferroni across 3 classes" in r.output
+    np.testing.assert_allclose(df["p_permutation_adj"],
+                               np.minimum(df["p_permutation"] * 3, 1.0))
+    assert "Adjusted by bonferroni across the batch: 3" in r.output
 
 
 def _batch_config(tmp_path, **comparison):
