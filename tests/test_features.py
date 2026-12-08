@@ -1,7 +1,6 @@
 """`morphometrics features` / `new_study` and the compare_batch report (Tier 2)."""
 import numpy as np
 import pandas as pd
-import pytest
 import yaml
 from click.testing import CliRunner
 

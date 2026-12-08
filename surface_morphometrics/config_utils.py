@@ -6,6 +6,7 @@ __email__ = "benjamin.barad@gmail.com"
 __license__ = "GPLv3"
 
 import copy
+import os
 
 import click
 import yaml
@@ -232,14 +233,54 @@ def did_you_mean(name, choices):
     return f" Did you mean `{hit}`?" if hit is not None and hit != name else ""
 
 
-def unknown_keys(mapping, allowed, where):
+def confirm_cores(cores, force=False):
+    """Warn when `cores` exceeds the logical CPU count and, unless `force`, ask
+    whether to continue (exit 1 on no)."""
+    import click
+    logical_cores = os.cpu_count()
+    if cores > logical_cores:
+        click.echo(f"WARNING: Requested cores ({cores}) exceeds the number of logical "
+                   f"cores ({logical_cores}).")
+        click.echo("This may cause performance degradation due to oversubscription.")
+        if not force and not click.confirm("Continue anyway?", default=False):
+            raise SystemExit(1)
+
+
+def statistics_settings(config):
+    """The config's `statistics:` block as a dict ({} when absent or malformed)."""
+    block = config.get("statistics")
+    return dict(block) if isinstance(block, dict) else {}
+
+
+def base_filters(config):
+    """`statistics.filters`: the filters every analysis starts from."""
+    return list(statistics_settings(config).get("filters") or [])
+
+
+def require_analysis_keys(config, configfile=""):
+    """A statistics command needs seg_dir / work_dir / segmentation_values, unless the
+    config is a multi-dataset one (a `datasets:` block)."""
+    if not config.get("datasets"):
+        require_keys(config, ("seg_dir", "work_dir", "segmentation_values"), configfile)
+
+
+def config_dir(configfile):
+    """The folder holding `configfile`: where statistics output folders go by default."""
+    return os.path.dirname(os.path.abspath(configfile))
+
+
+def unknown_keys(mapping, allowed, where, hints=None):
     """Messages for keys of `mapping` that are not in `allowed` (empty if none).
 
     A misspelled setting is otherwise ignored silently -- e.g. `filter:` for `filters:`
     runs an analysis on every triangle -- so the statistics commands treat it as an error.
+    `hints` maps a key to an extra sentence for when it appears (e.g. a key that belongs
+    in another kind of block).
     """
     if not isinstance(mapping, dict):
         return []
+    hints = hints or {}
     return [f"unknown setting `{key}` in {where}.{did_you_mean(key, allowed)}"
+            + (f" ({hints[key]})" if key in hints else "")
             for key in mapping if key not in allowed]
 

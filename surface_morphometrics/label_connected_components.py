@@ -26,7 +26,6 @@ from glob import glob
 
 import click
 import numpy as np
-import yaml
 
 from .config_utils import load_config
 
@@ -59,12 +58,12 @@ def label_component_numbers(component_index, min_size=0):
 
 def label_components_single(graph_file, min_component_size, output_dir):
     """Label connected components for a single graph and save .gt/.vtp/.csv."""
-    from pycurv import TriangleGraph, io
+    from pycurv import TriangleGraph
     from graph_tool import load_graph
     from graph_tool.topology import label_components
-    from .intradistance_verticality import export_csv
+    from .graph_io import enable_numpy_bool_alias, save_graph_outputs
 
-    np.bool = bool  # pycurv/graph-tool compatibility shim (deprecated numpy alias)
+    enable_numpy_bool_alias()
 
     print(f"Processing graph: {graph_file}")
     tg = TriangleGraph()
@@ -83,10 +82,8 @@ def label_components_single(graph_file, min_component_size, output_dir):
 
     base = os.path.splitext(os.path.basename(graph_file))[0]
     out_base = os.path.join(output_dir, f"{base}_components")
-    tg.graph.save(f"{out_base}.gt")
-    surf = tg.graph_to_triangle_poly()
-    io.save_vtp(surf, f"{out_base}.vtp")
-    export_csv(tg, f"{out_base}.csv")
+    save_graph_outputs(tg, gt=f"{out_base}.gt", vtp=f"{out_base}.vtp",
+                       csv=f"{out_base}.csv")
     print(f"  Saved: {out_base}.gt / .vtp / .csv")
 
 
@@ -109,9 +106,7 @@ def label_components_cli(configfile, graph_file, label, output_dir, min_size):
     config = load_config(configfile, require=("work_dir",))
 
     pa_config = config.get("patch_analysis", {})
-    work_dir = config.get("work_dir", config.get("seg_dir", "./"))
-    if not work_dir.endswith("/"):
-        work_dir += "/"
+    work_dir = config["work_dir"]  # load_config requires it and adds the trailing slash
     if output_dir is None:
         output_dir = work_dir
     elif not output_dir.endswith("/"):

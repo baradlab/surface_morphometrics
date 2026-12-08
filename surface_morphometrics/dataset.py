@@ -272,6 +272,34 @@ class TomogramView:
         return f"TomogramView({self.tomo!r}, metadata={self.metadata})"
 
 
+def classes_with_feature(ds, feature, clauses=(), classes=()):
+    """The classes a one-feature command compares: `classes` (checked against the data,
+    duplicates dropped) or else every class whose surfaces carry `feature` after
+    `clauses`. Raises ValueError, saying why, when there are none."""
+    if classes:
+        unknown = [c for c in classes if c not in ds.labels]
+        if unknown:
+            raise ValueError(f"--class {unknown} not among the classes {ds.labels}")
+        return list(dict.fromkeys(classes))
+    used = [lab for lab in ds.labels if feature in ds.columns(lab)
+            and not explain_missing(ds, feature, lab, clauses)]
+    if not used:
+        raise ValueError(explain_missing_anywhere(ds, feature, clauses))
+    return used
+
+
+def triangle_mask(df, feature, filters=None, label=None):
+    """(values, areas, mask) of one surface's `feature`: the mask keeps triangles with a
+    finite value and a finite, positive area that pass `filters` (parsed clauses)."""
+    from .surface_filters import filter_mask
+    values = df[feature].to_numpy(dtype=float)
+    areas = df["area"].to_numpy(dtype=float)
+    mask = np.isfinite(values) & np.isfinite(areas) & (areas > 0)
+    if filters:
+        mask &= filter_mask(df, filters, label)
+    return values, areas, mask
+
+
 class Dataset:
     """A lazy index of a morphometrics run's surfaces, with per-tomogram metadata."""
 
@@ -318,11 +346,11 @@ class Dataset:
         work_dir = config["work_dir"]
         radius_hit = config.get("curvature_measurements", {}).get("radius_hit", 9)
         labels = list(config["segmentation_values"].keys())
-        all_tomograms = sorted(os.path.basename(f)[:-4]
-                               for f in glob(config["seg_dir"] + "*.mrc"))
-        stats_cfg = config.get("statistics", {}) or {}
-        if not isinstance(stats_cfg, dict):
-            stats_cfg = {}
+        from .surface_files import segmentations_in
+        all_tomograms = [os.path.basename(f)[:-4]
+                         for f in segmentations_in(config["seg_dir"])]
+        from .config_utils import statistics_settings
+        stats_cfg = statistics_settings(config)
         used, excluded = select_tomograms(
             all_tomograms, stats_cfg.get("include_tomograms"),
             stats_cfg.get("exclude_tomograms"))
@@ -534,7 +562,6 @@ class Dataset:
         tools consume -- surfaces load through the parquet cache, and the tomogram set has
         already been narrowed by the include/exclude selection.
         """
-        from .surface_filters import filter_mask
         from .surface_selection import passes_size
 
         dropped_units = 0
@@ -557,11 +584,7 @@ class Dataset:
                 df = self.load(tomo, label)
                 if feature not in df.columns or "area" not in df.columns:
                     continue
-                values = df[feature].to_numpy(dtype=float)
-                areas = df["area"].to_numpy(dtype=float)
-                finite = np.isfinite(values) & np.isfinite(areas) & (areas > 0)
-                if filters:
-                    finite = finite & filter_mask(df, filters, label)
+                values, areas, finite = triangle_mask(df, feature, filters, label)
                 if split_components:
                     if component_column not in df.columns:
                         continue

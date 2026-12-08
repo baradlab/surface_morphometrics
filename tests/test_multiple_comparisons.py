@@ -1,5 +1,4 @@
 """Multiple-comparison correction: adjust_pvalues / apply_correction and the commands."""
-import glob
 
 import numpy as np
 import pandas as pd

@@ -1,5 +1,4 @@
 """Tests for multi-dataset federation, the pickle backend, and cross-source `compare`."""
-import glob
 import pickle
 
 import numpy as np

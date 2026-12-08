@@ -1,5 +1,4 @@
 """Tests for `morphometrics compare` -- the treatment comparison command (phase 5)."""
-import glob
 
 import numpy as np
 import pandas as pd

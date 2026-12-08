@@ -2,43 +2,57 @@
 import numpy as np
 import pandas as pd
 import pytest
-import yaml
 
-from surface_morphometrics import feature_violin as fv
 from surface_morphometrics import morphometrics_stats as ms
 from surface_morphometrics import surface_filters as sf
 from surface_morphometrics import surface_selection as ss
 from surface_morphometrics.morphometrics_stats import significance_stars, violin
 
 
+def _collect(config, feature, include_tomograms=None, exclude_tomograms=None, **kw):
+    """(labels, records, diagnostics) for every surface carrying `feature`, via a
+    groupless Dataset (what violin's engine reads)."""
+    from surface_morphometrics.dataset import Dataset
+    cfg = dict(config, groups={})
+    stats = dict(cfg.get("statistics") or {})
+    if include_tomograms:
+        stats["include_tomograms"] = include_tomograms
+    if exclude_tomograms:
+        stats["exclude_tomograms"] = exclude_tomograms
+    cfg["statistics"] = stats
+    ds = Dataset.from_config(cfg)
+    records, diagnostics = ds.collect_feature(feature, **kw)
+    return ds.labels, records, diagnostics
+
+
 def test_summary_statistic_dispatch():
     values = np.array([1.0, 2.0, 3.0])
     areas = np.ones(3)
-    assert abs(fv.summary_statistic(values, areas, "mean") - 2.0) < 1e-9
-    assert abs(fv.summary_statistic(values, areas, "median") - 2.0) < 1e-9
+    assert abs(ms.summary_statistic(values, areas, "mean") - 2.0) < 1e-9
+    assert abs(ms.summary_statistic(values, areas, "median") - 2.0) < 1e-9
     # peak falls back to the data range when none is given
-    peak = fv.summary_statistic(values, areas, "peak", bins=2)
+    peak = ms.summary_statistic(values, areas, "peak", bins=2)
     assert 1.0 <= peak <= 3.0
     with pytest.raises(ValueError):
-        fv.summary_statistic(values, areas, "mode")
+        ms.summary_statistic(values, areas, "mode")
 
 
 def test_summary_statistic_is_area_weighted():
     values = np.array([0.0, 10.0])
     areas = np.array([9.0, 1.0])          # heavily weights the 0.0
-    assert abs(fv.summary_statistic(values, areas, "mean") - 1.0) < 1e-9
-    assert fv.summary_statistic(values, areas, "median") == 0.0
+    assert abs(ms.summary_statistic(values, areas, "mean") - 1.0) < 1e-9
+    assert ms.summary_statistic(values, areas, "median") == 0.0
 
 
 def test_summary_statistic_std_is_area_weighted():
     # weighted std: mean = 1.0, var = 0.9*(0-1)^2 + 0.1*(10-1)^2 = 0.9 + 8.1 = 9.0
     values = np.array([0.0, 10.0])
     areas = np.array([9.0, 1.0])
-    assert fv.summary_statistic(values, areas, "std") == pytest.approx(3.0)
+    assert ms.summary_statistic(values, areas, "std") == pytest.approx(3.0)
     # zero spread when all values equal, regardless of weights
-    assert fv.summary_statistic(np.array([5.0, 5.0, 5.0]), np.array([1.0, 2.0, 3.0]),
+    assert ms.summary_statistic(np.array([5.0, 5.0, 5.0]), np.array([1.0, 2.0, 3.0]),
                                 "std") == pytest.approx(0.0)
-    assert "std" in fv.STATISTICS
+    assert "std" in ms.SUMMARY_STATISTICS
 
 
 def _write_dataset(tmp_path, feature="IMM_dist"):
@@ -61,7 +75,7 @@ def _write_dataset(tmp_path, feature="IMM_dist"):
 
 def test_collect_feature_skips_classes_without_the_column(tmp_path):
     config = _write_dataset(tmp_path)
-    labels, records, _diag = fv.collect_feature(config, "IMM_dist")
+    labels, records, _diag = _collect(config, "IMM_dist")
     assert labels == ["OMM", "IMM", "ER"]          # config order preserved
     found = {label for label, _unit, _strat, _v, _a in records}
     assert found == {"OMM", "ER"}                   # IMM lacks IMM_dist
@@ -76,7 +90,7 @@ def test_collect_feature_drops_nonfinite_and_zero_area(tmp_path):
     work = config["work_dir"]
     pd.DataFrame({"IMM_dist": [1.0, np.nan, 3.0, 4.0],
                   "area": [1.0, 1.0, 0.0, 2.0]}).to_csv(work + "T1_OMM.AVV_rh9.csv", index=False)
-    _labels, records, _diag = fv.collect_feature(config, "IMM_dist")
+    _labels, records, _diag = _collect(config, "IMM_dist")
     values = next(v for label, unit, _s, v, _a in records if label == "OMM" and unit == "T1")
     assert list(values) == [1.0, 4.0]               # NaN and zero-area rows dropped
 
@@ -92,7 +106,7 @@ def test_collect_feature_split_components(tmp_path):
                  ).to_csv(work / "T1_OMM.AVV_rh9.csv", index=False)
     config = {"seg_dir": str(seg) + "/", "work_dir": str(work) + "/",
               "segmentation_values": {"OMM": 1}, "curvature_measurements": {"radius_hit": 9}}
-    _labels, records, _diag = fv.collect_feature(config, "IMM_dist", split_components=True)
+    _labels, records, _diag = _collect(config, "IMM_dist", split_components=True)
     assert len(records) == 2                                   # two organelles, id 0 dropped
     units = sorted(r[1] for r in records)
     assert units == ["T1#c1", "T1#c2"]
@@ -256,7 +270,7 @@ def test_collect_feature_applies_filter(tmp_path):
     config = {"seg_dir": str(seg) + "/", "work_dir": str(work) + "/",
               "segmentation_values": {"OMM": 1}, "curvature_measurements": {"radius_hit": 9}}
     clauses = sf.parse_filters(["OMM_dist>=20"])
-    _labels, records, _diag = fv.collect_feature(config, "IMM_dist", filters=clauses)
+    _labels, records, _diag = _collect(config, "IMM_dist", filters=clauses)
     values = next(v for label, _u, _s, v, _a in records if label == "OMM")
     assert sorted(values) == [30.0, 31.0]
 
@@ -268,7 +282,7 @@ def test_collect_feature_filter_drops_empty_surface(tmp_path):
     pd.DataFrame({"IMM_dist": [12.0, 13.0], "OMM_dist": [1.0, 2.0],
                   "area": [1.0, 1.0]}).to_csv(work + "T1_OMM.AVV_rh9.csv", index=False)
     clauses = sf.parse_filters(["OMM_dist>=100"])
-    _labels, records, _diag = fv.collect_feature(config, "IMM_dist", filters=clauses)
+    _labels, records, _diag = _collect(config, "IMM_dist", filters=clauses)
     # Every surface either lacks OMM_dist (excluded) or has nothing passing -> no records.
     assert records == []
 
@@ -301,15 +315,9 @@ def test_passes_size_thresholds():
     assert ss.passes_size(0, 0.0)                       # no thresholds -> always passes
 
 
-def test_describe_selection():
-    assert ss.describe_selection(["TF*"], ["UF3"], 100, 2.5) == \
-        "include TF*, exclude UF3, min_triangles=100, min_area=2.5"
-    assert ss.describe_selection() == ""
-
-
 def test_collect_feature_excludes_tomograms(tmp_path):
     config = _write_dataset(tmp_path)                   # tomograms T1, T2
-    _labels, records, diag = fv.collect_feature(config, "IMM_dist", exclude_tomograms=["T2"])
+    _labels, records, diag = _collect(config, "IMM_dist", exclude_tomograms=["T2"])
     assert diag["used_tomograms"] == ["T1"]
     assert diag["excluded_tomograms"] == ["T2"]
     assert all(stratum == "T1" for _l, _u, stratum, _v, _a in records)
@@ -317,7 +325,7 @@ def test_collect_feature_excludes_tomograms(tmp_path):
 
 def test_collect_feature_include_glob(tmp_path):
     config = _write_dataset(tmp_path)
-    _labels, records, diag = fv.collect_feature(config, "IMM_dist", include_tomograms=["T1*"])
+    _labels, records, diag = _collect(config, "IMM_dist", include_tomograms=["T1*"])
     assert diag["used_tomograms"] == ["T1"]
     assert {u for _l, u, _s, _v, _a in records} == {"T1"}
 
@@ -334,7 +342,7 @@ def test_collect_feature_min_triangles_drops_small(tmp_path):
                  ).to_csv(work / "T2_OMM.AVV_rh9.csv", index=False)
     config = {"seg_dir": str(seg) + "/", "work_dir": str(work) + "/",
               "segmentation_values": {"OMM": 1}, "curvature_measurements": {"radius_hit": 9}}
-    _labels, records, diag = fv.collect_feature(config, "IMM_dist", min_triangles=3)
+    _labels, records, diag = _collect(config, "IMM_dist", min_triangles=3)
     assert {u for _l, u, _s, _v, _a in records} == {"T1"}
     assert diag["dropped_units"] == 1
 
@@ -347,5 +355,5 @@ def test_collect_feature_min_area_drops_small(tmp_path):
                  ).to_csv(work / "T1_OMM.AVV_rh9.csv", index=False)
     config = {"seg_dir": str(seg) + "/", "work_dir": str(work) + "/",
               "segmentation_values": {"OMM": 1}, "curvature_measurements": {"radius_hit": 9}}
-    _labels, records, diag = fv.collect_feature(config, "IMM_dist", min_area=2.0)
+    _labels, records, diag = _collect(config, "IMM_dist", min_area=2.0)
     assert records == [] and diag["dropped_units"] == 1

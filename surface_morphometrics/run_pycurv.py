@@ -22,12 +22,10 @@ import os
 os.environ["OMP_NUM_THREADS"] = "1"
 
 import glob
-import sys
 
 import click
-import yaml
 
-from .config_utils import load_config
+from .config_utils import confirm_cores, load_config
 
 from . import curvature
 
@@ -46,16 +44,7 @@ def run_pycurv_cli(configfile, surface, force):
     """
     config = load_config(configfile, require=("work_dir",))
 
-    # Warn if configured cores exceed logical cores
-    cores = config["cores"]
-    logical_cores = os.cpu_count()
-    if cores > logical_cores:
-        print(f"WARNING: Configured cores ({cores}) exceeds the number of logical cores ({logical_cores}).")
-        print("This may cause performance degradation due to oversubscription.")
-        if not force:
-            answer = input("Continue anyway? [y/n] ")
-            if answer != "y":
-                sys.exit(1)
+    confirm_cores(config["cores"], force)
 
     # Figure out what files will be run
     if surface is None:

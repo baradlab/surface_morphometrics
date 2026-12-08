@@ -228,7 +228,7 @@ def test_thickness_quality_gate_reports_nan_for_unresolved_triangles():
     profiles = np.vstack([bilayer, single_broad, skewed, too_thin])
     n = len(profiles)
     tw.init_worker(-profiles, np.zeros((n, 1)), np.arange(n).reshape(n, 1), x,
-                   use_xcorr=False, raw_average=True)
+                   use_xcorr=False)
     try:
         res = tw.fit_triangle_chunk(list(range(n)))
     finally:

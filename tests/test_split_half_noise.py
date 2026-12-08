@@ -59,7 +59,7 @@ def _noisy_bilayer_surface(noise, n_side=24, seed=0):
 
 
 def _fit_in_process(thickness_arr, d, idx, x):
-    tw.init_worker(thickness_arr, d, idx, x, raw_average=True)
+    tw.init_worker(thickness_arr, d, idx, x)
     try:
         res = tw.fit_triangle_chunk(list(range(len(d))))
     finally:

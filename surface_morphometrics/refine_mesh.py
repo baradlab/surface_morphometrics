@@ -33,7 +33,6 @@ import scipy.optimize as opt
 from scipy import spatial
 from glob import glob
 from pathlib import Path
-import yaml
 import click
 
 from .config_utils import DEFAULTS, load_config
@@ -48,10 +47,10 @@ from tqdm import tqdm
 from matplotlib import pyplot as plt
 
 from .sample_density import load_mrc, sample_density_single
-from .measure_thickness import find_mins, dual_gaussian, monogaussian
+from .measure_thickness import dual_gaussian
 from ._thickness_worker import (init_worker, fit_triangle_chunk_offsets,
                                init_local_thickness_worker, compute_thickness_chunk,
-                               _dual_gaussian_centered, _dual_gaussian_shared_width,
+                               _dual_gaussian_shared_width,
                                _seed_bilayer_center, _symmetric_fit_window,
                                radius_neighbors, MIN_THICKNESS, MAX_THICKNESS)
 # NOTE: curvature.run_pycurv is invoked in a subprocess (see run_pycurv_refinement),

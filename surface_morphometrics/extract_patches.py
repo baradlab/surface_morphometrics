@@ -27,7 +27,6 @@ from glob import glob
 
 import click
 import numpy as np
-import yaml
 
 from .config_utils import load_config
 
@@ -52,11 +51,11 @@ def _save_subset(source_graph_file, mask, out_base):
     Reloads the graph so repeated calls (e.g. per patch) start from a clean,
     unfiltered copy — matching extract_single_patch.py's per-id reload.
     """
-    from pycurv import TriangleGraph, io
+    from pycurv import TriangleGraph
     from graph_tool import load_graph, GraphView
-    from .intradistance_verticality import export_csv
+    from .graph_io import enable_numpy_bool_alias, save_graph_outputs
 
-    np.bool = bool  # pycurv/graph-tool compatibility shim (deprecated numpy alias)
+    enable_numpy_bool_alias()
 
     tg = TriangleGraph()
     tg.graph = load_graph(source_graph_file)
@@ -70,17 +69,16 @@ def _save_subset(source_graph_file, mask, out_base):
     # Reload the saved subset to emit a clean vtp + csv.
     tg2 = TriangleGraph()
     tg2.graph = load_graph(f"{out_base}.gt")
-    surf = tg2.graph_to_triangle_poly()
-    io.save_vtp(surf, f"{out_base}.vtp")
-    export_csv(tg2, f"{out_base}.csv")
+    save_graph_outputs(tg2, vtp=f"{out_base}.vtp", csv=f"{out_base}.csv")
 
 
 def extract_by_label(graph_file, label_col, output_dir):
     """Split a graph into one subset per unique value (> 0) of label_col."""
     from pycurv import TriangleGraph
     from graph_tool import load_graph
+    from .graph_io import enable_numpy_bool_alias
 
-    np.bool = bool
+    enable_numpy_bool_alias()
 
     tg = TriangleGraph()
     tg.graph = load_graph(graph_file)
@@ -102,8 +100,9 @@ def extract_by_property(graph_file, prop, vmin, vmax, output_dir):
     """Extract the single subset of a graph where prop is within [vmin, vmax]."""
     from pycurv import TriangleGraph
     from graph_tool import load_graph
+    from .graph_io import enable_numpy_bool_alias
 
-    np.bool = bool
+    enable_numpy_bool_alias()
 
     tg = TriangleGraph()
     tg.graph = load_graph(graph_file)
@@ -146,9 +145,7 @@ def extract_patches_cli(configfile, graph_file, label_col, prop, vmin, vmax,
         raise click.UsageError("Specify exactly one of --by <label> or --property <name>.")
 
     config = load_config(configfile, require=("work_dir",))
-    work_dir = config.get("work_dir", config.get("seg_dir", "./"))
-    if not work_dir.endswith("/"):
-        work_dir += "/"
+    work_dir = config["work_dir"]  # load_config requires it and adds the trailing slash
     if output_dir is None:
         output_dir = work_dir
     elif not output_dir.endswith("/"):

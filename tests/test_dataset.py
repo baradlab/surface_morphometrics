@@ -1,5 +1,4 @@
 """Tests for the lazy, metadata-aware Dataset model (phase 3) and parquet cache (phase 4)."""
-import os
 from glob import glob
 
 import numpy as np

@@ -26,10 +26,10 @@ import os
 
 import click
 
-from .config_utils import load_config
-from .multidataset import _available_groups, _group_buckets  # noqa: F401 (re-exported)
+from .config_utils import (base_filters, config_dir, load_config,
+                           require_analysis_keys)
 
-STATISTICS = ("median", "mean", "peak", "std")
+from .morphometrics_stats import SUMMARY_STATISTICS as STATISTICS
 # Before 2.0.0b7 `-s` chose the whole-distribution statistic; still accepted, with a note.
 _OLD_STATISTICS = ("ks", "wasserstein")
 
@@ -41,28 +41,18 @@ def build_compare_study(config, ds, feature, group, classes=(), regions=(), filt
     """The in-memory study `compare` runs: a copy of `config` with its own comparison
     and one analysis per class (or region). Raises ValueError when nothing carries the
     feature."""
-    from .batch_compare import expand_regions
-    from .dataset import explain_missing, explain_missing_anywhere
+    from .batch_compare import expand_regions, study_config
+    from .dataset import classes_with_feature
     from .surface_filters import parse_filters
 
-    stats_cfg = config.get("statistics") or {}
-    base = list(stats_cfg.get("filters", []) if isinstance(stats_cfg, dict) else [])
+    base = base_filters(config)
     extra = list(filters)
     analyses = []
     for region in regions:
         analyses.append({"name": str(region), "region": region})
-    if classes:
-        unknown = [c for c in classes if c not in ds.labels]
-        if unknown:
-            raise ValueError(f"--class {unknown} not among the classes {ds.labels}")
-        analyses += [{"name": c, "class": c} for c in classes]
-    if not analyses:
-        clauses = parse_filters(base + extra)
-        have = [lab for lab in ds.labels if feature in ds.columns(lab)
-                and not explain_missing(ds, feature, lab, clauses)]
-        if not have:
-            raise ValueError(explain_missing_anywhere(ds, feature, clauses))
-        analyses = [{"name": c, "class": c} for c in have]
+    if classes or not analyses:
+        analyses += [{"name": c, "class": c} for c in classes_with_feature(
+            ds, feature, parse_filters(base + extra), classes)]
     for a in analyses:
         a.update({"feature": feature, "statistic": statistic,
                   "title": f"{feature} on {a['name']}", "xlabel": feature})
@@ -90,10 +80,7 @@ def build_compare_study(config, ds, feature, group, classes=(), regions=(), filt
         comparison["within"] = within
     if tests:
         comparison["tests"] = list(tests)
-    study_cfg = {k: v for k, v in config.items()
-                 if k not in ("comparison", "analyses", "regions", "variograms")}
-    study_cfg.update(comparison=comparison, analyses=analyses)
-    return study_cfg
+    return study_config(config, comparison, analyses)
 
 
 @click.command(name="compare")
@@ -169,9 +156,7 @@ def compare_cli(configfile, feature, group, classes, regions, conditions, refere
 
     conditions = [c.strip() for value in conditions for c in value.split(",") if c.strip()]
     config = load_config(configfile)
-    if not config.get("datasets"):
-        from .config_utils import require_keys
-        require_keys(config, ("seg_dir", "work_dir", "segmentation_values"), configfile)
+    require_analysis_keys(config, configfile)
     try:
         ds = load_for_analysis(config, configfile)
         study_cfg = build_compare_study(
@@ -180,7 +165,7 @@ def compare_cli(configfile, feature, group, classes, regions, conditions, refere
             reference=reference, within=within, tests=tests,
             distribution_statistic=distribution_statistic or "ks",
             correction=correction, reps=reps, seed=seed, stars=stars)
-        out_dir = output or os.path.join(os.path.dirname(os.path.abspath(configfile)),
+        out_dir = output or os.path.join(config_dir(configfile),
                                          f"compare_{feature}_{group}")
         study = prepare_study(study_cfg, configfile, output=out_dir, ds=ds, verbose=False)
     except ValueError as exc:

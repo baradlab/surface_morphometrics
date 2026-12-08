@@ -49,24 +49,13 @@ import click
 import numpy as np
 import pandas as pd
 
-from .config_utils import load_config
+from .config_utils import base_filters, config_dir, load_config, require_analysis_keys
 
 # Quantities computed by averaging over a neighborhood -> suppressed nugget.
 NEIGHBORHOOD_AVERAGED = ("thickness", "offset", "curvedness", "curvature", "kappa",
                          "shape_index")
 NOISE_FEATURES = ("thickness", "offset")
 POOLED = "(pooled)"
-
-
-def _iter_surfaces(ds, labels):
-    """(stratum, member Dataset, tomogram, label) for every present surface."""
-    members = list(ds.members.items()) if hasattr(ds, "members") else [(None, ds)]
-    for label in labels:
-        for source, member in members:
-            for tomo in member.tomograms():
-                if member.exists(tomo, label):
-                    stratum = f"{source}/{tomo}" if source else tomo
-                    yield stratum, member, tomo, label
 
 
 def _noise_lookup(member, tomo, label, feature):
@@ -93,11 +82,6 @@ def _noise_lookup(member, tomo, label, feature):
                                                          np.nan))}
 
 
-def _area_weighted_var(values, areas):
-    mu = np.average(values, weights=areas)
-    return float(np.average((values - mu) ** 2, weights=areas))
-
-
 def _load_graph(member, tomo, label):
     from graph_tool import load_graph
 
@@ -118,22 +102,20 @@ def run_variogram(ds, feature, labels=None, filters=None, max_h=60.0, n_bins=30,
     from .spatial_stats import (VariogramSums, euclidean_semivariogram,
                                 fit_correlation_length, geodesic_semivariogram,
                                 summarize_variogram_fit)
-    from .surface_filters import filter_mask
+    from .dataset import triangle_mask
+    from .multidataset import iter_surfaces
+    from .spatial_stats import weighted_var
 
     labels = labels or ds.labels
     rows, curves = [], {}
     pooled = {}
     pooled_area = {}
     pooled_var = {}
-    for stratum, member, tomo, label in _iter_surfaces(ds, labels):
+    for stratum, member, tomo, label in iter_surfaces(ds, labels):
         df = member.load(tomo, label)
         if feature not in df.columns or "area" not in df.columns:
             continue
-        values = df[feature].to_numpy(dtype=float)
-        areas = df["area"].to_numpy(dtype=float)
-        mask = np.isfinite(values) & np.isfinite(areas) & (areas > 0)
-        if filters:
-            mask &= filter_mask(df, filters, label)
+        values, areas, mask = triangle_mask(df, feature, filters, label)
         if mask.sum() < min_triangles:
             continue
         if geodesic:
@@ -154,7 +136,7 @@ def run_variogram(ds, feature, labels=None, filters=None, max_h=60.0, n_bins=30,
                 robust=robust, min_pairs=min_pairs, seed=seed, mask=mask,
                 return_sums=True)
         v, a = values[mask], areas[mask]
-        variance = _area_weighted_var(v, a)
+        variance = weighted_var(v, a)
         fit = fit_correlation_length(h, gamma, counts=counts, model=model)
         row = {"class": label, "surface": stratum}
         row.update(ds.metadata(stratum))           # the surface's groups (condition, ...)
@@ -280,8 +262,11 @@ def check_variograms(variograms, regions=None):
         if v.get("region") is not None:
             if v.get("classes"):
                 problems.append(f"{where}: set either `region` or `classes`, not both")
-            if v["region"] not in (regions or {}):
-                problems.append(f"{where}: no region named `{v['region']}` in `regions:`")
+            from .batch_compare import _region
+            try:
+                _region(regions, v["region"], where)
+            except ValueError as exc:
+                problems.append(str(exc))
         if v.get("model", "auto") not in ("auto", "exponential", "gaussian"):
             problems.append(f"{where}: model must be auto, exponential or gaussian")
         try:
@@ -300,7 +285,8 @@ def variogram_job(entry, regions=None):
     filters = list(entry.get("filters") or [])
     classes = list(entry.get("classes") or [])
     if entry.get("region") is not None:
-        r = regions[entry["region"]]
+        from .batch_compare import _region
+        r = _region(regions, entry["region"], f"variogram `{job['name']}`")
         classes = [r["class"]]
         filters = list(r.get("filters") or []) + filters
     job["classes"], job["filters"] = classes, filters
@@ -360,8 +346,7 @@ def run_variogram_job(ds, job, out_dir, base_filters=(), plots=True, log=print):
 
 def run_variogram_block(config, ds, study_dir, only=None, plots=True, log=print):
     """Run a config's `variograms:` entries into <study_dir>/variograms/<name>/."""
-    stats_cfg = config.get("statistics") or {}
-    base = stats_cfg.get("filters", []) if isinstance(stats_cfg, dict) else []
+    base = base_filters(config)
     for entry in config.get("variograms") or []:
         job = variogram_job(entry, config.get("regions"))
         if only and job["name"] not in only:
@@ -416,9 +401,7 @@ def variogram_cli(configfile, feature, classes, filters, max_h, bins, seeds, min
     from .multidataset import load_for_analysis
 
     config = load_config(configfile)
-    if not config.get("datasets"):
-        from .config_utils import require_keys
-        require_keys(config, ("seg_dir", "work_dir", "segmentation_values"), configfile)
+    require_analysis_keys(config, configfile)
     problems = check_variograms(config.get("variograms"), config.get("regions"))
     if problems:
         raise click.ClickException("\n  ".join(["fix these settings first:"] + problems))
@@ -430,21 +413,20 @@ def variogram_cli(configfile, feature, classes, filters, max_h, bins, seeds, min
         ds = load_for_analysis(config, configfile)
     except ValueError as exc:
         raise click.ClickException(str(exc))
-    config_dir = os.path.dirname(os.path.abspath(configfile))
     try:
         if feature is None:
-            study_dir = output or os.path.join(
-                config_dir, (config.get("comparison") or {}).get("output") or "compare_batch")
-            run_variogram_block(config, ds, study_dir, plots=not no_plots)
+            from .batch_compare import study_output_dir
+            run_variogram_block(config, ds, study_output_dir(config, configfile, output),
+                                plots=not no_plots)
             return
-        stats_cfg = config.get("statistics", {}) or {}
-        base = stats_cfg.get("filters", []) if isinstance(stats_cfg, dict) else []
+        base = base_filters(config)
         job = variogram_job({"feature": feature, "classes": list(classes),
                              "filters": list(filters), "max_h": max_h, "bins": bins,
                              "seeds": seeds, "min_pairs": min_pairs,
                              "min_triangles": min_triangles, "geodesic": geodesic,
                              "classical": classical, "model": model, "seed": seed})
-        run_variogram_job(ds, job, output or os.path.join(config_dir, f"variogram_{feature}"),
+        run_variogram_job(ds, job, output or os.path.join(config_dir(configfile),
+                                                          f"variogram_{feature}"),
                           base_filters=base, plots=not no_plots)
     except (ValueError, FileNotFoundError, ImportError) as exc:
         raise click.ClickException(str(exc))

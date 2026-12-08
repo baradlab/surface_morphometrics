@@ -19,12 +19,11 @@ __email__ = "benjamin.barad@gmail.com"
 __license__ = "GPLv3"
 
 import os
-import glob
 
 import click
-import yaml
 
 from .config_utils import load_config, resolve_distance_targets
+from .surface_files import segmentations_in
 
 from . import intradistance_verticality
 from . import interdistance_orientation
@@ -51,8 +50,7 @@ def distances_orientations_cli(configfile, segmentation, force):
     if segmentation is None:
         print("No input file specified - will run on meshes for all segmentation files in the data directory")
         print("Pattern Matched: " + config["seg_dir"] + "*.mrc")
-        segmentation_files = glob.glob(config["seg_dir"] + "*.mrc")
-        segmentation_files = [os.path.basename(f) for f in segmentation_files]
+        segmentation_files = [os.path.basename(f) for f in segmentations_in(config["seg_dir"])]
         print(segmentation_files)
     else:
         print("Input file specified - will run on meshes associated with this segmentation only")

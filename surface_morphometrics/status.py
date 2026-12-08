@@ -32,6 +32,7 @@ from glob import glob
 import click
 
 from .config_utils import load_config
+from .surface_files import segmentations_in, tomo_bases_in
 
 DONE = "✓"   # check mark
 NONE = "—"   # em dash
@@ -87,9 +88,8 @@ def status_cli(configfile, output_path):
          f"{datetime.date.today().isoformat()}")
     emit()
 
-    seg_files = sorted(glob(f"{seg_dir}*.mrc"))
-    tomo_bases = ([os.path.basename(t)[:-4] for t in sorted(glob(f"{tomo_dir}*.mrc"))]
-                  if tomo_dir and os.path.isdir(tomo_dir) else [])
+    seg_files = segmentations_in(seg_dir)
+    tomo_bases = tomo_bases_in(tomo_dir) if tomo_dir and os.path.isdir(tomo_dir) else []
 
     if not seg_files:
         emit(f"(no segmentations found in {seg_dir})")

@@ -16,7 +16,6 @@ Refactor policy:
 """
 import os
 
-import pytest
 
 from surface_morphometrics import morphometrics_stats as ms
 

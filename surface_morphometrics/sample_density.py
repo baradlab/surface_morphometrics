@@ -18,9 +18,6 @@ import numpy as np
 import mrcfile
 import scipy.interpolate as interp
 from glob import glob
-from pathlib import Path
-from sys import argv
-import yaml
 import click
 
 from .config_utils import load_config
@@ -364,8 +361,9 @@ def run_sample_density(configfile, mrcfile=None, sample_spacing_override=None, s
     tomo_dir = config["tomo_dir"]
     work_dir = config["work_dir"]
 
-    # Get density sampling settings from config (falls back to thickness_measurements for compatibility)
-    density_config = config.get("density_sampling", config.get("thickness_measurements", {}))
+    # load_config fills density_sampling from DEFAULTS (and carries over the legacy
+    # thickness_measurements.sample_spacing/scan_range of old configs).
+    density_config = config["density_sampling"]
     angstroms = config.get("surface_generation", {}).get("angstroms", False)
     radius_hit = config.get("curvature_measurements", {}).get("radius_hit", None)
 

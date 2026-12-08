@@ -23,7 +23,8 @@ import numpy as np
 
 import click
 
-from .config_utils import load_config
+from .config_utils import load_config, require_analysis_keys
+from .surface_files import segmentations_in
 
 # One-line meanings for the per-triangle columns (full entries: docs/quantifications.md).
 # Lengths are in nm unless the surfaces were generated with `angstroms: true`.
@@ -113,9 +114,7 @@ def features_cli(configfile, all_columns):
     CONFIGFILE: a pipeline config (seg_dir/work_dir) or a multi-dataset config.
     """
     config = load_config(configfile)
-    if not config.get("datasets"):
-        from .config_utils import require_keys
-        require_keys(config, ("seg_dir", "work_dir", "segmentation_values"), configfile)
+    require_analysis_keys(config, configfile)
     ds, group_problem = _load(config, configfile)
     if not any(True for lab in ds.labels for _ in _present(ds, lab)):
         raise click.ClickException(diagnose_no_surfaces(config))
@@ -159,26 +158,21 @@ def region_coverage(ds, region):
     The share is averaged over the class's surfaces; a region that selects nothing shows
     0% here, before any analysis runs on it.
     """
+    from .multidataset import iter_surfaces
     from .surface_filters import filter_mask, parse_filters
 
     clauses = parse_filters(region.get("filters"))
     label = region["class"]
     shares, hit, total = [], 0, 0
-    members = list(ds.members.values()) if hasattr(ds, "members") else [ds]
-    for member in members:
-        if label not in member.labels:
-            continue
-        for tomo in member.tomograms():
-            if not member.exists(tomo, label):
-                continue
-            df = member.load(tomo, label)
-            area = (df["area"].to_numpy(dtype=float) if "area" in df
-                    else np.ones(len(df)))
-            mask = filter_mask(df, clauses, label)
-            total += 1
-            if area.sum() > 0:
-                shares.append(float(area[mask].sum() / area.sum()))
-            hit += bool(mask.any())
+    for _stratum, member, tomo, _label in iter_surfaces(ds, [label]):
+        df = member.load(tomo, label)
+        area = (df["area"].to_numpy(dtype=float) if "area" in df
+                else np.ones(len(df)))
+        mask = filter_mask(df, clauses, label)
+        total += 1
+        if area.sum() > 0:
+            shares.append(float(area[mask].sum() / area.sum()))
+        hit += bool(mask.any())
     return (float(np.mean(shares)) if shares else 0.0), hit, total
 
 
@@ -213,7 +207,7 @@ def diagnose_no_surfaces(config):
     if not os.path.isdir(seg_dir):
         return (f"seg_dir {seg_dir!r} does not exist (relative paths are read from the "
                 f"folder you run the command in: {os.getcwd()}).")
-    segs = sorted(glob(os.path.join(seg_dir, "*.mrc")))
+    segs = segmentations_in(seg_dir)
     if not segs:
         return f"no .mrc segmentations in seg_dir {seg_dir!r}."
     if not os.path.isdir(work_dir):
@@ -238,12 +232,9 @@ def diagnose_no_surfaces(config):
 
 def _present(ds, label):
     """Yield one entry per present surface of `label` (works for multi-datasets too)."""
-    members = list(ds.members.values()) if hasattr(ds, "members") else [ds]
-    for member in members:
-        if label in member.labels:
-            for tomo in member.tomograms():
-                if member.exists(tomo, label):
-                    yield tomo
+    from .multidataset import iter_surfaces
+    for _stratum, _member, tomo, _label in iter_surfaces(ds, [label]):
+        yield tomo
 
 
 # ---------------------------------------------------------------------------
@@ -411,8 +402,7 @@ def new_study_cli(configfile, print_only):
             "new_study works on a single-run pipeline config (seg_dir/work_dir). For a "
             "multi-dataset study, start from the example in docs/dataset.md "
             "(\"Multi-dataset comparisons\").")
-    from .config_utils import require_keys
-    require_keys(config, ("seg_dir", "work_dir", "segmentation_values"), configfile)
+    require_analysis_keys(config, configfile)
     present = [k for k in ("comparison", "analyses") if config.get(k)]
     if present and not print_only:
         raise click.ClickException(

@@ -11,40 +11,12 @@ __license__ = "GPLv3"
 import click
 import vtk
 import numpy as np
-import pandas
 from pycurv import  TriangleGraph, io
 from graph_tool import load_graph
 
+from .graph_io import export_csv, save_graph_outputs
 
 
-def export_csv(tg, csvname):
-    """Export all properties in a triangle graph to a CSV with indices for quick visualization with other programs"""
-    print(f"Exporting graph data to CSV {csvname}")
-    df = pandas.DataFrame()
-    vector_properties = []
-    scalar_properties = []
-    properties = tg.graph.vertex_properties.keys()
-    
-    ## defined scalar types from the graph-tool documentation
-    scalars = ["bool", "int16_t", "int32_t", "int64_t", "unsigned long","double", "long double"]
-    
-    ## iterative over properties and classify them as scalars or vectors
-    for property in properties:
-        type = tg.graph.vertex_properties[property].value_type()
-        if type in scalars:
-            scalar_properties.append(property)
-        elif type[:6] == "vector":
-            vector_properties.append(property)
-    print("Scalar Properties to save: ", scalar_properties)
-    print("Vector Properties to save: ", vector_properties)
-    for property in scalar_properties:
-        df[property] = tg.get_vertex_property_array(property)
-    for vector_property in vector_properties:
-        x,y,z = tg.graph.vp[vector_property].get_2d_array([0,1,2])
-        df[vector_property+"_x"] = x
-        df[vector_property+"_y"] = y
-        df[vector_property+"_z"] = z
-    df.to_csv(csvname, index_label="index")     
 
 def get_dist_two_directions(point, normal, locator, dist_min=3, dist_max=400, tolerance=0.1):
     """Returns the distance and cell ID from a certain point along both the 
@@ -156,14 +128,8 @@ def surface_self_distances(graph_file, surface_file, dist_min=6, dist_max=400, t
     tg.graph.vp.self_dist_far = far_distances
     tg.graph.vp.self_id_far = far_id
     # Save graph
-    tg.graph.save(graph_file)
-    surf = tg.graph_to_triangle_poly()
-    io.save_vtp(surf, surface_file)
-    # Save CSV with all features
-    if exportcsv:
-        csvname = graph_file[:-3]+".csv"
-        print("Writing out CSV: "+csvname)
-        export_csv(tg, csvname)
+    save_graph_outputs(tg, gt=graph_file, vtp=surface_file,
+                       csv=graph_file[:-3]+".csv" if exportcsv else None)
 
     return tg
 

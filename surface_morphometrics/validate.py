@@ -29,6 +29,7 @@ import click
 import numpy as np
 
 from .config_utils import load_config
+from .surface_files import segmentations_in
 
 
 def _present_label_values(path):
@@ -108,7 +109,7 @@ def validate_cli(configfile):
     if not seg_dir_ok:
         return _finish(errors, warnings)
 
-    seg_files = sorted(glob(seg_dir + "*.mrc"))
+    seg_files = segmentations_in(seg_dir)
     if not seg_files:
         error(f"no .mrc segmentations found in seg_dir: {seg_dir}")
         return _finish(errors, warnings)

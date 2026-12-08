@@ -98,13 +98,12 @@ class MultiDataset:
             raise ValueError("config has no `datasets:` block")
         base_dir = base_dir or os.getcwd()
         top_groups = config.get("groups") or {}
-        stats_cfg = config.get("statistics", {}) or {}
+        from .config_utils import statistics_settings
+        stats_cfg = statistics_settings(config)
         if cache is None:
-            cache = stats_cfg.get("cache", False) if isinstance(stats_cfg, dict) else False
+            cache = stats_cfg.get("cache", False)
         default_labels = _config_labels(config)
         radius_hit = (config.get("curvature_measurements") or {}).get("radius_hit", 9)
-        if not isinstance(stats_cfg, dict):
-            stats_cfg = {}
         top_include = _as_list(stats_cfg.get("include_tomograms"))
         top_exclude = _as_list(stats_cfg.get("exclude_tomograms"))
 
@@ -342,7 +341,27 @@ def load_for_analysis(config, configfile=None, verbose=False):
     return Dataset.from_config(config)
 
 
-# --- groups shared by every analysis command ---
+# --- helpers shared by every analysis command (Dataset or MultiDataset) ---
+
+def members_of(ds):
+    """[(source, member Dataset)]: the members of a MultiDataset, or [(None, ds)]."""
+    return list(ds.members.items()) if hasattr(ds, "members") else [(None, ds)]
+
+
+def iter_surfaces(ds, labels=None):
+    """(stratum, member Dataset, tomogram, label) for every surface file present.
+
+    Classes are the outer loop (in `labels` order, default every class), then members,
+    then tomograms. `stratum` is the tomogram, or `source/tomogram` in a MultiDataset.
+    """
+    for label in (ds.labels if labels is None else labels):
+        for source, member in members_of(ds):
+            if label not in member.labels:
+                continue
+            for tomo in member.tomograms():
+                if member.exists(tomo, label):
+                    yield (f"{source}{SEP}{tomo}" if source else tomo), member, tomo, label
+
 
 def _group_buckets(ds, group):
     """Declared bucket names of `group`, in config order ([] if the group is undefined).
@@ -350,9 +369,8 @@ def _group_buckets(ds, group):
     For a multi-dataset this is the union over member datasets; the implicit `dataset`
     group's buckets are the member names.
     """
-    members = list(ds.members.values()) if hasattr(ds, "members") else [ds]
     buckets = []
-    for member in members:
+    for _source, member in members_of(ds):
         for bucket in (member.groups.get(group) or {}):
             if bucket not in buckets:
                 buckets.append(bucket)
@@ -363,8 +381,7 @@ def _group_buckets(ds, group):
 
 def _available_groups(ds):
     """Every group name defined on the data (plus `dataset` for a multi-dataset)."""
-    members = list(ds.members.values()) if hasattr(ds, "members") else [ds]
     names = ["dataset"] if hasattr(ds, "members") else []
-    for member in members:
+    for _source, member in members_of(ds):
         names.extend(g for g in member.groups if g not in names)
     return names

@@ -17,12 +17,11 @@ __license__ = "GPLv3"
 import os
 import sys
 import subprocess
-import glob
 
 import click
-import yaml
 
 from .config_utils import load_config, require_keys
+from .surface_files import segmentations_in
 
 from . import mrc2xyz
 from . import ply2vtp
@@ -90,8 +89,7 @@ def make_meshes_cli(configfile, segmentation):
     if segmentation is None:
         print("No input file specified - will run on all MRC files in the data directory")
         print("Pattern Matched: " + config["seg_dir"] + "*.mrc")
-        segmentation_files = glob.glob(config["seg_dir"] + "*.mrc")
-        segmentation_files = [os.path.basename(f) for f in segmentation_files]
+        segmentation_files = [os.path.basename(f) for f in segmentations_in(config["seg_dir"])]
         print(segmentation_files)
     else:
         print("Input file specified - will run on this file only")

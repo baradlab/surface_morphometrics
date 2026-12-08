@@ -533,11 +533,7 @@ def permutation_test(unit_values, unit_conditions, statistic="ks",
         raise ValueError(f"need exactly two conditions, got {uniq}")
     ca, cb = uniq
 
-    vals = [np.asarray(v, dtype=float) for v in unit_values]
-    if unit_weights is None:
-        wts = [np.ones(len(v)) for v in vals]
-    else:
-        wts = [np.asarray(w, dtype=float) for w in unit_weights]
+    vals, wts = _unit_arrays(unit_values, unit_weights)
 
     # Exchangeable blocks: one unit each (flat), or one per stratum (nested).
     if strata is None:
@@ -576,10 +572,7 @@ def permutation_test(unit_values, unit_conditions, statistic="ks",
     def pooled_stat(block_idx_a, block_idx_b):
         fa = pooled_ecdf([i for b in block_idx_a for i in b])
         fb = pooled_ecdf([i for b in block_idx_b for i in b])
-        diff = np.abs(fa - fb)
-        if statistic == "ks":
-            return float(diff.max())
-        return float(np.trapezoid(diff, grid))   # 1-Wasserstein = integral |F_a - F_b|
+        return _ecdf_distance(np.abs(fa - fb), grid, statistic)
 
     observed = pooled_stat(blocks_a, blocks_b)
 
@@ -666,10 +659,8 @@ def paired_permutation_test(values_a, values_b, weights_a=None, weights_b=None,
     n = len(va)
     if n < 1:
         raise ValueError("need at least one paired tomogram")
-    wa = [np.ones(len(v)) for v in va] if weights_a is None else \
-        [np.asarray(w, dtype=float) for w in weights_a]
-    wb = [np.ones(len(v)) for v in vb] if weights_b is None else \
-        [np.asarray(w, dtype=float) for w in weights_b]
+    va, wa = _unit_arrays(va, weights_a)
+    vb, wb = _unit_arrays(vb, weights_b)
     uncentered = _STATISTICS[statistic](np.concatenate(va), np.concatenate(vb),
                                         np.concatenate(wa), np.concatenate(wb))
     if center is not None:
@@ -691,10 +682,7 @@ def paired_permutation_test(values_a, values_b, weights_a=None, weights_b=None,
         num_b = sb[~swap].sum(axis=0) + sa[swap].sum(axis=0)
         den_a = ta[~swap].sum() + tb[swap].sum()
         den_b = tb[~swap].sum() + ta[swap].sum()
-        diff = np.abs(num_a / den_a - num_b / den_b)
-        if statistic == "ks":
-            return float(diff.max())
-        return float(np.trapezoid(diff, grid))
+        return _ecdf_distance(np.abs(num_a / den_a - num_b / den_b), grid, statistic)
 
     observed = stat_for(np.zeros(n, dtype=bool))
     exact = 2 ** n <= reps
@@ -716,8 +704,58 @@ def paired_permutation_test(values_a, values_b, weights_a=None, weights_b=None,
 # Cluster (whole-tomogram) bootstrap
 # ---------------------------------------------------------------------------
 
-def _weighted_mean(values, weights):
-    return float(np.sum(weights * values) / np.sum(weights))
+def _unit_arrays(unit_values, unit_weights=None):
+    """Per-unit float arrays of values and weights (weights default to ones)."""
+    vals = [np.asarray(v, dtype=float) for v in unit_values]
+    if unit_weights is None:
+        return vals, [np.ones(len(v)) for v in vals]
+    return vals, [np.asarray(w, dtype=float) for w in unit_weights]
+
+
+def _summary_fn(statistic):
+    """A per-unit summary function: a callable, or "mean" / "median"."""
+    if callable(statistic):
+        return statistic
+    if statistic in _SUMMARIES:
+        return _SUMMARIES[statistic]
+    raise ValueError(f"statistic must be callable or one of {tuple(_SUMMARIES)}")
+
+
+def _ecdf_distance(abs_diff, grid, statistic):
+    """KS (max |F_a - F_b|) or 1-Wasserstein (integral of |F_a - F_b|) on a grid."""
+    if statistic == "ks":
+        return float(abs_diff.max())
+    return float(np.trapezoid(abs_diff, grid))
+
+
+def t_interval(per_unit, ci=0.90):
+    """(mean, low, high): a t confidence interval over per-unit values (n >= 2)."""
+    from scipy.stats import t as t_dist
+    per_unit = np.asarray(per_unit, dtype=float)
+    n = len(per_unit)
+    est = float(per_unit.mean())
+    half = t_dist.ppf((1 + ci) / 2, n - 1) * float(per_unit.std(ddof=1) / np.sqrt(n))
+    return est, est - half, est + half
+
+
+def weighted_mean(values, weights):
+    """Weighted mean (NaN when the weights sum to zero). The package's one weighted
+    mean: summaries, CIs, centering, region tables."""
+    values = np.asarray(values, dtype=float)
+    weights = np.asarray(weights, dtype=float)
+    total = weights.sum()
+    if total == 0:
+        return float("nan")
+    return float(np.multiply(values, weights).sum() / total)
+
+
+def weighted_var(values, weights):
+    """Weighted (population) variance: the weighted mean squared deviation."""
+    values = np.asarray(values, dtype=float)
+    return weighted_mean((values - weighted_mean(values, weights)) ** 2, weights)
+
+
+_weighted_mean = weighted_mean
 
 
 def weighted_median(values, weights):
@@ -774,18 +812,9 @@ def cluster_bootstrap(unit_values, unit_weights=None, statistic="mean",
     -------
     dict: estimate, ci_low, ci_high, ci, reps, n_units.
     """
-    if callable(statistic):
-        stat_fn = statistic
-    elif statistic in _SUMMARIES:
-        stat_fn = _SUMMARIES[statistic]
-    else:
-        raise ValueError(f"statistic must be callable or one of {tuple(_SUMMARIES)}")
+    stat_fn = _summary_fn(statistic)
 
-    vals = [np.asarray(v, dtype=float) for v in unit_values]
-    if unit_weights is None:
-        wts = [np.ones(len(v)) for v in vals]
-    else:
-        wts = [np.asarray(w, dtype=float) for w in unit_weights]
+    vals, wts = _unit_arrays(unit_values, unit_weights)
     n = len(vals)
     if n < 2:
         raise ValueError("cluster bootstrap needs at least 2 units")
@@ -824,31 +853,19 @@ def cluster_t_interval(unit_values, unit_weights=None, statistic="mean", ci=0.90
     Returns dict: estimate, ci_low, ci_high, ci, n_units, unit_values (the per-tomogram
     summaries).
     """
-    from scipy.stats import t as t_dist
 
-    if callable(statistic):
-        stat_fn = statistic
-    elif statistic in _SUMMARIES:
-        stat_fn = _SUMMARIES[statistic]
-    else:
-        raise ValueError(f"statistic must be callable or one of {tuple(_SUMMARIES)}")
+    stat_fn = _summary_fn(statistic)
 
-    vals = [np.asarray(v, dtype=float) for v in unit_values]
-    if unit_weights is None:
-        wts = [np.ones(len(v)) for v in vals]
-    else:
-        wts = [np.asarray(w, dtype=float) for w in unit_weights]
+    vals, wts = _unit_arrays(unit_values, unit_weights)
     n = len(vals)
     if n < 2:
         raise ValueError("cluster t-interval needs at least 2 units")
 
     per_unit = np.array([stat_fn(v, w) for v, w in zip(vals, wts)])
-    est = float(per_unit.mean())
-    se = float(per_unit.std(ddof=1) / np.sqrt(n))
-    half = t_dist.ppf((1 + ci) / 2, n - 1) * se
+    est, low, high = t_interval(per_unit, ci)
     return {
         "estimate": est,
-        "ci_low": est - half, "ci_high": est + half,
+        "ci_low": low, "ci_high": high,
         "ci": ci, "n_units": n,
         "unit_values": [float(x) for x in per_unit],
     }

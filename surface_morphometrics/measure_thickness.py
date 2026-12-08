@@ -18,12 +18,10 @@ import pandas as pd
 import numpy as np
 from matplotlib import pyplot as plt
 import scipy.optimize as opt
-import scipy.signal as signal
 import scipy.stats as stats
 from glob import glob
 from pathlib import Path
 import os
-import yaml
 import click
 
 from .config_utils import load_config
@@ -39,18 +37,6 @@ def find_mins(y):
     right_side = np.argmin(y[mid:]) + mid
     return left_side, right_side, y
 
-def sinc(x, A, mu, sigma):
-    """Squared sinc peak of amplitude A centered at mu with width parameter sigma."""
-    return A * (np.sin(np.pi*(x-mu)*sigma) / (np.pi*(x-mu)*sigma))**2
-
-def dual_sinc(x, p):
-    """Sum of two squared-sinc peaks plus an offset; p = (a1, mu1, s1, a2, mu2, s2, offset)."""
-    return sinc(x,*p[0:3])+sinc(x,*p[3:6])+p[6]
-
-def gauss(x, p):
-    """Unit-area Gaussian; p = (mean, stdev)."""
-    return 1.0/(p[1]*np.sqrt(2*np.pi))*np.exp(-(x-p[0])**2/(2*p[1]**2))
-
 def monogaussian(x, h, c, w):
     """Single Gaussian of height h, center c, and width (sigma) w."""
     return h*np.exp(-(x-c)**2/(2*w**2))
@@ -60,55 +46,6 @@ def dual_gaussian(x, h1, c1, w1, h2, c2, w2, o):
     return monogaussian(x,h1,c1,w1)+monogaussian(x,h2,c2,w2)+o
 
 # Fit a gaussian to a series of 21 points and return the thickness
-def fit_gaussian(x, thickness_set, skipedge=3):
-    x = x[skipedge:-1*skipedge]
-    thickness_set = thickness_set[skipedge:-1*skipedge]
-    p0 = [0, 4]
-    errfunc = lambda p,a,b: gauss(a,p)-b
-    p1, success = opt.leastsq(errfunc, p0[:], args=(x,thickness_set))
-    fwhm = 2*np.sqrt(2*np.log(2))*p1[1]
-    return p1, fwhm
-
-
-def func(x, *args):
-    """Sum of exponentials: sum_i a_i * exp(-b_i * x); args alternate (a1, b1, a2, b2, ...)."""
-    x = x.reshape(-1, 1)
-    a = np.array(args[0::2]).reshape(1, -1)
-    b = np.array(args[1::2]).reshape(1, -1)
-    return np.sum(a * np.exp(-b * x), axis=1)
-
-
-
-def peak_fit(x, y):
-    """Use scipy peak width to return a FWHM"""
-    # peak = np.argmax(y) 
-    # peaks = [peak]
-    # peaks, _ = signal.find_peaks(y, 0.13)
-    peaks = [np.argmax(y)]
-    results_half = signal.peak_widths(y, peaks, rel_height=0.5)
-    width = results_half[0][0]
-    if width == 0:
-        return -1,0,0,0
-    height = results_half[1][0]
-    h0 = results_half[2][0]+x[0]
-    h1=  results_half[3][0]+x[0]
-    return width, height, h0, h1
-    
-
-def find_two_peaks(x,y):
-    peaks, _ = signal.find_peaks(y)
-    if len(peaks)<2:
-        return 0, 0, 0
-    peaks = peaks[::-1]
-    pos = np.argsort(y[peaks])
-    peaks = np.take_along_axis(peaks, pos, axis=0)
-    peak1 = x[peaks[-1]]
-    peak2 = x[peaks[-2]]
-    width = np.abs(peak1-peak2)
-
-    return width, peak1, peak2
-
-
 from ._thickness_worker import (init_worker, fit_triangle_chunk, radius_neighbors,
                                 _seed_bilayer_center, _compute_r_squared,
                                 _dual_gaussian_shared_width, _symmetric_fit_window,
@@ -278,9 +215,9 @@ def process_single_surface(filename, average_radius, output_dir, force_bilayer_p
         (component_info_dict, per_surface_thickness, areas, width, x, fig2, ax2)
     """
     # Lazy imports to avoid loading in worker processes
-    from pycurv import TriangleGraph, io as pycurv_io
+    from pycurv import TriangleGraph
     from graph_tool import load_graph
-    from .intradistance_verticality import export_csv
+    from .graph_io import save_graph_outputs
 
     tsname = Path(filename).stem.split(".")[0]          # <tomogram>_<label>
     comp_num = _component_number(tsname)
@@ -477,11 +414,7 @@ def process_single_surface(filename, average_radius, output_dir, force_bilayer_p
     tg.graph.vp.offset = offset
     tg.graph.vp.bilayer_resolution = bilayer_resolution
     tg.graph.vp.forced_bilayer_prior = forced_bilayer_prior
-    tg.graph.save(graph_file_final)
-
-    surf = tg.graph_to_triangle_poly()
-    pycurv_io.save_vtp(surf, surface_file)
-    export_csv(tg, csv_outfile)
+    save_graph_outputs(tg, gt=graph_file_final, vtp=surface_file, csv=csv_outfile)
 
     del tg
 
@@ -633,7 +566,6 @@ def run_measure_thickness(config, output_dir=None, noise_samples=0, noise_seed=0
 
                 # Generate individual surface plot
                 fig3, ax3 = plt.subplots()
-                scan_range = (x[-1] - x[0]) / 2  # Derive scan_range from x positions
                 ax.plot(x, info['avg'], label=index)
                 ax3.plot(x, info['avg'], label="data")
                 ax3.plot(x, dual_gaussian(x, *p3), "-.", label="Dual Gaussian Fit")

@@ -294,7 +294,6 @@ paper-figure scripts in `old_scripts/`. **All of them are area-weighted** and wr
 | Histogram | `morphometrics histogram file.csv -n <feature>` → `histogram()` | Area-weighted, density-normalized histogram of one feature; overlays several datasets, optional log-x and dashed lines at the weighted medians |
 | 2D histogram | `morphometrics hist2d file.csv -n1 <a> -n2 <b>` → `twod_histogram()` | Area-weighted 2D histogram of two features, log-scaled color — the joint distribution / correlation |
 | Violin | `morphometrics violin config.yml -n <feature>` → `violin()` | One violin per class across the dataset, one point per tomogram (or organelle); see above |
-| Scatter + regression | `scatter_regression()` (library) | Per-dataset scatter of two features with a fitted regression line |
 | Bar chart | `barchart()` / `double_barchart()` (library) | Bars with error bars, for one or two paired conditions |
 
 Design notes:

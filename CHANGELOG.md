@@ -281,6 +281,36 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
 - `compare` and `compare_batch` default to 5000 permutation replicates (`compare` used
   2000). With exact enumeration of small designs this rarely changes a p-value; pass
   `--reps 2000` to match older sampled results.
+- Internal consolidation, with no change to any output (the stats regression and the
+  pipeline CSVs are byte-identical before and after):
+  - Graph writing goes through a new `graph_io` module: `export_csv`, which
+    `intradistance_verticality` still re-exports; `save_graph_outputs` for the
+    .gt/.vtp/.csv files; and the `np.bool` shim.
+  - Segmentation and tomogram listing go through `surface_files.segmentations_in` and
+    `tomo_bases_in`. Both are sorted, so batch steps now process files in name order.
+  - The cores check is shared by `pycurv` and `curvature`, which both now use the same
+    y/N prompt.
+  - Statistics config access goes through `config_utils`: `statistics_settings`,
+    `base_filters`, `require_analysis_keys` and `config_dir`. Surface iteration goes
+    through `multidataset.iter_surfaces`, and weighted mean, variance and t-intervals
+    through `spatial_stats`.
+  - Leftover `work_dir` fallbacks after `load_config` were removed, along with the
+    `thickness_measurements` fallback in `sample_density` (`load_config` already handles
+    that legacy setting).
+
+### Removed
+- Unused code:
+  - `morphometrics_stats.scatter_regression`;
+  - `interdistance_orientation.head_to_head_distance_SURFACE`;
+  - `mrc2xyz.convert_mitochondria`;
+  - the legacy pycurv workflows in `curvature_calculation` (only `new_workflow` and
+    `extract_curvatures_after_new_workflow` remain);
+  - the unused thickness helpers `sinc`, `dual_sinc`, `gauss`, `fit_gaussian`, `func`,
+    `peak_fit` and `find_two_peaks`;
+  - `_thickness_worker.init_worker`'s never-used `raw_average` / `rolling_xcorr`
+    options;
+  - `feature_violin.collect_feature` (use `Dataset.collect_feature`);
+  - `surface_selection.describe_selection`.
 
 ### ⚠️ Breaking changes
 - Significance stars use the standard cutoffs by default: `*` p < 0.05, `**` p < 0.01,

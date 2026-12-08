@@ -518,17 +518,14 @@ _worker_monolayer = False
 _worker_reference = None  # Reference profile for cross-correlation
 _worker_use_xcorr = False  # Whether to use cross-correlation method
 _worker_global_fit_params = None  # (c1, w1, c2, w2) from global dual Gaussian fit
-_worker_rolling_xcorr = False  # Whether fit_triangle_chunk aligns neighbors before averaging
-_worker_raw_average = True    # If True: average raw profiles then normalize (original behavior)
 
 
 def init_worker(thickness_arr, distances, neighbor_indices, x, monolayer=False,
-                reference=None, use_xcorr=False, global_fit_params=None,
-                rolling_xcorr=False, raw_average=True):
+                reference=None, use_xcorr=False, global_fit_params=None):
     """Initialize worker process with shared data."""
     global _worker_thickness_arr, _worker_distances, _worker_neighbor_indices
     global _worker_x, _worker_monolayer, _worker_reference, _worker_use_xcorr
-    global _worker_global_fit_params, _worker_rolling_xcorr, _worker_raw_average
+    global _worker_global_fit_params
     _worker_thickness_arr = thickness_arr
     _worker_distances = distances
     _worker_neighbor_indices = neighbor_indices
@@ -537,8 +534,6 @@ def init_worker(thickness_arr, distances, neighbor_indices, x, monolayer=False,
     _worker_reference = reference
     _worker_use_xcorr = use_xcorr
     _worker_global_fit_params = global_fit_params
-    _worker_rolling_xcorr = rolling_xcorr
-    _worker_raw_average = raw_average
 
 
 def fit_triangle_chunk(indices):
@@ -557,9 +552,6 @@ def fit_triangle_chunk(indices):
         ``recovered`` is 1 if the reported thickness came from the prior-recovery
         tier (the local profile did not resolve two leaflets on its own), else 0.
     """
-    sample_spacing = _worker_x[1] - _worker_x[0] if len(_worker_x) > 1 else 1.0
-    max_shift_samples = max(1, int(round(2.0 / sample_spacing)))
-
     results = []
     for i in indices:
         # Get valid neighbors (those within distance bound)
@@ -582,46 +574,14 @@ def fit_triangle_chunk(indices):
 
         weights = 1.0 / (1.0 + l)
 
-        if _worker_raw_average:
-            # Original measure_thickness.py behavior: weighted-average raw profiles,
-            # then invert and normalize the composite.
-            dat = np.average(_worker_thickness_arr[neighbors], weights=weights, axis=0) * -1
-            dat = dat - dat.min()
-            dat_sum = dat.sum()
-            if dat_sum == 0:
-                results.append((np.nan, 0, np.nan, 0))
-                continue
-            dat = dat / (80 / 81 * dat_sum)
-        else:
-            # Invert and normalize each neighbor's profile individually before averaging.
-            indiv = _worker_thickness_arr[neighbors] * -1
-            mins = indiv.min(axis=1, keepdims=True)
-            indiv = indiv - mins
-            row_sums = indiv.sum(axis=1, keepdims=True)
-            valid_rows = row_sums.flatten() > 0
-            if not np.any(valid_rows):
-                results.append((np.nan, 0, np.nan, 0))
-                continue
-            indiv[valid_rows] /= (80 / 81 * row_sums[valid_rows])
-
-            valid_profs = indiv[valid_rows]
-            valid_weights = weights[valid_rows]
-
-            dat0 = np.average(valid_profs, weights=valid_weights, axis=0)
-            if _worker_rolling_xcorr:
-                # xcorr-align each neighbor to the initial average before re-averaging,
-                # sharpening bilayer peaks and improving dual Gaussian success rate.
-                shifts_nm = _xcorr_offsets_batch(valid_profs, dat0, _worker_x)
-                shift_samples = np.clip(
-                    np.round(shifts_nm / sample_spacing).astype(int),
-                    -max_shift_samples, max_shift_samples
-                )
-                n_cols = valid_profs.shape[1]
-                col_idx = (np.arange(n_cols)[np.newaxis, :] + shift_samples[:, np.newaxis]) % n_cols
-                aligned_profs = valid_profs[np.arange(len(shift_samples))[:, np.newaxis], col_idx]
-                dat = np.average(aligned_profs, weights=valid_weights, axis=0)
-            else:
-                dat = dat0
+        # Weighted-average the raw profiles, then invert and normalize the composite.
+        dat = np.average(_worker_thickness_arr[neighbors], weights=weights, axis=0) * -1
+        dat = dat - dat.min()
+        dat_sum = dat.sum()
+        if dat_sum == 0:
+            results.append((np.nan, 0, np.nan, 0))
+            continue
+        dat = dat / (80 / 81 * dat_sum)
 
         # Find minima to constrain fitting region
         mid = len(dat) // 2

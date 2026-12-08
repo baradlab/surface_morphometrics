@@ -31,8 +31,13 @@ def tomogram_for(segmentation, tomo_bases):
 
 
 def tomo_bases_in(tomo_dir):
-    """Tomogram names (file names without ``.mrc``) in `tomo_dir`."""
-    return [os.path.basename(p)[:-4] for p in glob(os.path.join(tomo_dir, "*.mrc"))]
+    """Tomogram names (file names without ``.mrc``) in `tomo_dir`, sorted."""
+    return [os.path.basename(p)[:-4] for p in sorted(glob(os.path.join(tomo_dir, "*.mrc")))]
+
+
+def segmentations_in(seg_dir):
+    """Sorted paths of the ``.mrc`` segmentations in `seg_dir`."""
+    return sorted(glob(os.path.join(seg_dir, "*.mrc")))
 
 
 def graphs_for_tomogram(work_dir, tomo_base, tomo_bases, labels, radius_hit=None,

@@ -15,8 +15,6 @@ import pickle
 import warnings
 
 import click
-import csv
-import yaml
 
 from .config_utils import load_config
 import matplotlib
@@ -64,10 +62,8 @@ def weighted_avg_and_std(values, weights):
 
     values, weights -- Numpy ndarrays with the same shape.
     """
-    average = np.average(values, weights=weights)
-    # Fast and numerically precise:
-    variance = np.average((values-average)**2, weights=weights)
-    return (average, np.sqrt(variance))
+    from .spatial_stats import weighted_mean, weighted_var
+    return (weighted_mean(values, weights), np.sqrt(weighted_var(values, weights)))
 
 class Experiment():
     """Experiments are containers for a series of tomograms and their pandas dataframes
@@ -734,134 +730,6 @@ def twod_histogram(data1, data2, areas, data1_label, data2_label, title, bins=(5
     fig.savefig(filename[:-3]+"png", bbox_inches='tight')
     return True
 
-def scatter_regression(x_data_sets, y_data_sets, area_sets, labels,
-                       xlabel, ylabel, title_prefix,
-                       filename="scatter_regression.svg",
-                       figsize=None, xlim=None, ylim=None,
-                       show_stats=True, alpha=0.3, s=1):
-    """Create scatter plots with area-weighted linear regression for multiple datasets.
-
-    Creates a grid of subplots, one per condition, each showing a scatter plot
-    with weighted linear regression line and statistics.
-
-    Args:
-        x_data_sets (list of lists): x values for each condition
-        y_data_sets (list of lists): y values for each condition
-        area_sets (list of lists): area weights for each condition (used for regression weighting)
-        labels (list): labels for each condition
-        xlabel (str): x-axis label
-        ylabel (str): y-axis label
-        title_prefix (str): prefix for subplot titles (label will be appended)
-        filename (str): output filename
-        figsize (tuple): figure size (default: auto-calculated based on number of conditions)
-        xlim (tuple): x-axis limits (min, max)
-        ylim (tuple): y-axis limits (min, max)
-        show_stats (bool): whether to show regression statistics on plot
-        alpha (float): transparency of scatter points
-        s (float): size of scatter points
-    """
-    n_conditions = len(x_data_sets)
-
-    # Calculate grid layout (prefer horizontal layout)
-    if n_conditions <= 3:
-        nrows, ncols = 1, n_conditions
-    elif n_conditions == 4:
-        nrows, ncols = 2, 2
-    elif n_conditions == 5:
-        nrows, ncols = 2, 3
-    else:
-        nrows = int(np.ceil(np.sqrt(n_conditions)))
-        ncols = int(np.ceil(n_conditions / nrows))
-
-    if figsize is None:
-        figsize = (4 * ncols, 3.5 * nrows)
-
-    fig, axes = plt.subplots(nrows, ncols, figsize=figsize)
-    if n_conditions == 1:
-        axes = [axes]
-    else:
-        axes = axes.flatten() if nrows > 1 or ncols > 1 else [axes]
-
-    for idx, (x_data, y_data, areas, label) in enumerate(zip(x_data_sets, y_data_sets, area_sets, labels)):
-        ax = axes[idx]
-
-        if len(x_data) == 0 or len(y_data) == 0:
-            ax.text(0.5, 0.5, f'No data\nfor {label}',
-                   ha='center', va='center', transform=ax.transAxes)
-            ax.set_xlabel(xlabel)
-            ax.set_ylabel(ylabel)
-            continue
-
-        # Convert to numpy arrays
-        x = np.array(x_data)
-        y = np.array(y_data)
-        w = np.array(areas)
-
-        # Filter out NaN and inf values
-        valid_mask = np.isfinite(x) & np.isfinite(y) & np.isfinite(w)
-        x = x[valid_mask]
-        y = y[valid_mask]
-        w = w[valid_mask]
-
-        if len(x) == 0:
-            ax.text(0.5, 0.5, f'No valid data\nfor {label}',
-                   ha='center', va='center', transform=ax.transAxes)
-            ax.set_xlabel(xlabel)
-            ax.set_ylabel(ylabel)
-            continue
-
-        # Create scatter plot (area determines point size or use uniform small size)
-        ax.scatter(x, y, s=s, alpha=alpha, color=colors[idx], rasterized=True)
-
-        # Perform weighted linear regression
-        # np.polyfit with weights performs weighted least squares
-        coeffs = np.polyfit(x, y, 1, w=w)
-        slope, intercept = coeffs
-
-        # Calculate R² for weighted regression
-        y_pred = slope * x + intercept
-        ss_res = np.sum(w * (y - y_pred)**2)
-        ss_tot = np.sum(w * (y - np.average(y, weights=w))**2)
-        r_squared = 1 - (ss_res / ss_tot) if ss_tot != 0 else 0
-
-        # Calculate p-value using unweighted regression (scipy doesn't support weighted)
-        # This is a limitation but gives us a p-value estimate
-        slope_uw, intercept_uw, r_value, p_value, std_err = stats.linregress(x, y)
-
-        # Plot regression line
-        x_line = np.array([x.min(), x.max()])
-        y_line = slope * x_line + intercept
-        ax.plot(x_line, y_line, color=colors[idx], linewidth=2, alpha=0.8,
-               label=f'y = {slope:.3f}x + {intercept:.2f}')
-
-        # Add statistics text
-        if show_stats:
-            stats_text = f'$R^2$ = {r_squared:.3f}\np < {p_value:.1e}' if p_value < 0.001 else f'$R^2$ = {r_squared:.3f}\np = {p_value:.3f}'
-            ax.text(0.05, 0.95, stats_text, transform=ax.transAxes,
-                   verticalalignment='top', fontsize=SMALL_SIZE,
-                   bbox=dict(boxstyle='round', facecolor='white', alpha=0.8))
-
-        ax.set_xlabel(xlabel)
-        ax.set_ylabel(ylabel)
-        ax.set_title(f'{title_prefix} - {label}')
-
-        if xlim:
-            ax.set_xlim(xlim)
-        if ylim:
-            ax.set_ylim(ylim)
-
-        ax.grid(True, alpha=0.3)
-
-    # Hide extra subplots if n_conditions < nrows*ncols
-    for idx in range(n_conditions, nrows * ncols):
-        axes[idx].set_visible(False)
-
-    plt.tight_layout()
-    fig.savefig(filename, bbox_inches='tight', dpi=300)
-    fig.savefig(filename[:-3]+"png", bbox_inches='tight', dpi=300)
-    plt.close(fig)
-    return True
-
 def barchart(bars, errors, labels, title, ylabel, filename="barchart.svg", figsize=(4,3), ymax=None, hline=None):
     """Construct a bar chart with error bars.
     
@@ -934,7 +802,6 @@ def bootstrap(sets, areas, conditions, morphologies, reps=1000, basename="bootst
     (per-tomogram means -> t-interval; recommended) or cluster_bootstrap (whole-tomogram
     resample), which treat the tomogram as the unit of replication.
     """
-    bootstrap_sets = []
     with open(filename, "w") as f:
         f.write("Experiment,Condition,5%,50%,95%,area,n_triangles\n")
 

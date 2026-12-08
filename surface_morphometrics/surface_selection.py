@@ -54,17 +54,3 @@ def select_tomograms(names, include=None, exclude=None):
 def passes_size(n_triangles, total_area, min_triangles=0, min_area=0.0):
     """Whether a unit meets the minimum triangle-count and total-area thresholds."""
     return n_triangles >= (min_triangles or 0) and total_area >= (min_area or 0.0)
-
-
-def describe_selection(include=None, exclude=None, min_triangles=0, min_area=0.0):
-    """A short human-readable summary of an active selection (empty string if none)."""
-    parts = []
-    if include:
-        parts.append("include " + " ".join(include))
-    if exclude:
-        parts.append("exclude " + " ".join(exclude))
-    if min_triangles:
-        parts.append(f"min_triangles={min_triangles}")
-    if min_area:
-        parts.append(f"min_area={min_area:g}")
-    return ", ".join(parts)

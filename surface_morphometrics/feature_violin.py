@@ -30,72 +30,15 @@ __email__ = "benjamin.barad@gmail.com"
 __license__ = "GPLv3"
 
 import os
-from glob import glob
 
 import click
 
-from .config_utils import load_config
+from .config_utils import (config_dir, load_config, require_analysis_keys,
+                           statistics_settings)
 from .morphometrics_stats import CORRECTIONS
 from .morphometrics_stats import SUMMARY_STATISTICS as STATISTICS
-from .morphometrics_stats import summary_statistic  # noqa: F401 (re-exported)
 
 TESTS = ("mwu", "ttest")
-
-
-def collect_feature(config, feature, split_components=False,
-                    component_column="component_number", filters=None,
-                    include_tomograms=None, exclude_tomograms=None,
-                    min_triangles=0, min_area=0.0):
-    """Load every surface that carries `feature`.
-
-    Returns (labels, records, diagnostics) where labels is the configured class order and
-    records is a list of (label, unit, stratum, values, areas) with non-finite / zero-area
-    triangles removed. `unit` is the point plotted; `stratum` is the tomogram it came
-    from (for intraclass-correlation and nested tests). `diagnostics` reports the units
-    that selection removed (see below).
-
-    With `split_components`, each surface is split by its connected-component column
-    (organelles) into one record per component (id > 0), so each organelle is a unit;
-    the whole surface's tomogram remains the stratum. Otherwise the whole surface is
-    one unit and the stratum is the tomogram.
-
-    `filters` is a list of parsed clause dicts (see surface_filters.parse_filters):
-    triangles are kept only where the applicable clauses hold, per class, before the
-    feature is summarized. A surface left with no triangles is dropped as a unit.
-
-    Unit selection (see surface_selection): `include_tomograms` / `exclude_tomograms` are
-    name-or-glob lists choosing which tomograms load at all; `min_triangles` / `min_area`
-    drop a surface or organelle that, after filtering, is too small to be a data point.
-
-    `diagnostics` is a dict: `used_tomograms` / `excluded_tomograms` (by the include/
-    exclude lists) and `dropped_units` (surviving-but-too-small units removed by the size
-    thresholds).
-
-    Collection is delegated to a groupless `dataset.Dataset` so the same filtering,
-    selection, and parquet parse-cache back the violin and compare commands alike.
-    """
-    from .dataset import Dataset
-    from .surface_selection import select_tomograms
-
-    work_dir = config["work_dir"]
-    radius_hit = config.get("curvature_measurements", {}).get("radius_hit", 9)
-    labels = list(config["segmentation_values"].keys())
-    all_tomograms = sorted(os.path.basename(f)[:-4] for f in glob(config["seg_dir"] + "*.mrc"))
-    tomograms, excluded = select_tomograms(all_tomograms, include_tomograms, exclude_tomograms)
-
-    stats_cfg = config.get("statistics", {}) or {}
-    if not isinstance(stats_cfg, dict):
-        stats_cfg = {}
-    cache_dir = Dataset._resolve_cache_dir(stats_cfg.get("cache", False), work_dir)
-
-    # groups={} on purpose: violin never uses tomogram metadata, so it must not fail on a
-    # `groups:` block that happens to be present (and possibly mislabeled) in the config.
-    ds = Dataset(work_dir, labels, tomograms, radius_hit=radius_hit, groups={},
-                 cache_dir=cache_dir, excluded_tomograms=excluded)
-    records, diagnostics = ds.collect_feature(
-        feature, split_components=split_components, component_column=component_column,
-        filters=filters, min_triangles=min_triangles, min_area=min_area)
-    return labels, records, diagnostics
 
 
 @click.command(name="violin")
@@ -187,21 +130,20 @@ def violin_cli(configfile, feature, statistic, classes, condition, group, bins, 
     Writes report.txt, summary.csv, units.csv (one row per point), tests.csv (with
     --test) and the figure (<feature>_violin.svg/.png) into the output folder.
     """
-    from .batch_compare import prepare_study
-    from .dataset import explain_missing, explain_missing_anywhere
+    from .batch_compare import prepare_study, study_config
+    from .dataset import classes_with_feature
     from .multidataset import load_for_analysis
     from .surface_filters import parse_filters
 
     config = dict(load_config(configfile))
     multi = bool(config.get("datasets"))
+    require_analysis_keys(config, configfile)
     if not multi:
-        from .config_utils import require_keys
-        require_keys(config, ("seg_dir", "work_dir", "segmentation_values"), configfile)
         if condition is None:
             # Plain class comparison: tomogram metadata is not used, so a `groups:` block
             # that happens to be present (and possibly mislabeled) must not stop the plot.
             config.pop("groups", None)
-    stats_cfg = dict(config.get("statistics") or {})
+    stats_cfg = statistics_settings(config)
     if include_tomograms:
         stats_cfg["include_tomograms"] = (list(stats_cfg.get("include_tomograms") or [])
                                           + list(include_tomograms))
@@ -215,16 +157,10 @@ def violin_cli(configfile, feature, statistic, classes, condition, group, bins, 
     except ValueError as exc:
         raise click.ClickException(str(exc))
     clauses = parse_filters(list(stats_cfg.get("filters") or []) + list(filters))
-    if classes:
-        unknown = [c for c in classes if c not in ds.labels]
-        if unknown:
-            raise click.ClickException(f"--class {unknown} not among the classes {ds.labels}")
-        used = list(dict.fromkeys(classes))
-    else:
-        used = [lab for lab in ds.labels if feature in ds.columns(lab)
-                and not explain_missing(ds, feature, lab, clauses)]
-    if not used:
-        raise click.ClickException(explain_missing_anywhere(ds, feature, clauses))
+    try:
+        used = classes_with_feature(ds, feature, clauses, classes)
+    except ValueError as exc:
+        raise click.ClickException(str(exc))
     if test and len(used) < 2:
         click.echo(f"WARNING: --test needs at least 2 classes with '{feature}'; only found "
                    f"{used}. Plotting without tests.", err=True)
@@ -256,13 +192,9 @@ def violin_cli(configfile, feature, statistic, classes, condition, group, bins, 
         analysis["stars"] = test
     else:
         analysis.update(tests="none", stars="none")
-    study_cfg = {k: v for k, v in config.items()
-                 if k not in ("comparison", "analyses", "regions", "variograms")}
-    study_cfg["comparison"] = {"group": group, "correction": correction, "reps": reps,
-                               "seed": seed}
-    study_cfg["analyses"] = [analysis]
-    out_dir = output or os.path.join(os.path.dirname(os.path.abspath(configfile)),
-                                     f"violin_{feature}_{statistic}")
+    study_cfg = study_config(config, {"group": group, "correction": correction,
+                                      "reps": reps, "seed": seed}, [analysis])
+    out_dir = output or os.path.join(config_dir(configfile), f"violin_{feature}_{statistic}")
     try:
         study = prepare_study(study_cfg, configfile, output=out_dir, ds=ds, verbose=False,
                               require_group=condition is not None,

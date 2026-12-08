@@ -123,7 +123,7 @@ import click
 import numpy as np
 import pandas as pd
 
-from .config_utils import load_config
+from .config_utils import load_config, require_analysis_keys, statistics_settings
 
 # Okabe-Ito, colorblind-safe; used for conditions without an explicit color.
 _PALETTE = ["#D55E00", "#0072B2", "#009E73", "#CC79A7", "#E69F00", "#56B4E9",
@@ -277,6 +277,14 @@ def _drop_unselected(rows, tests, kind):
 # is robust to long tails; `peak` (the histogram mode) stays available.
 DEFAULT_STATISTIC = "median"
 
+def _star_test(analysis, comparison):
+    """(stars choice, the test that draws them) for this analysis, or (choice, None)."""
+    choice = analysis.get("stars", comparison.get("stars", "none"))
+    if choice in (None, "none", False):
+        return choice, None
+    return choice, _STAR_TEST[choice][1 if is_paired(analysis) else 0]
+
+
 def star_column(analysis, comparison):
     """The tests.csv star column to draw on this analysis's violin, or None for no stars.
 
@@ -285,19 +293,15 @@ def star_column(analysis, comparison):
     analyses; `ttest` draws Welch / paired t-test stars. Stars always come from the
     per-tomogram summary test (what the violin shows) and its corrected p-value.
     """
-    choice = analysis.get("stars", comparison.get("stars", "none"))
-    if choice in (None, "none", False):
-        return None
-    test = _STAR_TEST[choice][1 if is_paired(analysis) else 0]
-    return _TEST_COLUMNS[test] + "stars"
+    test = _star_test(analysis, comparison)[1]
+    return _TEST_COLUMNS[test] + "stars" if test else None
 
 
 def check_stars_against_tests(analysis, comparison):
     """Error message if this analysis's stars would come from a test it does not run."""
-    choice = analysis.get("stars", comparison.get("stars", "none"))
-    if choice in (None, "none", False):
+    choice, test = _star_test(analysis, comparison)
+    if test is None:
         return None
-    test = _STAR_TEST[choice][1 if is_paired(analysis) else 0]
     tests = selected_tests(analysis, comparison)
     if test not in tests:
         return (f"analysis {analysis['name']!r}: stars `{choice}` come from the {test} test, "
@@ -357,12 +361,9 @@ def check_regions(regions):
         if not isinstance(body, dict):
             problems.append(f"{where} must be a mapping of class / filters")
             continue
-        msgs = unknown_keys(body, REGION_KEYS, where)
-        for m in msgs:
-            if "`condition`" in m.split(" in ")[0]:
-                m += (" (Regions say where on the membrane; choose the condition in each "
-                      "analysis or subset.)")
-            problems.append(m)
+        problems += unknown_keys(body, REGION_KEYS, where, hints={
+            "condition": "Regions say where on the membrane; choose the condition in each "
+                         "analysis or subset."})
         if not body.get("class"):
             problems.append(f"{where} has no `class`")
         try:
@@ -462,13 +463,13 @@ def check_settings(comparison, analyses, statistics=None, regions=None):
         if "subsets" in a:
             problems += unknown_keys(a, SUBSETS_ANALYSIS_KEYS, f"analysis `{name}`")
             continue
-        allowed = CLASS_ANALYSIS_KEYS if kind == "classes" else CONDITION_ANALYSIS_KEYS
-        for msg in unknown_keys(a, allowed, f"analysis `{name}`"):
-            if kind != "classes" and "`classes`" in msg.split(" in ")[0]:
-                msg += " (To compare membrane classes, add `compare: classes`.)"
-            elif kind == "classes" and "`class`" in msg.split(" in ")[0]:
-                msg += " (A `compare: classes` analysis lists `classes: [A, B]`.)"
-            problems.append(msg)
+        if kind == "classes":
+            allowed = CLASS_ANALYSIS_KEYS
+            hints = {"class": "A `compare: classes` analysis lists `classes: [A, B]`."}
+        else:
+            allowed = CONDITION_ANALYSIS_KEYS
+            hints = {"classes": "To compare membrane classes, add `compare: classes`."}
+        problems += unknown_keys(a, allowed, f"analysis `{name}`", hints=hints)
     return problems
 
 
@@ -517,6 +518,17 @@ def check_regions_against_data(ds, regions, base_filters=None):
     return problems
 
 
+def _check_pairs(where, pairs, reference, names, among):
+    """Raise if a `pairs` entry or the `reference` is not among `names` (described in
+    messages as `among`, e.g. "its classes ['OMM', 'IMM']")."""
+    if reference is not None and reference not in names:
+        raise ValueError(f"{where}: reference {reference!r} is not one of {among}")
+    for pair in pairs or []:
+        if not isinstance(pair, (list, tuple)) or len(pair) != 2 \
+                or any(p not in names for p in pair):
+            raise ValueError(f"{where}: pairs entry {pair} must name two of {among}")
+
+
 def validate_analyses(analyses):
     """Check required fields and duplicate names up front, before any data is loaded."""
     from .morphometrics_stats import SUMMARY_STATISTICS as STATISTICS
@@ -549,23 +561,13 @@ def validate_analyses(analyses):
             if not isinstance(classes, (list, tuple)) or len(set(classes)) < least:
                 raise ValueError(f"analysis {a['name']!r}: `classes` must list at least "
                                  "two different membrane classes")
-            for pair in a.get("pairs") or []:
-                if len(pair) != 2 or any(c not in classes for c in pair):
-                    raise ValueError(f"analysis {a['name']!r}: pairs entry {pair} must "
-                                     f"name two of its classes {list(classes)}")
-            if a.get("reference") is not None and a["reference"] not in classes:
-                raise ValueError(f"analysis {a['name']!r}: reference {a['reference']!r} "
-                                 f"is not one of its classes {list(classes)}")
+            _check_pairs(f"analysis {a['name']!r}", a.get("pairs"), a.get("reference"),
+                         classes, f"its classes {list(classes)}")
         if a.get("subsets") is not None:
             plan = resolve_subsets(a)                  # raises with the reason
             names = plan.names()
-            for pair in a.get("pairs") or []:
-                if len(pair) != 2 or any(n not in names for n in pair):
-                    raise ValueError(f"analysis {a['name']!r}: pairs entry {pair} must "
-                                     f"name two of its subsets {names}")
-            if a.get("reference") is not None and a["reference"] not in names:
-                raise ValueError(f"analysis {a['name']!r}: reference {a['reference']!r} "
-                                 f"is not one of its subsets {names}")
+            _check_pairs(f"analysis {a['name']!r}", a.get("pairs"), a.get("reference"),
+                         names, f"its subsets {names}")
             for sub in plan.subsets:
                 parse_filters(sub["filters"])
         if a["name"] in seen:
@@ -879,17 +881,50 @@ def _clustering(values, strata, name, log):
             "design_effect": deff, "n_effective": n_eff}
 
 
+def _rgba(color, alpha):
+    """A color as an RGBA list (the plotting helpers index colors as color[:3])."""
+    from matplotlib.colors import to_rgba
+    return list(to_rgba(color, alpha=alpha))
+
+
+def _plot_pooled_hist(run, analysis, title, series, labels, colors, colors_light=None):
+    """`<name>_hist.svg`: the area-weighted pooled distribution of each series, where a
+    series is a list of (values, areas) per unit. Drawn only with plots and a `range`."""
+    from .morphometrics_stats import histogram
+    rng = analysis.get("range")
+    if not (run.plots and rng):
+        return
+    hist_data, hist_areas = [], []
+    for units in series:
+        hist_data.append(np.concatenate([v for v, _a in units]))
+        a = np.concatenate([a for _v, a in units])
+        hist_areas.append(a / a.sum())
+    histogram(hist_data, hist_areas, labels, title=title,
+              xlabel=analysis.get("xlabel", analysis["feature"]),
+              filename=os.path.join(run.output_dir, f"{analysis['name']}_hist.svg"),
+              bins=100, range=rng, custom_colors=colors,
+              custom_colors_light=colors_light or [c[:3] + [0.3] for c in colors])
+
+
+def _log_pooled(log, row, a, b, how, dist, correction, extra=""):
+    """One log line for a pooled-distribution permutation row."""
+    log(f"  {row[a]} vs {row[b]} ({how}): "
+        f"{_DIST_LABEL[dist]}={row[dist]:{'.3f' if dist == 'ks' else '.3g'}}  "
+        f"p={row['p_permutation']:.4f}{_adj_phrase(row, correction)} "
+        f"(floor {row['p_floor']:.3g}{', exact' if row['exact'] else ''}){extra}"
+        + ("  <-- AT FLOOR: needs more tomograms" if row["at_floor"] else ""))
+
+
 def _unpaired_subset_tests(run, analysis, present, pairs, data, summaries, stratum_of,
                            describe_pair, violin_job, colors, condition, tests, unit_word,
                            dist):
     """`paired: false`: test subsets of the same tomograms as independent groups."""
-    from .morphometrics_stats import apply_correction, histogram, pairwise_tests
+    from .morphometrics_stats import apply_correction, pairwise_tests
     from .spatial_stats import permutation_test
 
     log, name, feature = run.log, analysis["name"], analysis["feature"]
     correction = run.analysis_correction
     stat = analysis.get("statistic", DEFAULT_STATISTIC)
-    rng = analysis.get("range")
     wanted_set = {frozenset(p) for p in pairs}
     summary_tests = []
     if tests:
@@ -915,18 +950,8 @@ def _unpaired_subset_tests(run, analysis, present, pairs, data, summaries, strat
         log("  (distribution-level permutation skipped: not in this analysis's `tests`)")
         return test_rows
 
-    if run.plots and rng:
-        hist_data, hist_areas = [], []
-        for n in present:
-            v = np.concatenate([x[0] for x in data[n].values()])
-            a = np.concatenate([x[1] for x in data[n].values()])
-            hist_data.append(v)
-            hist_areas.append(a / a.sum())
-        histogram(hist_data, hist_areas, present, title=analysis.get("title", name),
-                  xlabel=analysis.get("xlabel", feature),
-                  filename=os.path.join(run.output_dir, f"{name}_hist.svg"), bins=100,
-                  range=rng, custom_colors=colors,
-                  custom_colors_light=[c[:3] + [0.3] for c in colors])
+    _plot_pooled_hist(run, analysis, analysis.get("title", name),
+                      [list(data[n].values()) for n in present], present, colors)
 
     ci_stat = analysis.get("ci_statistic", "mean")
     perm_rows = []
@@ -954,10 +979,7 @@ def _unpaired_subset_tests(run, analysis, present, pairs, data, summaries, strat
     if correction and perm_rows:
         apply_correction(perm_rows, correction, pcols=("p_permutation",))
     for row in perm_rows:
-        log(f"  {row['subset_a']} vs {row['subset_b']} (pooled, unpaired): "
-            f"{_DIST_LABEL[dist]}={row[dist]:{'.3f' if dist == 'ks' else '.3g'}}  "
-            f"p={row['p_permutation']:.4f}{_adj_phrase(row, correction)} "
-            f"(floor {row['p_floor']:.3g}{', exact' if row['exact'] else ''})")
+        _log_pooled(log, row, "subset_a", "subset_b", "pooled, unpaired", dist, correction)
         test_rows.append(row)
     return test_rows
 
@@ -978,11 +1000,8 @@ def _run_paired_analysis(run, analysis, plan):
     Returns (summary_rows, test_rows); with a batch-wide correction the p-values are
     left unadjusted here.
     """
-    from matplotlib.colors import to_rgba
-
     from . import surface_filters as sf
-    from .morphometrics_stats import summary_statistic
-    from .morphometrics_stats import apply_correction, histogram, paired_tests
+    from .morphometrics_stats import apply_correction, paired_tests, summary_statistic
     from .spatial_stats import paired_permutation_test
 
     ds, log, group = run.ds, run.log, run.group
@@ -1058,7 +1077,7 @@ def _run_paired_analysis(run, analysis, plan):
     summaries = {n: {t: summary_statistic(v, a, stat, bins=bins, bin_range=peak_range)
                      for t, (v, a) in data[n].items()} for n in present}
     palette = analysis.get("colors") or {}
-    colors = [list(to_rgba(palette.get(n, _PALETTE[i % len(_PALETTE)]), alpha=0.9))
+    colors = [_rgba(palette.get(n, _PALETTE[i % len(_PALETTE)]), 0.9)
               for i, n in enumerate(present)]
     violin_job = None
     if run.plots:
@@ -1089,13 +1108,7 @@ def _run_paired_analysis(run, analysis, plan):
                                            described[n], condition or "all", n, None,
                                            stat, value))
 
-    if analysis.get("pairs"):
-        pairs = [tuple(p) for p in analysis["pairs"] if p[0] in present and p[1] in present]
-    elif analysis.get("reference") in present:
-        ref = analysis["reference"]
-        pairs = [(ref, n) for n in present if n != ref]
-    else:
-        pairs = list(combinations(present, 2))
+    pairs = _pairs(analysis, present, analysis.get("reference"))
 
     def describe_pair(row, a, b):
         """subset_a/subset_b first, then each side's class and filter."""
@@ -1146,18 +1159,8 @@ def _run_paired_analysis(run, analysis, plan):
             "per-tomogram summary, not the pooled distribution)")
         return summary_rows, test_rows
 
-    if run.plots and rng:
-        hist_data, hist_areas = [], []
-        for n in present:
-            v = np.concatenate([x[0] for x in data[n].values()])
-            a = np.concatenate([x[1] for x in data[n].values()])
-            hist_data.append(v)
-            hist_areas.append(a / a.sum())
-        histogram(hist_data, hist_areas, present, title=title,
-                  xlabel=analysis.get("xlabel", feature),
-                  filename=os.path.join(run.output_dir, f"{name}_hist.svg"), bins=100,
-                  range=rng, custom_colors=colors,
-                  custom_colors_light=[c[:3] + [0.3] for c in colors])
+    _plot_pooled_hist(run, analysis, title, [list(data[n].values()) for n in present],
+                      present, colors)
 
     perm_rows = []
     for na, nb in pairs:
@@ -1185,22 +1188,18 @@ def _run_paired_analysis(run, analysis, plan):
         _put_ci(row, "a", cis[na])
         _put_ci(row, "b", cis[nb])
         if len(common) >= 2:
-            from scipy.stats import t as t_dist
+            from .spatial_stats import t_interval
             d = np.array(cis[na]["unit_values"]) - np.array(cis[nb]["unit_values"])
-            half = t_dist.ppf(0.95, len(d) - 1) * d.std(ddof=1) / np.sqrt(len(d))
-            row.update(diff=float(d.mean()), diff_ci_low=float(d.mean() - half),
-                       diff_ci_high=float(d.mean() + half))
+            diff, low, high = t_interval(d, 0.90)
+            row.update(diff=diff, diff_ci_low=float(low), diff_ci_high=float(high))
         perm_rows.append(row)
     if correction and perm_rows:
         apply_correction(perm_rows, correction, pcols=("p_permutation",))
     for row in perm_rows:
         diff = (f"; {ci_stat} diff {row['diff']:.4g} [{row['diff_ci_low']:.4g}, "
                 f"{row['diff_ci_high']:.4g}]" if "diff" in row else "")
-        log(f"  {row['subset_a']} vs {row['subset_b']} (pooled, paired): "
-            f"{_DIST_LABEL[dist]}={row[dist]:{'.3f' if dist == 'ks' else '.3g'}}  "
-            f"p={row['p_permutation']:.4f}{_adj_phrase(row, correction)} "
-            f"(floor {row['p_floor']:.3g}{', exact' if row['exact'] else ''}){diff}"
-            + ("  <-- AT FLOOR: needs more tomograms" if row["at_floor"] else ""))
+        _log_pooled(log, row, "subset_a", "subset_b", "pooled, paired", dist, correction,
+                    diff)
         test_rows.append(row)
     if run.plots:
         import matplotlib.pyplot as plt
@@ -1215,11 +1214,8 @@ def _run_condition_analysis(run, analysis, plan):
     (Mann-Whitney / Welch / KS on per-unit summaries) and the pooled test permutes the
     condition label across tomograms. Returns (summary_rows, test_rows).
     """
-    from matplotlib.colors import to_rgba
-
     from . import surface_filters as sf
-    from .morphometrics_stats import summary_statistic
-    from .morphometrics_stats import apply_correction, histogram, pairwise_tests
+    from .morphometrics_stats import apply_correction, pairwise_tests, summary_statistic
     from .spatial_stats import permutation_test
 
     ds, log, group, comparison = run.ds, run.log, run.group, run.comparison
@@ -1258,8 +1254,8 @@ def _run_condition_analysis(run, analysis, plan):
         hexes = [palette.get(x["name"], run_color.get(x["condition"],
                                                       _PALETTE[i % len(_PALETTE)]))
                  for i, x in enumerate(subs)]
-        colors = [list(to_rgba(h, alpha=0.9)) for h in hexes]
-        colors_light = [list(to_rgba(h, alpha=0.3)) for h in hexes]
+        colors = [_rgba(h, 0.9) for h in hexes]
+        colors_light = [_rgba(h, 0.3) for h in hexes]
         reference = to_cond.get(analysis.get("reference"))
         comp = {k: v for k, v in comparison.items()
                 if k not in ("pairs", "reference", "separator_after")}
@@ -1438,19 +1434,11 @@ def _run_condition_analysis(run, analysis, plan):
                     "distribution)"))
         return summary_rows, test_rows
 
-    if run.plots and rng:
-        hist_data, hist_areas = [], []
-        for n in present:
-            sel = [i for i, c in enumerate(conds) if c == n]
-            hist_data.append(np.concatenate([values[i] for i in sel]))
-            pooled_area = np.concatenate([areas[i] for i in sel])
-            hist_areas.append(pooled_area / pooled_area.sum())
-        histogram(hist_data, hist_areas, [shorts[i] for i in idx], title=title,
-                  xlabel=analysis.get("xlabel", feature),
-                  filename=os.path.join(run.output_dir, f"{name}_hist.svg"),
-                  bins=100, range=rng,
-                  custom_colors=[colors[i] for i in idx],
-                  custom_colors_light=[colors_light[i] for i in idx])
+    _plot_pooled_hist(run, analysis, title,
+                      [[(values[i], areas[i]) for i, c in enumerate(conds) if c == n]
+                       for n in present],
+                      [shorts[i] for i in idx], [colors[i] for i in idx],
+                      [colors_light[i] for i in idx])
 
     ci_stat = analysis.get("ci_statistic", "mean")
     perm_rows = []
@@ -1486,11 +1474,7 @@ def _run_condition_analysis(run, analysis, plan):
     if correction:
         apply_correction([r for r, _ in perm_rows], correction, pcols=("p_permutation",))
     for row, cis in perm_rows:
-        log(f"  {row['condition_a']} vs {row['condition_b']} (pooled): "
-            f"{_DIST_LABEL[dist]}={row[dist]:{'.3f' if dist == 'ks' else '.3g'}}  "
-            f"p={row['p_permutation']:.4f}{_adj_phrase(row, correction)} "
-            f"(floor {row['p_floor']:.3g}{', exact' if row['exact'] else ''})"
-            + ("  <-- AT FLOOR: needs more tomograms" if row["at_floor"] else ""))
+        _log_pooled(log, row, "condition_a", "condition_b", "pooled", dist, correction)
         for n in (row["condition_a"], row["condition_b"]):
             ci = cis[n]
             log(f"      {ci_stat} {n}: "
@@ -1520,8 +1504,6 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
     """
     if correction_family not in ("analysis", "batch"):
         raise ValueError("correction_family must be 'analysis' or 'batch'")
-    from matplotlib.colors import to_rgba
-
     from .morphometrics_stats import apply_correction
 
     group = comparison.get("group", "condition")
@@ -1541,8 +1523,8 @@ def run_batch(ds, comparison, analyses, output_dir, only=None, conditions=None,
         min_triangles=min_triangles, min_area=min_area,
         names=run_names, shorts=[c["short"] for c in conds_cfg],
         # The plotting helpers index colors as sequences (color[:3]), so hand them RGBA.
-        colors=[list(to_rgba(c["color"], alpha=0.9)) for c in conds_cfg],
-        colors_light=[list(to_rgba(c["color"], alpha=0.3)) for c in conds_cfg],
+        colors=[_rgba(c["color"], 0.9) for c in conds_cfg],
+        colors_light=[_rgba(c["color"], 0.3) for c in conds_cfg],
         reference=run_reference)
 
     os.makedirs(output_dir, exist_ok=True)
@@ -1648,6 +1630,24 @@ class Study:
         return result
 
 
+def study_config(config, comparison, analyses):
+    """A one-off study for a front end (`compare`, `violin`): `config`'s data settings
+    with this `comparison` and these `analyses` in place of any study it defines."""
+    out = {k: v for k, v in config.items()
+           if k not in ("comparison", "analyses", "regions", "variograms")}
+    out.update(comparison=comparison, analyses=analyses)
+    return out
+
+
+def study_output_dir(config, configfile, output=None):
+    """Where a study writes: `output`, else <config dir>/<comparison.output or
+    compare_batch>."""
+    from .config_utils import config_dir
+    return output or os.path.join(config_dir(configfile),
+                                  (config.get("comparison") or {}).get("output")
+                                  or "compare_batch")
+
+
 def prepare_study(config, configfile, only=(), conditions=(), reps=None, seed=None,
                   correction=None, correction_family=None, output=None, ds=None,
                   verbose=True, require_group=True, report_title="compare_batch report"):
@@ -1680,9 +1680,7 @@ def prepare_study(config, configfile, only=(), conditions=(), reps=None, seed=No
         unknown = sorted(set(only) - {a["name"] for a in analyses} - set(variogram_names))
         if unknown:
             raise ValueError(f"--only: no analyses named {unknown}")
-    if not config.get("datasets"):
-        from .config_utils import require_keys
-        require_keys(config, ("seg_dir", "work_dir", "segmentation_values"), configfile)
+    require_analysis_keys(config, configfile)
 
     if ds is None:
         if verbose:
@@ -1713,33 +1711,22 @@ def prepare_study(config, configfile, only=(), conditions=(), reps=None, seed=No
         if not _group_buckets(ds, wg):
             raise ValueError("within: " + _missing_group_message(ds, wg))
     for a in analyses:
-        if a.get("within") and resolve_subsets(a).kind == "paired":
+        plan = resolve_subsets(a)
+        if a.get("within") and plan.kind == "paired":
             raise ValueError(
                 f"analysis {a['name']!r}: `within` does not apply to a paired (class / "
                 "region) comparison, which already looks inside one condition. Use "
                 "`condition:` to choose it.")
-        if resolve_subsets(a).kind == "conditions":
-            if a.get("reference") is not None and a["reference"] not in names:
-                raise ValueError(
-                    f"analysis {a['name']!r}: reference {a['reference']!r} is not one of "
-                    f"the conditions {sorted(names)}")
-            for pair in a.get("pairs") or []:
-                if not isinstance(pair, (list, tuple)) or len(pair) != 2 \
-                        or any(p not in names for p in pair):
-                    raise ValueError(
-                        f"analysis {a['name']!r}: pairs entry {pair} must name two of the "
-                        f"conditions {sorted(names)}")
-        for sub in resolve_subsets(a).subsets:
+        if plan.kind == "conditions":
+            _check_pairs(f"analysis {a['name']!r}", a.get("pairs"), a.get("reference"),
+                         names, f"the conditions {sorted(names)}")
+        # (A class analysis's `condition` is copied onto each of its subsets.)
+        for sub in plan.subsets:
             if sub["condition"] is not None and sub["condition"] not in buckets:
                 raise ValueError(
                     f"analysis {a['name']!r}, subset {sub['name']!r}: condition "
                     f"{sub['condition']!r} is not a bucket of group '{group}' "
                     f"(buckets: {buckets}).")
-        if a.get("compare") == "classes" and a.get("condition") is not None \
-                and a["condition"] not in buckets:
-            raise ValueError(
-                f"analysis {a['name']!r}: condition {a['condition']!r} is not a bucket of "
-                f"group '{group}' (buckets: {buckets}).")
     if conditions:
         bad = sorted(set(conditions) - {c["name"] for c in comparison["_conditions"]})
         if bad:
@@ -1762,10 +1749,8 @@ def prepare_study(config, configfile, only=(), conditions=(), reps=None, seed=No
     if fam not in ("analysis", "batch"):
         raise ValueError("comparison.correction_family must be analysis or batch")
 
-    stats_cfg = config.get("statistics", {}) or {}
-    if not isinstance(stats_cfg, dict):
-        stats_cfg = {}
-    base_filters = stats_cfg.get("filters", [])
+    stats_cfg = statistics_settings(config)
+    base_filters = list(stats_cfg.get("filters") or [])
     wanted = [a for a in analyses if not only or a["name"] in only]
     problems = check_regions_against_data(ds, regions, base_filters)
     if problems:
@@ -1773,8 +1758,7 @@ def prepare_study(config, configfile, only=(), conditions=(), reps=None, seed=No
     problems = check_against_data(ds, wanted, base_filters)
     if problems:
         raise ValueError("\n  ".join(["these analyses would find no data:"] + problems))
-    config_dir = os.path.dirname(os.path.abspath(configfile))
-    out_dir = output or os.path.join(config_dir, comparison.get("output") or "compare_batch")
+    out_dir = study_output_dir(config, configfile, output)
     return Study(config=config, configfile=configfile, ds=ds, comparison=comparison,
                  analyses=analyses, regions=regions, base_filters=base_filters,
                  only=set(only) or None, conditions=list(conditions) or None,
