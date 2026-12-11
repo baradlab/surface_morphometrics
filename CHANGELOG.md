@@ -298,6 +298,60 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
     `thickness_measurements` fallback in `sample_density` (`load_config` already handles
     that legacy setting).
 
+- One density-profile normalization everywhere: profiles are averaged first, then
+  inverted, shifted and scaled (`_thickness_worker.normalize_profile`,
+  `neighborhood_profile`, `global_profile`).
+  - **Thickness:** already worked this way and is unchanged. One difference: the
+    surface average now skips linescans that left the tomogram rather than averaging
+    whatever samples they have, and the plotting copies skip them too.
+  - **Refinement:** used to normalize each profile before averaging. That covered the
+    per-triangle Gaussian offsets, the xcorr reference, the global centering fit, and
+    the before/after average profiles in the diagnostics.
+  - **Why:** normalizing each noisy linescan first (subtracting its own minimum, a
+    noise extreme, then rescaling) flattened the average: leaflet heights came out about
+    2.5× lower.
+  - **Effect on two test membranes:**
+    - Split-half precision of the offsets improves by 5–14%.
+    - Recovery of a known injected shift is unchanged.
+    - Per-triangle offsets move by a median of about 0.02 nm (about 0.01 nm after the
+      25 nm offset smoothing).
+    - The diagnostic average profiles show taller peaks.
+- Profiles are normalized per nm, so fitted peak heights no longer depend on the
+  sample spacing.
+  - **Before:** at 0.5 nm spacing, the global fit's leaflet heights sat on the fit's
+    0.04 upper bound and thickness read about 0.24 nm low.
+  - **Now:** IMM matches its 0.25 nm result to within 0.01 nm.
+  - Default runs (0.25 nm spacing) are bit-for-bit unchanged.
+  - Heights still depend on `scan_range`, which sets how much baseline the profile
+    includes.
+- One bilayer fit and one acceptance rule everywhere (`_thickness_worker.fit_bilayer`).
+  - **The rule:** a bilayer whose two leaflets are visible is accepted on R² > 0.6 and
+    a 2–7 nm thickness. A locally merged one is accepted only through the global
+    prior's recovery tier.
+  - **Global average:** the prior and the reported `average_width` are now one fit
+    under one gate. Previously the prior had no R² or thickness check, so a surface
+    could get a prior from a poor fit while its reported width was NaN.
+  - **Minimum points:** bilayer fits need at least 7 window points (the model has 6
+    parameters). Refinement used to accept 5; those triangles now get their position
+    from the single-Gaussian fallback.
+  - **Refinement's final thickness readout** now uses the same algorithm, prior and
+    averaging radius (`thickness_measurements: average_radius`) as `measure_thickness`,
+    so the two numbers agree. Resolved and recovered triangles are reported
+    separately: the resolved count still shows whether refinement sharpened the
+    bilayer, and the summary histogram shades recovered triangles.
+  - **Refinement diagnostics** fit the average profile with this shared fit instead of
+    the old separate-width model. The convergence plot shows the leaflet width and
+    thickness, and the stats CSV has `avg_profile_width` instead of
+    `avg_profile_sigma1/2`.
+- Every worker pool goes through `parallel.run_chunks`:
+  - It uses spawned workers. `measure_thickness` used to fork on Linux, which can
+    deadlock once graph-tool/OpenMP is loaded, and spawn on macOS.
+  - The config's `cores` is respected everywhere. `measure_thickness` used every CPU.
+  - Large arrays are shared through a memory-mapped temporary file rather than
+    copied into each worker. On IMM this took plain spawn from 92 s to 72 s (fork:
+    about 60 s).
+  - Results are identical.
+
 ### Removed
 - Unused code:
   - `morphometrics_stats.scatter_regression`;
@@ -310,7 +364,11 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
   - `_thickness_worker.init_worker`'s never-used `raw_average` / `rolling_xcorr`
     options;
   - `feature_violin.collect_feature` (use `Dataset.collect_feature`);
-  - `surface_selection.describe_selection`.
+  - `surface_selection.describe_selection`;
+  - superseded by the shared fitter: `measure_thickness.find_mins` (now
+    `_thickness_worker.bilayer_window`), `_thickness_worker.compute_thickness_chunk`
+    and `init_local_thickness_worker`, and `refine_mesh.compute_local_thicknesses_parallel`
+    (now `measure_local_thickness`).
 
 ### ⚠️ Breaking changes
 - Significance stars use the standard cutoffs by default: `*` p < 0.05, `**` p < 0.01,

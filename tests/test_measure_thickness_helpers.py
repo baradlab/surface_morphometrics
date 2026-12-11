@@ -4,15 +4,14 @@ import numpy as np
 from surface_morphometrics import measure_thickness as mt
 
 
-def test_find_mins_locates_left_and_right_minima():
+def test_bilayer_window_spans_the_two_minima():
+    from surface_morphometrics._thickness_worker import bilayer_window
     x = np.linspace(-10, 10, 41)
-    # two wells: minima near -5 and +5
+    # two wells: minima near -5 and +5; the window runs between them, trimmed by 2
     y = -np.exp(-(x + 5) ** 2) - np.exp(-(x - 5) ** 2) + 1.0
-    left, right, _ = mt.find_mins(y)
-    mid = len(y) // 2
-    assert left < mid <= right
-    assert abs(x[left] - (-5)) < 1.0
-    assert abs(x[right] - 5) < 1.0
+    a, b = bilayer_window(x, y)
+    assert abs(a[0] - (-5 + 2 * 0.5)) < 1.0 and abs(a[-1] - (5 - 3 * 0.5)) < 1.0
+    np.testing.assert_array_equal(b, y[np.searchsorted(x, a)])
 
 
 def test_monogaussian_and_dual_gaussian():

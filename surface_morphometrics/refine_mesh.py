@@ -29,7 +29,6 @@ import sys
 
 import numpy as np
 import pandas as pd
-import scipy.optimize as opt
 from scipy import spatial
 from glob import glob
 from pathlib import Path
@@ -38,7 +37,6 @@ import click
 from .config_utils import DEFAULTS, load_config
 from .surface_files import graphs_for_tomogram, tomo_bases_in
 import vtk
-import multiprocessing as mp
 
 from pycurv import TriangleGraph
 from pycurv import pycurv_io as io
@@ -47,68 +45,75 @@ from tqdm import tqdm
 from matplotlib import pyplot as plt
 
 from .sample_density import load_mrc, sample_density_single
-from .measure_thickness import dual_gaussian
-from ._thickness_worker import (init_worker, fit_triangle_chunk_offsets,
-                               init_local_thickness_worker, compute_thickness_chunk,
-                               _dual_gaussian_shared_width,
-                               _seed_bilayer_center, _symmetric_fit_window,
-                               radius_neighbors, MIN_THICKNESS, MAX_THICKNESS)
+from .parallel import run_chunks, worker_count
+from ._thickness_worker import (init_worker, fit_triangle_chunk, fit_triangle_chunk_offsets,
+                               fit_global_bilayer, global_profile, neighborhood_profile,
+                               radius_neighbors)
 # NOTE: curvature.run_pycurv is invoked in a subprocess (see run_pycurv_refinement),
 # not imported here, so pycurv runs in a clean process rather than inheriting this
 # one's memory state.
 
 
-def compute_local_thicknesses_parallel(value_array, xyz, x_positions, average_radius, n_workers=None):
+def measure_local_thickness(value_array, xyz, x_positions, average_radius, cores=None):
+    """Per-triangle thickness exactly as ``measure_thickness`` computes it.
+
+    The whole-surface average is fitted once (one acceptance rule); an accepted
+    resolved fit seeds every triangle and enables the recovery tier for locally merged
+    bilayers. Pass the thickness averaging radius (``thickness_measurements:
+    average_radius``) so the result matches what ``measure_thickness`` will report.
+
+    Returns ``(thickness, recovered)``: thickness per triangle (NaN where no bilayer
+    was accepted) and a boolean array marking thicknesses that came from the recovery
+    tier (lower confidence, read slightly thin) rather than a resolved bilayer.
     """
-    Compute local thickness for all triangles using parallel processing.
-
-    Parameters
-    ----------
-    value_array : np.ndarray
-        Density sampling data (n_triangles x n_samples)
-    xyz : np.ndarray
-        Triangle center coordinates (n_triangles, 3)
-    x_positions : np.ndarray
-        Sample positions along normal vectors
-    average_radius : float
-        Radius for local averaging
-    n_workers : int or None
-        Number of worker processes (None = use all CPUs)
-
-    Returns
-    -------
-    np.ndarray
-        Array of thickness values (np.nan for failed fits)
-    """
-    num_triangles = len(value_array)
-
-    # Batch query all neighbors
+    from .measure_thickness import _global_fit
+    _, prior, _ = _global_fit(value_array, x_positions)
     distances, neighbors = radius_neighbors(xyz, average_radius)
+    results = run_chunks(fit_triangle_chunk, len(value_array), init_worker,
+                         (value_array, distances, neighbors, x_positions,
+                          False, None, False, prior),
+                         cores=cores, progress="  Measuring local thickness")
+    thickness = np.array([r[0] for r in results], dtype=float)
+    recovered = np.array([r[3] for r in results], dtype=bool) & np.isfinite(thickness)
+    return thickness, recovered
 
-    # Set up multiprocessing
-    ctx = mp.get_context('spawn')
-    if n_workers is None:
-        n_workers = ctx.cpu_count()
 
-    # Create chunks
-    chunk_size = max(100, num_triangles // (n_workers * 4))
-    chunks = [list(range(i, min(i + chunk_size, num_triangles)))
-              for i in range(0, num_triangles, chunk_size)]
+def _profile_fit_summary(profile, x):
+    """(leaflet width, thickness) of an average profile under the shared bilayer fit
+    and acceptance rule, or NaNs when no resolved bilayer is accepted."""
+    fit = fit_global_bilayer(profile, x)
+    if fit is None or not fit.accepted:
+        return np.nan, np.nan
+    return fit.width, fit.thickness
 
-    # Run parallel computation
-    with ctx.Pool(n_workers, initializer=init_local_thickness_worker,
-                  initargs=(value_array, distances, neighbors, x_positions)) as pool:
-        chunk_results = list(tqdm(
-            pool.imap(compute_thickness_chunk, chunks),
-            total=len(chunks),
-            desc="  Computing local thicknesses"
-        ))
-        pool.close()
-        pool.join()
 
-    # Flatten results
-    thicknesses = np.array([t for chunk in chunk_results for t in chunk])
-    return thicknesses
+def thickness_summary(thickness, recovered):
+    """Stats for refinement's thickness readout: resolved and recovered counted apart,
+    so the resolved count still shows whether refinement sharpened the bilayer."""
+    ok = np.isfinite(thickness)
+    resolved = ok & ~recovered
+    t_all, t_res = thickness[ok], thickness[resolved]
+    return {
+        'local_thicknesses': t_all,
+        'local_recovered': recovered[ok],
+        'n_triangles': int(len(thickness)),
+        'n_resolved': int(resolved.sum()),
+        'n_recovered': int((ok & recovered).sum()),
+        'mean_thickness': float(np.mean(t_all)) if len(t_all) else np.nan,
+        'std_thickness': float(np.std(t_all)) if len(t_all) else np.nan,
+        'mean_thickness_resolved': float(np.mean(t_res)) if len(t_res) else np.nan,
+        'std_thickness_resolved': float(np.std(t_res)) if len(t_res) else np.nan,
+    }
+
+
+def print_thickness_summary(stats, label="Thickness"):
+    n = stats['n_triangles']
+    print(f"  {label}: resolved {stats['n_resolved']}/{n}, recovered "
+          f"{stats['n_recovered']}/{n}")
+    if not np.isnan(stats['mean_thickness_resolved']):
+        print(f"    mean (resolved) {stats['mean_thickness_resolved']:.3f} +/- "
+              f"{stats['std_thickness_resolved']:.3f} nm; mean (all) "
+              f"{stats['mean_thickness']:.3f} +/- {stats['std_thickness']:.3f} nm")
 
 
 def build_triangle_to_vertex_mapping(surf):
@@ -199,12 +204,7 @@ def compute_triangle_offsets(graph, sampling_data, x_positions, average_radius, 
     reference = None
     if use_xcorr:
         print("  Computing global average profile for cross-correlation...")
-        all_profiles = thickness_arr.copy() * -1
-        all_profiles = all_profiles - all_profiles.min(axis=1, keepdims=True)
-        row_sums = all_profiles.sum(axis=1, keepdims=True)
-        valid_rows = row_sums.flatten() > 0
-        all_profiles[valid_rows] = all_profiles[valid_rows] / (80/81 * row_sums[valid_rows])
-        reference = np.mean(all_profiles[valid_rows], axis=0)
+        reference = global_profile(thickness_arr, x_positions)
 
     # Batch KDTree query - query all points at once
     print(f"  Running batch KDTree query for {num_triangles} triangles...")
@@ -212,74 +212,29 @@ def compute_triangle_offsets(graph, sampling_data, x_positions, average_radius, 
 
     if use_xcorr:
         # Serial processing for xcorr - faster than multiprocessing for simple computation
-        from ._thickness_worker import _xcorr_offset, usable_profile_rows
+        from ._thickness_worker import _xcorr_offset
         print(f"  Computing offsets using cross-correlation (serial)...")
 
         results = []
         for i in tqdm(range(num_triangles), desc="  Computing offsets"):
-            # Get valid neighbors
-            valid_mask = distances[i] != np.inf
-            l = distances[i][valid_mask]
-            neighbors = neighbor_indices[i][valid_mask]
-
-            if len(neighbors) == 0:
+            # No usable neighbor (or a flat average) is marked as a failed fit
+            # (method 0) rather than a NaN offset, so the neighbor-interpolation stage
+            # fills it in from triangles that did fit.
+            dat = neighborhood_profile(thickness_arr, distances[i], neighbor_indices[i],
+                                       x_positions)
+            if dat is None or reference is None:
                 results.append((0, np.nan, np.nan, 0))
                 continue
-
-            # Drop neighbors whose linescan left the tomogram (NaN samples). Marking
-            # the triangle as a failed fit (method 0) rather than emitting a NaN
-            # offset lets the existing neighbor-interpolation stage fill it in from
-            # triangles that did fit, instead of moving this vertex nowhere useful.
-            inside = usable_profile_rows(thickness_arr[neighbors])
-            if not np.any(inside):
-                results.append((0, np.nan, np.nan, 0))
-                continue
-            l, neighbors = l[inside], neighbors[inside]
-
-            # Compute weighted average profile
-            weights = 1.0 / (1.0 + l)
-            dat = np.average(thickness_arr[neighbors], weights=weights, axis=0) * -1
-            dat = dat - dat.min()
-            dat_sum = dat.sum()
-
-            if dat_sum == 0:
-                results.append((0, np.nan, np.nan, 0))
-                continue
-
-            dat = dat / (80/81 * dat_sum)
 
             # Cross-correlation with reference
             offset = _xcorr_offset(dat, reference, x_positions)
             results.append((offset, np.nan, np.nan, 4))
     else:
-        # Parallel fitting using multiprocessing for Gaussian fitting
-        # Use spawn context explicitly to avoid conflicts with pycurv's multiprocessing
-        print(f"  Fitting gaussians using multiprocessing...")
-        ctx = mp.get_context('spawn')
-        if n_workers is None:
-            n_workers = ctx.cpu_count()
-        print(f"  Using {n_workers} worker processes")
-
-        # Create chunks of indices for each worker
-        chunk_size = max(100, num_triangles // (n_workers * 4))
-        chunks = [list(range(i, min(i + chunk_size, num_triangles)))
-                  for i in range(0, num_triangles, chunk_size)]
-
-        # Use initializer to share data once per worker
-        with ctx.Pool(n_workers, initializer=init_worker,
-                      initargs=(thickness_arr, distances, neighbor_indices, x_positions, monolayer,
-                                reference, use_xcorr, global_fit_params)) as pool:
-            chunk_results = list(tqdm(
-                pool.imap(fit_triangle_chunk_offsets, chunks),
-                total=len(chunks),
-                desc="  Computing offsets"
-            ))
-            pool.close()
-            pool.join()
-            pool.terminate()  # Ensure complete cleanup before pycurv runs
-
-        # Flatten results from chunks
-        results = [r for chunk in chunk_results for r in chunk]
+        print(f"  Fitting gaussians on {worker_count(n_workers)} worker processes...")
+        results = run_chunks(fit_triangle_chunk_offsets, num_triangles, init_worker,
+                             (thickness_arr, distances, neighbor_indices, x_positions,
+                              monolayer, reference, use_xcorr, global_fit_params),
+                             cores=n_workers, progress="  Computing offsets")
 
     offsets = np.array([r[0] for r in results])
     sigmas1 = np.array([r[1] for r in results])
@@ -801,7 +756,7 @@ def build_lightweight_graph(surf, output_gt_path):
 
 def finalize_surface_with_pycurv(surface_vtp, mrc_file, output_base, pixel_size,
                                  radius_hit, sample_spacing, scan_range, angstroms,
-                                 cores, average_radius, compute_thickness=True,
+                                 cores, thickness_radius, compute_thickness=True,
                                  interpolation="cubic"):
     """Run full pycurv on the final round of refinement to produce its curvature.
 
@@ -824,17 +779,19 @@ def finalize_surface_with_pycurv(surface_vtp, mrc_file, output_base, pixel_size,
         Tomogram, used only if compute_thickness is True.
     output_base : str
         Base path for the pycurv outputs (matches the final iteration).
+    thickness_radius : float
+        Averaging radius for the thickness readout (``thickness_measurements:
+        average_radius``), so it matches what ``measure_thickness`` will report.
     compute_thickness : bool
         If True, also measure the local thickness distribution on the finalized
-        surface (for the convergence histogram).
+        surface (for the convergence histogram), as ``measure_thickness`` would.
     interpolation : str
         Density sampling interpolation, "cubic" or "linear" (see sample_density).
 
     Returns
     -------
     dict
-        'graph_file', 'surface_file', and thickness stats
-        ('local_thicknesses', 'mean_thickness', 'std_thickness').
+        'graph_file', 'surface_file', and the thickness_summary() stats.
     """
     print("\n=== Final round of refinement: running pycurv ===")
     # pycurv runs in its own subprocess (see run_pycurv_refinement), so it no longer
@@ -846,13 +803,8 @@ def finalize_surface_with_pycurv(surface_vtp, mrc_file, output_base, pixel_size,
     graph_file, surface_file = run_pycurv_refinement(
         surface_vtp, output_base, pixel_size, radius_hit, cores)
 
-    result = {
-        'graph_file': graph_file,
-        'surface_file': surface_file,
-        'local_thicknesses': np.array([]),
-        'mean_thickness': np.nan,
-        'std_thickness': np.nan,
-    }
+    result = {'graph_file': graph_file, 'surface_file': surface_file,
+              **thickness_summary(np.array([]), np.array([], dtype=bool))}
 
     if compute_thickness:
         print("Computing local thickness distribution on the finalized surface...")
@@ -863,16 +815,13 @@ def finalize_surface_with_pycurv(surface_vtp, mrc_file, output_base, pixel_size,
         rtg = TriangleGraph()
         rtg.graph = load_graph(graph_file)
         refined_xyz = rtg.graph.vp.xyz.get_2d_array([0, 1, 2]).transpose()
-        local_thicknesses = compute_local_thicknesses_parallel(
-            refined_value_array, refined_xyz, refined_x_positions, average_radius,
-            n_workers=cores)
-        valid = local_thicknesses[~np.isnan(local_thicknesses)]
-        print(f"  Valid thickness measurements: {len(valid)}/{len(local_thicknesses)}")
-        result['local_thicknesses'] = valid
-        result['mean_thickness'] = np.mean(valid) if len(valid) > 0 else np.nan
-        result['std_thickness'] = np.std(valid) if len(valid) > 0 else np.nan
+        thickness, recovered = measure_local_thickness(
+            refined_value_array, refined_xyz, refined_x_positions, thickness_radius,
+            cores=cores)
+        result.update(thickness_summary(thickness, recovered))
+        print_thickness_summary(result)
         # Free the large density-sampling arrays / graph before returning.
-        del refined_value_array, refined_xyz, local_thicknesses, rtg
+        del refined_value_array, refined_xyz, thickness, recovered, rtg
         gc.collect()
 
     return result
@@ -979,51 +928,25 @@ def refine_mesh_iteration(graph_file, vtp_file, mrc_file, output_base, pixel_siz
     # average has far better SNR than any individual triangle profile, so the
     # midpoint estimate is much more reliable than the mean of per-triangle fits.
     global_center_offset = np.nan
-    global_sigma1 = np.nan
-    global_sigma2 = np.nan
     global_fit_params = None
     if not use_xcorr:
         print("Fitting dual Gaussian to global average profile for centering...")
-        all_profiles_raw = value_array * -1
-        all_profiles_raw = all_profiles_raw - all_profiles_raw.min(axis=1, keepdims=True)
-        row_sums_raw = all_profiles_raw.sum(axis=1, keepdims=True)
-        valid_raw = row_sums_raw.flatten() > 0
-        all_profiles_raw[valid_raw] /= (80 / 81 * row_sums_raw[valid_raw])
-        pre_disp_avg = np.mean(all_profiles_raw[valid_raw], axis=0)
-
-        try:
-            mid_g = len(pre_disp_avg) // 2
-            lm_g = np.argmin(pre_disp_avg[:mid_g])
-            rm_g = np.argmin(pre_disp_avg[mid_g:]) + mid_g
-            ag = x_positions[lm_g + 2:rm_g - 2]
-            bg = pre_disp_avg[lm_g + 2:rm_g - 2]
-            center_seed, half_seed, n_resolved = _seed_bilayer_center(ag, bg)
-            if len(ag) >= 7 and n_resolved >= 2:
-                # Center + half-separation parameterization keeps the two leaflet
-                # peaks apart so the global fit cannot collapse into one leaflet.
-                # Restrict the fit to a window around the seeded bilayer so distant
-                # density (adjacent membranes, CTF ringing) cannot pull the fit out.
-                agf, bgf = _symmetric_fit_window(ag, bg, center_seed, half_seed)
-                # Shared leaflet width: keeps asymmetric outer density from tilting
-                # the fit and shifting the bilayer center off the true midpoint.
-                p0g = [0.02, 0.02, 1.5, center_seed, half_seed, 0]
-                bounds_g = ([0.005, 0.005, 0.8, center_seed - 3.0, MIN_THICKNESS / 2.0, -1],
-                            [0.04,  0.04,  2.2, center_seed + 3.0, MAX_THICKNESS / 2.0,  1])
-                popt_g, _ = opt.curve_fit(_dual_gaussian_shared_width, agf, bgf, p0g, bounds=bounds_g)
-                center_g, half_g = popt_g[3], popt_g[4]
-                c1_g, c2_g = center_g - half_g, center_g + half_g
-                global_center_offset = center_g
-                global_sigma1 = popt_g[2]
-                global_sigma2 = popt_g[2]
-                global_fit_params = (c1_g, popt_g[2], c2_g, popt_g[2])
-                print(f"  Global avg profile: c1={c1_g:.3f} nm, c2={c2_g:.3f} nm, "
-                      f"center={global_center_offset:+.3f} nm, "
-                      f"thickness={2.0 * half_g:.3f} nm")
-            else:
-                print(f"  Global average bilayer not resolved (n_peaks={n_resolved}) "
-                      "or too few points; per-triangle fits will self-seed.")
-        except Exception as e:
-            print(f"  Global avg profile dual Gaussian fit failed: {e}")
+        # One fit, one acceptance rule (fit_global_bilayer): only an accepted resolved
+        # bilayer becomes the centering fallback and the per-triangle prior; a center
+        # from a fit that fails the gate is not one to pull triangles toward.
+        gfit = fit_global_bilayer(global_profile(value_array, x_positions), x_positions)
+        if gfit is not None and gfit.accepted:
+            global_fit_params = gfit.as_prior()
+            global_center_offset = gfit.center
+            print(f"  Global avg profile: c1={global_fit_params[0]:.3f} nm, "
+                  f"c2={global_fit_params[2]:.3f} nm, center={gfit.center:+.3f} nm, "
+                  f"thickness={gfit.thickness:.3f} nm")
+        elif gfit is not None:
+            print(f"  Global average bilayer fit rejected (R^2 {gfit.r2:.2f}, thickness "
+                  f"{gfit.thickness:.2f} nm); per-triangle fits will self-seed.")
+        else:
+            print("  Global average bilayer not resolved or too few points; "
+                  "per-triangle fits will self-seed.")
 
     # Compute triangle offsets from density profiles.
     # For Gaussian iterations: run per-triangle dual Gaussian fitting with the
@@ -1114,37 +1037,14 @@ def refine_mesh_iteration(graph_file, vtp_file, mrc_file, output_base, pixel_siz
     )
 
     # Compute global average profile from the refined surface
-    all_profiles = refined_value_array * -1  # Invert like in worker
-    all_profiles = all_profiles - all_profiles.min(axis=1, keepdims=True)
-    row_sums = all_profiles.sum(axis=1, keepdims=True)
-    valid_rows = row_sums.flatten() > 0
-    all_profiles[valid_rows] = all_profiles[valid_rows] / (80/81 * row_sums[valid_rows])
-    avg_profile = np.mean(all_profiles[valid_rows], axis=0)
+    avg_profile = global_profile(refined_value_array, refined_x_positions)
+    if avg_profile is None:
+        avg_profile = np.zeros(len(refined_x_positions))
 
-    # Fit dual Gaussian to average profile to get sigmas
-    avg_profile_sigma1 = np.nan
-    avg_profile_sigma2 = np.nan
-    avg_profile_thickness = np.nan
-    try:
-        # Find peak and minima for fitting bounds
-        ipk = refined_x_positions[np.argmax(avg_profile)]
-        mid = len(avg_profile) // 2
-        left_min = np.argmin(avg_profile[:mid])
-        right_min = np.argmin(avg_profile[mid:]) + mid
-
-        a = refined_x_positions[left_min+2:right_min-2]
-        b = avg_profile[left_min+2:right_min-2]
-
-        if len(a) >= 7:
-            p0 = [0.02, ipk-0.5, 1.5, 0.02, ipk+0.5, 1.5, 0]
-            bounds = ([0.005, ipk-6, 0.8, 0.005, ipk-1.5, 0.8, -1],
-                      [0.04, ipk+1.5, 2.2, 0.04, ipk+6, 2.2, 1])
-            popt, _ = opt.curve_fit(dual_gaussian, a, b, p0, bounds=bounds)
-            avg_profile_sigma1 = popt[2]
-            avg_profile_sigma2 = popt[5]
-            avg_profile_thickness = np.abs(popt[4] - popt[1])
-    except Exception:
-        pass
+    # Fit the average profile with the shared bilayer fit and rule (the same fit that
+    # measure_thickness reports), for the leaflet width / thickness diagnostics.
+    avg_profile_width, avg_profile_thickness = _profile_fit_summary(
+        avg_profile, refined_x_positions)
 
     # Compute local averaged profiles for 50 random triangles (for visualization)
     # Load refined graph for neighbor computation
@@ -1159,33 +1059,19 @@ def refine_mesh_iteration(graph_file, vtp_file, mrc_file, output_base, pixel_siz
 
     sample_profiles = []
     for i in range(n_sample):
-        valid_mask = sample_distances[i] != np.inf
-        l = sample_distances[i][valid_mask]
-        neighbors = sample_neighbors[i][valid_mask]
-
-        if len(neighbors) == 0:
-            sample_profiles.append(None)
-            continue
-
-        weights = 1.0 / (1.0 + l)
-        dat = np.average(refined_value_array[neighbors], weights=weights, axis=0) * -1
-        dat = dat - dat.min()
-        dat_sum = dat.sum()
-        if dat_sum > 0:
-            dat = dat / (80/81 * dat_sum)
-        sample_profiles.append(dat)
+        sample_profiles.append(neighborhood_profile(
+            refined_value_array, sample_distances[i], sample_neighbors[i],
+            refined_x_positions))
 
     # Compute local thicknesses for all triangles using parallel dual Gaussian fitting.
     # Only run on the final iteration (compute_thickness=True) — it adds ~2 min per surface.
     if compute_thickness:
-        local_thicknesses = compute_local_thicknesses_parallel(
+        thickness_stats = thickness_summary(*measure_local_thickness(
             refined_value_array, refined_xyz, refined_x_positions, average_radius,
-            n_workers=cores
-        )
-        valid_thicknesses = local_thicknesses[~np.isnan(local_thicknesses)]
-        print(f"  Valid thickness measurements: {len(valid_thicknesses)}/{len(local_thicknesses)}")
+            cores=cores))
+        print_thickness_summary(thickness_stats)
     else:
-        valid_thicknesses = np.array([])
+        thickness_stats = thickness_summary(np.array([]), np.array([], dtype=bool))
 
     # Compute statistics
     valid_sigmas1 = sigmas1[~np.isnan(sigmas1)]
@@ -1205,11 +1091,8 @@ def refine_mesh_iteration(graph_file, vtp_file, mrc_file, output_base, pixel_siz
         'avg_profile': avg_profile,
         'x_positions': refined_x_positions,
         'sample_profiles': sample_profiles,
-        'local_thicknesses': valid_thicknesses,
-        'mean_thickness': np.mean(valid_thicknesses) if len(valid_thicknesses) > 0 else np.nan,
-        'std_thickness': np.std(valid_thicknesses) if len(valid_thicknesses) > 0 else np.nan,
-        'avg_profile_sigma1': avg_profile_sigma1,
-        'avg_profile_sigma2': avg_profile_sigma2,
+        **thickness_stats,
+        'avg_profile_width': avg_profile_width,
         'avg_profile_thickness': avg_profile_thickness
     }
 
@@ -1218,7 +1101,7 @@ def refine_mesh_iteration(graph_file, vtp_file, mrc_file, output_base, pixel_siz
     # process from accumulating memory across iterations and surfaces, which is what
     # drives the swapping/slowdown when the final pycurv forks its worker pool.
     del value_array, sampling_data, refined_value_array, refined_xyz
-    del surf, refined_surf, tg, refined_tg, all_profiles
+    del surf, refined_surf, tg, refined_tg
     gc.collect()
 
     return stats
@@ -1296,6 +1179,10 @@ def refine_mesh(config_file, iterations=None, damping_factor=None, output_dir=No
     # Try to get pixel size from a known location or default
     # Note: pixel_size might need to be determined from the data
     radius_hit = curvature_config.get("radius_hit", 9)
+    # The final thickness readout uses the thickness radius, so it matches what
+    # measure_thickness will report on the accepted surface.
+    thickness_radius = thickness_config.get(
+        "average_radius", DEFAULTS["thickness_measurements"]["average_radius"])
     # Average radius: prefer mesh_refinement, fall back to thickness_measurements
     average_radius = refinement_config.get("average_radius", thickness_config.get("average_radius", 12))
     # Progressive radius reduction settings
@@ -1484,12 +1371,9 @@ def refine_mesh(config_file, iterations=None, damping_factor=None, output_dir=No
                     interpolation=interpolation
                 )
                 # Compute normalized average profile
-                init_profiles = init_value_array * -1
-                init_profiles = init_profiles - init_profiles.min(axis=1, keepdims=True)
-                init_row_sums = init_profiles.sum(axis=1, keepdims=True)
-                init_valid = init_row_sums.flatten() > 0
-                init_profiles[init_valid] = init_profiles[init_valid] / (80/81 * init_row_sums[init_valid])
-                init_avg_profile = np.mean(init_profiles[init_valid], axis=0)
+                init_avg_profile = global_profile(init_value_array, init_x_positions)
+                if init_avg_profile is None:
+                    init_avg_profile = np.zeros(len(init_x_positions))
 
                 # Compute sample profiles for initial state
                 init_tg = TriangleGraph()
@@ -1503,49 +1387,17 @@ def refine_mesh(config_file, iterations=None, damping_factor=None, output_dir=No
 
                 init_sample_profiles = []
                 for i in range(n_sample):
-                    valid_mask = init_sample_dist[i] != np.inf
-                    l = init_sample_dist[i][valid_mask]
-                    neighbors = init_sample_neighbors[i][valid_mask]
+                    init_sample_profiles.append(neighborhood_profile(
+                        init_value_array, init_sample_dist[i], init_sample_neighbors[i],
+                        init_x_positions))
 
-                    if len(neighbors) == 0:
-                        init_sample_profiles.append(None)
-                        continue
-
-                    weights = 1.0 / (1.0 + l)
-                    dat = np.average(init_value_array[neighbors], weights=weights, axis=0) * -1
-                    dat = dat - dat.min()
-                    dat_sum = dat.sum()
-                    if dat_sum > 0:
-                        dat = dat / (80/81 * dat_sum)
-                    init_sample_profiles.append(dat)
-
-                # Fit dual Gaussian to initial average profile to get sigmas
-                init_avg_profile_sigma1 = np.nan
-                init_avg_profile_sigma2 = np.nan
-                init_avg_profile_thickness = np.nan
-                try:
-                    ipk = init_x_positions[np.argmax(init_avg_profile)]
-                    mid = len(init_avg_profile) // 2
-                    left_min = np.argmin(init_avg_profile[:mid])
-                    right_min = np.argmin(init_avg_profile[mid:]) + mid
-
-                    a = init_x_positions[left_min+2:right_min-2]
-                    b = init_avg_profile[left_min+2:right_min-2]
-
-                    if len(a) >= 7:
-                        p0 = [0.02, ipk-0.5, 1.5, 0.02, ipk+0.5, 1.5, 0]
-                        bounds = ([0.005, ipk-6, 0.8, 0.005, ipk-1.5, 0.8, -1],
-                                  [0.04, ipk+1.5, 2.2, 0.04, ipk+6, 2.2, 1])
-                        popt, _ = opt.curve_fit(dual_gaussian, a, b, p0, bounds=bounds)
-                        init_avg_profile_sigma1 = popt[2]
-                        init_avg_profile_sigma2 = popt[5]
-                        init_avg_profile_thickness = np.abs(popt[4] - popt[1])
-                except Exception:
-                    pass
+                # Same shared bilayer fit as every iteration's diagnostics.
+                init_avg_profile_width, init_avg_profile_thickness = _profile_fit_summary(
+                    init_avg_profile, init_x_positions)
 
                 # Skip local thickness computation for the initial surface — it's
                 # only needed on the final iteration for the convergence histogram.
-                init_valid_thicknesses = np.array([])
+                init_thickness = thickness_summary(np.array([]), np.array([], dtype=bool))
 
                 # Store as iteration 0
                 iteration_stats.append({
@@ -1565,18 +1417,14 @@ def refine_mesh(config_file, iterations=None, damping_factor=None, output_dir=No
                     'avg_profile': init_avg_profile,
                     'x_positions': init_x_positions,
                     'sample_profiles': init_sample_profiles,
-                    'local_thicknesses': init_valid_thicknesses,
-                    'mean_thickness': np.mean(init_valid_thicknesses) if len(init_valid_thicknesses) > 0 else np.nan,
-                    'std_thickness': np.std(init_valid_thicknesses) if len(init_valid_thicknesses) > 0 else np.nan,
-                    'avg_profile_sigma1': init_avg_profile_sigma1,
-                    'avg_profile_sigma2': init_avg_profile_sigma2,
+                    **init_thickness,
+                    'avg_profile_width': init_avg_profile_width,
                     'avg_profile_thickness': init_avg_profile_thickness
                 })
                 print("  Initial profile captured.")
-                if len(init_valid_thicknesses) > 0:
-                    print(f"  Initial mean thickness: {np.mean(init_valid_thicknesses):.3f} +/- {np.std(init_valid_thicknesses):.3f} nm")
-                if not np.isnan(init_avg_profile_sigma1):
-                    print(f"  Initial avg profile sigmas: {init_avg_profile_sigma1:.3f}, {init_avg_profile_sigma2:.3f} nm")
+                if not np.isnan(init_avg_profile_width):
+                    print(f"  Initial avg profile: leaflet width {init_avg_profile_width:.3f} nm, "
+                          f"thickness {init_avg_profile_thickness:.3f} nm")
 
                 # Plot initial sample profiles
                 fig_init, ax_init = plt.subplots(figsize=(10, 6))
@@ -1703,8 +1551,9 @@ def refine_mesh(config_file, iterations=None, damping_factor=None, output_dir=No
 
                     if not np.isnan(stats['mean_thickness']):
                         print(f"  Mean thickness: {stats['mean_thickness']:.3f} +/- {stats['std_thickness']:.3f} nm")
-                    if not np.isnan(stats['avg_profile_sigma1']):
-                        print(f"  Avg profile sigmas: {stats['avg_profile_sigma1']:.3f}, {stats['avg_profile_sigma2']:.3f} nm")
+                    if not np.isnan(stats['avg_profile_width']):
+                        print(f"  Avg profile: leaflet width {stats['avg_profile_width']:.3f} nm, "
+                              f"thickness {stats['avg_profile_thickness']:.3f} nm")
                     print(f"  Mean |offset|: {stats['mean_offset']:.3f} nm  (signed mean: {stats['signed_mean_offset']:+.3f} nm)")
                     print(f"  Mean displacement: {stats['mean_displacement']:.3f} nm")
 
@@ -1763,20 +1612,13 @@ def refine_mesh(config_file, iterations=None, damping_factor=None, output_dir=No
                     fin = finalize_surface_with_pycurv(
                         current_vtp, mrc_file, iter_output_base, pixel_size,
                         radius_hit, sample_spacing, scan_range, angstroms, cores,
-                        current_avg_radius, compute_thickness=True,
+                        thickness_radius, compute_thickness=True,
                         interpolation=interpolation)
                     final_entry = iteration_stats[-1]
-                    final_entry['graph_file'] = fin['graph_file']
-                    final_entry['surface_file'] = fin['surface_file']
-                    final_entry['local_thicknesses'] = fin['local_thicknesses']
-                    final_entry['mean_thickness'] = fin['mean_thickness']
-                    final_entry['std_thickness'] = fin['std_thickness']
+                    final_entry.update(fin)   # graph/surface files + thickness readout
                     current_graph = fin['graph_file']
                     current_vtp = fin['surface_file']
                     print(f"Final curvature-ready surface: {fin['surface_file']}")
-                    if not np.isnan(fin['mean_thickness']):
-                        print(f"  Final mean thickness: {fin['mean_thickness']:.3f} "
-                              f"+/- {fin['std_thickness']:.3f} nm")
 
                 # Save iteration statistics (full, including iteration 0)
                 stats_df_full = pd.DataFrame(iteration_stats)
@@ -1801,7 +1643,11 @@ def refine_mesh(config_file, iterations=None, damping_factor=None, output_dir=No
                 final_stats = iteration_stats[-1]
                 if 'local_thicknesses' in final_stats and len(final_stats['local_thicknesses']) > 0:
                     thicknesses = final_stats['local_thicknesses']
-                    ax1.hist(thicknesses, bins=30, color='steelblue', edgecolor='black', alpha=0.7)
+                    rec = np.asarray(final_stats.get('local_recovered',
+                                                     np.zeros(len(thicknesses), bool)), bool)
+                    ax1.hist([thicknesses[~rec], thicknesses[rec]], bins=30, stacked=True,
+                             color=['steelblue', 'lightgray'], edgecolor='black', alpha=0.8,
+                             label=[f'resolved ({(~rec).sum()})', f'recovered ({rec.sum()})'])
                     mean_t = np.mean(thicknesses)
                     std_t = np.std(thicknesses)
                     ax1.axvline(mean_t, color='red', linestyle='--', linewidth=2,
@@ -1843,40 +1689,30 @@ def refine_mesh(config_file, iterations=None, damping_factor=None, output_dir=No
                 ax3.legend()
                 ax3.grid(True, alpha=0.3)
 
-                # Average profile sigmas evolution (from fitting the global average profile)
+                # Average-profile bilayer evolution (the shared fit of the global average):
+                # leaflet width should narrow and thickness settle as refinement sharpens.
                 ax4 = axes[1, 1]
-                # Extract avg_profile_sigma values from iteration_stats (including iteration 0)
-                iter_nums = []
-                sigma1_vals = []
-                sigma2_vals = []
-                for stat in iteration_stats:
-                    iter_nums.append(stat['iteration'])
-                    sigma1_vals.append(stat.get('avg_profile_sigma1', np.nan))
-                    sigma2_vals.append(stat.get('avg_profile_sigma2', np.nan))
-
-                iter_nums = np.array(iter_nums)
-                sigma1_vals = np.array(sigma1_vals)
-                sigma2_vals = np.array(sigma2_vals)
-
-                has_sigma1 = not np.all(np.isnan(sigma1_vals))
-                has_sigma2 = not np.all(np.isnan(sigma2_vals))
-
-                if has_sigma1 or has_sigma2:
-                    if has_sigma1:
-                        ax4.plot(iter_nums, sigma1_vals, marker='o', color='blue',
-                                label='Sigma 1 (avg profile)')
-                    if has_sigma2:
-                        ax4.plot(iter_nums, sigma2_vals, marker='s', color='green',
-                                label='Sigma 2 (avg profile)')
-                    ax4.set_title('Average Profile Gaussian Widths')
-                    ax4.legend()
+                iter_nums = np.array([stat['iteration'] for stat in iteration_stats])
+                widths = np.array([stat.get('avg_profile_width', np.nan)
+                                   for stat in iteration_stats], dtype=float)
+                thick_vals = np.array([stat.get('avg_profile_thickness', np.nan)
+                                       for stat in iteration_stats], dtype=float)
+                if not np.all(np.isnan(widths)):
+                    ax4.plot(iter_nums, widths, marker='o', color='blue',
+                             label='Leaflet width (avg profile)')
+                    ax4b = ax4.twinx()
+                    ax4b.plot(iter_nums, thick_vals, marker='s', color='green',
+                              label='Thickness (avg profile)')
+                    ax4b.set_ylabel('Thickness (nm)', color='green')
+                    lines = ax4.get_lines() + ax4b.get_lines()
+                    ax4.legend(lines, [ln.get_label() for ln in lines])
                 else:
-                    ax4.text(0.5, 0.5, 'No valid sigma fits\nfor average profile',
-                            ha='center', va='center', transform=ax4.transAxes,
-                            fontsize=12, color='gray')
-                    ax4.set_title('Average Profile Gaussian Widths')
+                    ax4.text(0.5, 0.5, 'No accepted bilayer fit\nfor the average profile',
+                             ha='center', va='center', transform=ax4.transAxes,
+                             fontsize=12, color='gray')
+                ax4.set_title('Average Profile Bilayer Fit')
                 ax4.set_xlabel('Iteration')
-                ax4.set_ylabel('Sigma (nm)')
+                ax4.set_ylabel('Leaflet width (nm)')
                 ax4.grid(True, alpha=0.3)
 
                 plt.tight_layout()

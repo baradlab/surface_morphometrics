@@ -6,6 +6,7 @@ This module is intentionally minimal to avoid importing heavy dependencies
 """
 
 import numpy as np
+from typing import NamedTuple
 import scipy.optimize as opt
 
 # Bilayer fit-quality thresholds, shared by the per-triangle and global fits.
@@ -40,6 +41,86 @@ def usable_profile_rows(profiles):
     """
     profiles = np.atleast_2d(profiles)
     return np.all(np.isfinite(profiles), axis=1)
+
+
+# Sample spacing (nm) the fit bounds were tuned at. Profiles are normalized per nm, then
+# expressed on this spacing's scale, so default runs keep their exact values and other
+# spacings get peak heights on the same scale (the fit's height bounds are absolute).
+REFERENCE_SPACING = 0.25
+
+
+def sample_spacing(x):
+    """Spacing (nm) between the sample positions `x`."""
+    return float(x[1] - x[0]) if len(x) > 1 else REFERENCE_SPACING
+
+
+def normalize_profile(profile, spacing=REFERENCE_SPACING):
+    """Invert a (raw or averaged) density profile and scale it for fitting.
+
+    Membrane density is dark in a tomogram, so the profile is negated, shifted so its
+    minimum is 0, and scaled to a fixed area per nm: the area it has when it sums to
+    81/80 at the REFERENCE_SPACING (the scale the fit bounds were tuned on), so peak
+    heights do not depend on the sample spacing. (They still depend on the scan range,
+    which sets how much baseline the area includes.) Returns None for a flat profile,
+    which has nothing to fit.
+
+    Every profile is AVERAGED FIRST, THEN NORMALIZED (see neighborhood_profile and
+    global_profile): averaging is linear, so noise averages down before the
+    min-shift and rescale, which on a single noisy linescan would amplify noise.
+    """
+    dat = profile * -1
+    dat = dat - dat.min()
+    total = dat.sum()
+    if not total > 0:
+        return None
+    # spacing / REFERENCE_SPACING is exactly 1.0 at the default spacing, so default
+    # runs are bit-for-bit what they were before the per-nm scaling.
+    return dat / (80 / 81 * total * (spacing / REFERENCE_SPACING))
+
+
+def neighborhood_profile(values, distances, neighbors, x, align=False):
+    """The normalized, distance-weighted average profile of one triangle's neighbors.
+
+    `distances` / `neighbors` are one row of radius_neighbors output (``inf`` marks an
+    unused slot); `x` holds the sample positions. Neighbors whose linescan left the
+    tomogram are dropped. With `align`, each neighbor is first aligned by
+    cross-correlation to the neighborhood average (shift capped at 2 nm), which sharpens
+    the bilayer peaks where the membrane position varies within the neighborhood.
+    Returns None when no usable neighbor remains or the average is flat.
+    """
+    valid = distances != np.inf
+    l, nb = distances[valid], neighbors[valid]
+    if len(nb) == 0:
+        return None
+    raw = values[nb]
+    inside = usable_profile_rows(raw)
+    if not np.any(inside):
+        return None
+    raw, weights = raw[inside], 1.0 / (1.0 + l[inside])
+    avg = np.average(raw, weights=weights, axis=0)
+    spacing = sample_spacing(x)
+    if align:
+        cap = max(1, int(round(2.0 / spacing)))
+        shifts = np.clip(np.round(_xcorr_offsets_batch(raw, avg, x) / spacing).astype(int),
+                         -cap, cap)
+        n_cols = raw.shape[1]
+        cols = (np.arange(n_cols)[np.newaxis, :] + shifts[:, np.newaxis]) % n_cols
+        avg = np.average(raw[np.arange(len(shifts))[:, np.newaxis], cols],
+                         weights=weights, axis=0)
+    return normalize_profile(avg, spacing)
+
+
+def global_profile(values, x):
+    """The normalized average of every profile fully inside the tomogram (unweighted),
+    or None if there is none or it is flat."""
+    values = np.asarray(values, dtype=float)
+    inside = usable_profile_rows(values)
+    if not np.any(inside):
+        return None
+    # No copy when every row is usable: besides saving memory, a copy changes the
+    # summation order (memory layout), and the prior fit is sensitive at that level.
+    return normalize_profile((values if inside.all() else values[inside]).mean(axis=0),
+                             sample_spacing(x))
 
 
 def radius_neighbors(xyz, radius, query_xyz=None, max_neighbors=500, seed=0):
@@ -277,6 +358,119 @@ def _dual_recovery_ok(a, b, popt, r2, center_seed):
     return abs(popt[3] - ps[1]) < MAX_CENTER_DISAGREEMENT
 
 
+# Fewest window points for the bilayer model: it has 6 parameters, so a window of 5 or
+# 6 points cannot determine it (the answer would come from the bounds and the seed).
+MIN_DUAL_POINTS = 7
+
+
+def bilayer_window(x, profile):
+    """The fitting region of a normalized profile: between its left- and right-half
+    minima, trimmed by 2 samples on each side. Returns (positions, values)."""
+    mid = len(profile) // 2
+    left = np.argmin(profile[:mid])
+    right = np.argmin(profile[mid:]) + mid
+    return x[left + 2:right - 2], profile[left + 2:right - 2]
+
+
+class BilayerFit(NamedTuple):
+    """A shared-width bilayer fit and the verdict of the one acceptance rule.
+
+    ``params`` are (h1, h2, width, center, half_separation, offset) of
+    _dual_gaussian_shared_width. ``tier`` is how the fit was reached:
+
+    * ``"resolved"``: two leaflets are visible in the profile; accepted on R^2 and a
+      physical thickness.
+    * ``"recovered"``: one merged peak, fitted from the global prior; accepted only if
+      non-degenerate and center-stable (_dual_recovery_ok).
+    * ``"forced"``: one merged peak, no prior, ``force=True`` (the opt-in forced global
+      prior); accepted on R^2, a separation clear of the floor and comparable leaflets.
+    """
+    params: np.ndarray
+    r2: float
+    tier: str
+    accepted: bool
+
+    @property
+    def center(self):
+        return float(self.params[3])
+
+    @property
+    def thickness(self):
+        return float(2.0 * self.params[4])
+
+    @property
+    def width(self):
+        return float(self.params[2])
+
+    def as_prior(self):
+        """(c1, w, c2, w): the seed tuple per-triangle fits take as a prior."""
+        c, h, w = self.params[3], self.params[4], self.params[2]
+        return (c - h, w, c + h, w)
+
+
+def fit_bilayer(a, b, prior=None, force=False):
+    """Fit the shared-width bilayer model to a window (a, b) and apply the one
+    acceptance rule used everywhere (thickness, refinement, global average).
+
+    `prior` is a (c1, w1, c2, w2) global fit: it seeds the fit and enables the
+    "recovered" tier. Returns a BilayerFit, or None when no fit is attempted (fewer
+    than MIN_DUAL_POINTS points, or a single peak with neither a prior nor `force`) or
+    the optimizer fails. Callers decide which tiers they trust; the thresholds are
+    never per-caller.
+    """
+    if len(a) < MIN_DUAL_POINTS:
+        return None
+    center_seed, half_seed, n_resolved = _seed_bilayer_center(a, b)
+    if prior is not None:
+        c1, w1, c2, _ = prior
+        seed_c = 0.5 * (c1 + c2)
+        seed_h = float(np.clip(0.5 * (c2 - c1), MIN_THICKNESS / 2.0, MAX_THICKNESS / 2.0))
+        seed_w = w1
+    else:
+        seed_c, seed_h, seed_w = center_seed, half_seed, 1.5
+    if n_resolved >= 2:
+        tier = "resolved"
+    elif prior is not None:
+        tier = "recovered"
+    elif force:
+        tier = "forced"
+        seed_h = 0.5 * (MIN_THICKNESS + MAX_THICKNESS) / 2.0   # typical bilayer
+    else:
+        return None
+    try:
+        # A window symmetric about the seeded bilayer keeps distant density (adjacent
+        # membranes, CTF ringing) out of the fit and cannot bias the center.
+        af, bf = _symmetric_fit_window(a, b, seed_c, seed_h)
+        p0 = [0.02, 0.02, seed_w, seed_c, seed_h, 0.0]
+        bounds = ([0.005, 0.005, 0.8, seed_c - 3.0, MIN_THICKNESS / 2.0, -1],
+                  [0.04,  0.04,  2.2, seed_c + 3.0, MAX_THICKNESS / 2.0,  1])
+        params, _ = opt.curve_fit(_dual_gaussian_shared_width, af, bf, p0, bounds=bounds)
+    except Exception:
+        return None
+    r2 = _compute_r_squared(bf, _dual_gaussian_shared_width(af, *params))
+    thickness = 2.0 * params[4]
+    if tier == "resolved":
+        accepted = r2 > R2_THRESHOLD and MIN_THICKNESS <= thickness <= MAX_THICKNESS
+    elif tier == "recovered":
+        accepted = _dual_recovery_ok(a, b, params, r2, seed_c)
+    else:
+        accepted = (r2 > R2_THRESHOLD
+                    and MIN_THICKNESS + PINNED_THICKNESS_EPS < thickness <= MAX_THICKNESS
+                    and min(params[0], params[1])
+                    >= MIN_LEAFLET_AMP_RATIO * max(params[0], params[1]))
+    return BilayerFit(params, float(r2), tier, bool(accepted))
+
+
+def fit_global_bilayer(profile, x, force=False):
+    """fit_bilayer on a whole-surface average profile (no prior), or None if the
+    profile is missing or no fit is possible. Only an accepted "resolved" fit (or an
+    accepted "forced" one, when asked for) should be used as a prior or reported."""
+    if profile is None:
+        return None
+    a, b = bilayer_window(x, profile)
+    return fit_bilayer(a, b, None, force)
+
+
 def _compute_r_squared(y_true, y_pred):
     """Compute R² (coefficient of determination)."""
     ss_res = np.sum((y_true - y_pred) ** 2)
@@ -424,91 +618,6 @@ def _xcorr_offsets_batch(profiles, reference, x_positions):
     return shift_samples * sample_spacing
 
 
-# Global variables for local thickness computation workers
-_lt_value_array = None
-_lt_distances = None
-_lt_neighbors = None
-_lt_x_positions = None
-
-
-def init_local_thickness_worker(value_array, distances, neighbors, x_positions):
-    """Initialize worker process with shared data for local thickness computation."""
-    global _lt_value_array, _lt_distances, _lt_neighbors, _lt_x_positions
-    _lt_value_array = value_array
-    _lt_distances = distances
-    _lt_neighbors = neighbors
-    _lt_x_positions = x_positions
-
-
-def compute_thickness_chunk(indices):
-    """
-    Compute local thickness for a chunk of triangle indices.
-
-    Returns list of thickness values (np.nan for failed fits).
-    """
-    results = []
-    for i in indices:
-        valid_mask = _lt_distances[i] != np.inf
-        if not np.any(valid_mask):
-            results.append(np.nan)
-            continue
-
-        l = _lt_distances[i][valid_mask]
-        neighbors = _lt_neighbors[i][valid_mask]
-
-        # Drop neighbors whose linescan left the tomogram; if none are usable the
-        # triangle simply has no measurement.
-        inside = usable_profile_rows(_lt_value_array[neighbors])
-        if not np.any(inside):
-            results.append(np.nan)
-            continue
-        l, neighbors = l[inside], neighbors[inside]
-        weights = 1.0 / (1.0 + l)
-
-        dat = np.average(_lt_value_array[neighbors], weights=weights, axis=0) * -1
-        dat = dat - dat.min()
-        dat_sum = dat.sum()
-        if dat_sum == 0:
-            results.append(np.nan)
-            continue
-        dat = dat / (80/81 * dat_sum)
-
-        try:
-            mid = len(dat) // 2
-            left_min = np.argmin(dat[:mid])
-            right_min = np.argmin(dat[mid:]) + mid
-
-            a = _lt_x_positions[left_min+2:right_min-2]
-            b = dat[left_min+2:right_min-2]
-
-            if len(a) < 7:
-                results.append(np.nan)
-                continue
-
-            # Same quality gate as fit_triangle_chunk: require two resolved leaflets,
-            # then a centered + shared-width fit accepted only on R^2 and a physical
-            # thickness; otherwise NaN (no valid bilayer thickness).
-            center_seed, half_seed, n_resolved = _seed_bilayer_center(a, b)
-            if n_resolved < 2:
-                results.append(np.nan)
-                continue
-            af, bf = _symmetric_fit_window(a, b, center_seed, half_seed)
-            p0 = [0.02, 0.02, 1.5, center_seed, half_seed, 0.0]
-            bounds = ([0.005, 0.005, 0.8, center_seed - 3.0, MIN_THICKNESS / 2.0, -1],
-                      [0.04,  0.04,  2.2, center_seed + 3.0, MAX_THICKNESS / 2.0,  1])
-            popt, _ = opt.curve_fit(_dual_gaussian_shared_width, af, bf, p0, bounds=bounds)
-            r2 = _compute_r_squared(bf, _dual_gaussian_shared_width(af, *popt))
-            thickness = 2.0 * popt[4]
-            if r2 > R2_THRESHOLD and MIN_THICKNESS <= thickness <= MAX_THICKNESS:
-                results.append(thickness)
-            else:
-                results.append(np.nan)
-        except Exception:
-            results.append(np.nan)
-
-    return results
-
-
 # Global variables for offset fitting workers (set by initializer)
 _worker_thickness_arr = None
 _worker_distances = None
@@ -554,44 +663,14 @@ def fit_triangle_chunk(indices):
     """
     results = []
     for i in indices:
-        # Get valid neighbors (those within distance bound)
-        valid_mask = _worker_distances[i] != np.inf
-        l = _worker_distances[i][valid_mask]
-        neighbors = _worker_neighbor_indices[i][valid_mask]
-
-        if len(neighbors) == 0:
+        dat = neighborhood_profile(_worker_thickness_arr, _worker_distances[i],
+                                   _worker_neighbor_indices[i], _worker_x)
+        if dat is None:
             results.append((np.nan, 0, np.nan, 0))
             continue
 
-        # Drop neighbors whose linescan left the tomogram (NaN samples). Without
-        # this, one out-of-bounds neighbor makes the whole weighted average NaN and
-        # a triangle that is itself well inside the volume loses its measurement.
-        inside = usable_profile_rows(_worker_thickness_arr[neighbors])
-        if not np.any(inside):
-            results.append((np.nan, 0, np.nan, 0))
-            continue
-        l, neighbors = l[inside], neighbors[inside]
-
-        weights = 1.0 / (1.0 + l)
-
-        # Weighted-average the raw profiles, then invert and normalize the composite.
-        dat = np.average(_worker_thickness_arr[neighbors], weights=weights, axis=0) * -1
-        dat = dat - dat.min()
-        dat_sum = dat.sum()
-        if dat_sum == 0:
-            results.append((np.nan, 0, np.nan, 0))
-            continue
-        dat = dat / (80 / 81 * dat_sum)
-
-        # Find minima to constrain fitting region
-        mid = len(dat) // 2
-        left_min = np.argmin(dat[:mid])
-        right_min = np.argmin(dat[mid:]) + mid
-
-        a = _worker_x[left_min+2:right_min-2]
-        b = dat[left_min+2:right_min-2]
-
-        if len(a) < 7:  # Need enough points for the fit
+        a, b = bilayer_window(_worker_x, dat)
+        if len(a) < MIN_DUAL_POINTS:
             results.append((np.nan, 0, np.nan, 0))
             continue
 
@@ -601,47 +680,14 @@ def fit_triangle_chunk(indices):
         # below it (and read systematically thin), so downstream can weight or filter.
         resolution = _leaflet_resolution(a, b)
 
-        # Quality gate, two tiers (mirrors the refinement path):
-        #   * resolved (n_resolved >= 2): fit and accept on R^2 + physical thickness;
-        #   * prior recovery (n_resolved < 2 but the global average resolved a bilayer):
-        #     a locally-merged profile may still hold a real, blurred bilayer -- fit it
-        #     seeded from the global prior and accept only a non-degenerate,
-        #     center-stable result (_dual_recovery_ok). Without a prior, a single peak
-        #     has no measurable thickness -> NaN.
-        center_seed, half_seed, n_resolved = _seed_bilayer_center(a, b)
-        have_prior = _worker_global_fit_params is not None
-        if have_prior:
-            c1_g, w1_g, c2_g, w2_g = _worker_global_fit_params
-            seed_c = 0.5 * (c1_g + c2_g)
-            seed_h = float(np.clip(0.5 * (c2_g - c1_g),
-                                   MIN_THICKNESS / 2.0, MAX_THICKNESS / 2.0))
-            seed_w = w1_g
+        # One acceptance rule (fit_bilayer): a resolved bilayer is accepted on R^2 and a
+        # physical thickness; a locally merged one only through the global prior's
+        # recovery tier. Without a prior, a single peak has no measurable thickness.
+        fit = fit_bilayer(a, b, _worker_global_fit_params)
+        if fit is not None and fit.accepted:
+            results.append((fit.thickness, fit.center, resolution,
+                            int(fit.tier == "recovered")))
         else:
-            seed_c, seed_h, seed_w = center_seed, half_seed, 1.5
-
-        recovery = n_resolved < 2 and have_prior
-        if n_resolved < 2 and not recovery:
-            results.append((np.nan, 0, resolution, 0))
-            continue
-
-        try:
-            af, bf = _symmetric_fit_window(a, b, seed_c, seed_h)
-            p0 = [0.02, 0.02, seed_w, seed_c, seed_h, 0.0]
-            bounds = ([0.005, 0.005, 0.8, seed_c - 3.0, MIN_THICKNESS / 2.0, -1],
-                      [0.04,  0.04,  2.2, seed_c + 3.0, MAX_THICKNESS / 2.0,  1])
-            p3, _ = opt.curve_fit(_dual_gaussian_shared_width, af, bf, p0, bounds=bounds)
-            r2 = _compute_r_squared(bf, _dual_gaussian_shared_width(af, *p3))
-            thickness = 2.0 * p3[4]
-            offset = p3[3]
-            if recovery:
-                accept = _dual_recovery_ok(a, b, p3, r2, seed_c)
-            else:
-                accept = r2 > R2_THRESHOLD and MIN_THICKNESS <= thickness <= MAX_THICKNESS
-            if accept:
-                results.append((thickness, offset, resolution, int(recovery)))
-            else:
-                results.append((np.nan, 0, resolution, 0))
-        except Exception:
             results.append((np.nan, 0, resolution, 0))
 
     return results
@@ -659,8 +705,9 @@ def fit_triangle_chunk_offsets(indices):
 
     Gaussian fitting mode (_worker_use_xcorr=False):
         Uses adaptive model selection:
-        1. Try dual Gaussian (bilayer model)
-        2. If R² > 0.6 and thickness in 2-7 nm range, use it
+        1. Try the bilayer fit (fit_bilayer: same acceptance rule as thickness,
+           including the prior-recovery tier; needs MIN_DUAL_POINTS window points)
+        2. If accepted, use its center
         3. Otherwise try single Gaussian
         4. If that also fails, fall back to weighted centroid
 
@@ -676,56 +723,17 @@ def fit_triangle_chunk_offsets(indices):
     # Fit-quality thresholds are module-level constants (R2_THRESHOLD,
     # MIN_THICKNESS, MAX_THICKNESS).
 
-    # Sample spacing — constant across all triangles, computed once per chunk
-    sample_spacing = _worker_x[1] - _worker_x[0] if len(_worker_x) > 1 else 1.0
-    max_shift_samples = max(1, int(round(2.0 / sample_spacing)))
-
     results = []
     for i in indices:
-        # Get valid neighbors (those within distance bound)
-        valid_mask = _worker_distances[i] != np.inf
-        l = _worker_distances[i][valid_mask]
-        neighbors = _worker_neighbor_indices[i][valid_mask]
-
-        if len(neighbors) == 0:
+        # xcorr mode matches the plain neighborhood average against the global
+        # reference; Gaussian mode first aligns each neighbor to the neighborhood
+        # average, removing positional jitter so the bilayer peaks are sharper.
+        dat = neighborhood_profile(_worker_thickness_arr, _worker_distances[i],
+                                   _worker_neighbor_indices[i], _worker_x,
+                                   align=not _worker_use_xcorr)
+        if dat is None:
             results.append((0, np.nan, np.nan, 0))
             continue
-
-        weights = 1.0 / (1.0 + l)
-
-        # Invert and normalize each neighbor's profile individually
-        indiv = _worker_thickness_arr[neighbors] * -1
-        mins = indiv.min(axis=1, keepdims=True)
-        indiv = indiv - mins
-        row_sums = indiv.sum(axis=1, keepdims=True)
-        valid_rows = row_sums.flatten() > 0
-        if not np.any(valid_rows):
-            results.append((0, np.nan, np.nan, 0))
-            continue
-        indiv[valid_rows] /= (80 / 81 * row_sums[valid_rows])
-
-        valid_profs = indiv[valid_rows]
-        valid_weights = weights[valid_rows]
-
-        if _worker_use_xcorr:
-            # xcorr mode: simple weighted average, then match against global reference
-            dat = np.average(valid_profs, weights=valid_weights, axis=0)
-        else:
-            # Gaussian mode: xcorr-align each neighbor profile to the initial average
-            # before re-averaging.  This removes per-triangle positional variation so the
-            # re-averaged profile has sharper bilayer peaks — improving dual Gaussian
-            # success rate in low-SNR regions.
-            dat0 = np.average(valid_profs, weights=valid_weights, axis=0)
-            # Vectorized batch xcorr + roll (no Python loop over neighbors)
-            shifts_nm = _xcorr_offsets_batch(valid_profs, dat0, _worker_x)
-            shift_samples = np.clip(
-                np.round(shifts_nm / sample_spacing).astype(int),
-                -max_shift_samples, max_shift_samples
-            )
-            n_cols = valid_profs.shape[1]
-            col_idx = (np.arange(n_cols)[np.newaxis, :] + shift_samples[:, np.newaxis]) % n_cols
-            aligned_profs = valid_profs[np.arange(len(shift_samples))[:, np.newaxis], col_idx]
-            dat = np.average(aligned_profs, weights=valid_weights, axis=0)
 
         # Cross-correlation mode - use template matching with reference profile
         if _worker_use_xcorr and _worker_reference is not None:
@@ -733,86 +741,30 @@ def fit_triangle_chunk_offsets(indices):
             results.append((offset, np.nan, np.nan, 4))
             continue
 
-        # Find initial peak and set up fitting bounds
+        # Find initial peak and the fitting region
         ipk = _worker_x[np.argmax(dat)]
+        a, b = bilayer_window(_worker_x, dat)
 
-        # Find minima to constrain fitting region
-        mid = len(dat) // 2
-        left_min = np.argmin(dat[:mid])
-        right_min = np.argmin(dat[mid:]) + mid
-
-        a = _worker_x[left_min+2:right_min-2]
-        b = dat[left_min+2:right_min-2]
-
-        if len(a) < 5:  # Need enough points for fitting
-            # Fall back to centroid
+        if len(a) < 5:  # too few points even for a single Gaussian
             offset = _weighted_centroid(_worker_x, dat)
             results.append((offset, np.nan, np.nan, 3))
             continue
 
-        # Track best result
         best_offset = None
         best_sigma1 = np.nan
         best_sigma2 = np.nan
         best_method = 0
 
-        # Step 1: Try dual Gaussian (unless monolayer mode). Parameterized by the
-        # bilayer center + half-separation so the two leaflet peaks are forced to
-        # opposite sides and cannot collapse into the same leaflet.
-        #
-        # The global average fit (when available) gives more reliable seeds for the
-        # center/half/width. The dual fit runs in two tiers:
-        #   * resolved (n_resolved >= 2): a clear two-leaflet profile -> fit and accept
-        #     on R^2 + physical thickness (high confidence);
-        #   * prior recovery (n_resolved < 2 but the global average resolved a bilayer):
-        #     a locally-merged profile may still hold a real, blurred bilayer. Seed it
-        #     from the global fit but accept only a non-degenerate, center-stable result
-        #     (_dual_recovery_ok), so a genuine single / skewed peak is still rejected
-        #     and falls through to the single Gaussian rather than inventing a bilayer.
-        tri_center, tri_half, n_resolved = _seed_bilayer_center(a, b)
-        have_prior = _worker_global_fit_params is not None
-        if have_prior:
-            c1_g, w1_g, c2_g, w2_g = _worker_global_fit_params
-            center_seed = 0.5 * (c1_g + c2_g)
-            half_seed = float(np.clip(0.5 * (c2_g - c1_g),
-                                      MIN_THICKNESS / 2.0, MAX_THICKNESS / 2.0))
-            w1_seed = w2_seed = w1_g
-        else:
-            center_seed, half_seed = tri_center, tri_half
-            w1_seed = w2_seed = 1.5
-
-        recovery = n_resolved < 2 and have_prior      # tier 2
-        if not _worker_monolayer and (n_resolved >= 2 or recovery):
-            try:
-                # Restrict the fit to a window symmetric about the seeded bilayer so
-                # distant density (adjacent membranes, CTF ringing) cannot pull the
-                # fit out and an asymmetric range cannot bias the center.
-                af, bf = _symmetric_fit_window(a, b, center_seed, half_seed)
-
-                # params: h1, h2, shared_w, center, half_sep, offset. A single shared
-                # width keeps asymmetric flanks from tilting the fit and shifting the
-                # center (see _dual_gaussian_shared_width).
-                w_seed = 0.5 * (w1_seed + w2_seed)
-                p0 = [0.02, 0.02, w_seed, center_seed, half_seed, 0.0]
-                bounds = ([0.005, 0.005, 0.8, center_seed - 3.0, MIN_THICKNESS / 2.0, -1],
-                          [0.04,  0.04,  2.2, center_seed + 3.0, MAX_THICKNESS / 2.0,  1])
-                p3, _ = opt.curve_fit(_dual_gaussian_shared_width, af, bf, p0, bounds=bounds)
-
-                # Validate fit (stricter, center-stable check for the recovery tier).
-                r2 = _compute_r_squared(bf, _dual_gaussian_shared_width(af, *p3))
-                thickness = 2.0 * p3[4]
-                if recovery:
-                    accept = _dual_recovery_ok(a, b, p3, r2, center_seed)
-                else:
-                    accept = r2 > R2_THRESHOLD and MIN_THICKNESS <= thickness <= MAX_THICKNESS
-
-                if accept:
-                    best_offset = p3[3]          # bilayer center
-                    best_sigma1 = p3[2]
-                    best_sigma2 = p3[2]
-                    best_method = 1
-            except Exception:
-                pass
+        # Step 1: the bilayer fit, under the same acceptance rule as thickness
+        # (fit_bilayer): a resolved bilayer, or a locally merged one recovered through
+        # the global prior. Skipped in monolayer mode and for windows too short for the
+        # 6-parameter model (MIN_DUAL_POINTS), which go to the single Gaussian.
+        if not _worker_monolayer:
+            fit = fit_bilayer(a, b, _worker_global_fit_params)
+            if fit is not None and fit.accepted:
+                best_offset = fit.center
+                best_sigma1 = best_sigma2 = fit.width
+                best_method = 1
 
         # Step 2: Try single Gaussian if dual didn't work. For an unresolved triangle
         # the global membrane center (when available) is a more robust seed than this
@@ -820,7 +772,8 @@ def fit_triangle_chunk_offsets(indices):
         # wide so a genuinely shifted membrane can still be found.
         if best_method == 0:
             try:
-                mono_seed = center_seed if _worker_global_fit_params is not None else ipk
+                g = _worker_global_fit_params
+                mono_seed = 0.5 * (g[0] + g[2]) if g is not None else ipk
                 p0_mono = [0.03, mono_seed, 2.5, 0]
                 bounds_mono = ([0.005, mono_seed-6, 1.0, -1],
                                [0.06, mono_seed+6, 5.0, 1])

@@ -17,7 +17,6 @@ subcompartments. J Cell Biol 2025.
 import pandas as pd
 import numpy as np
 from matplotlib import pyplot as plt
-import scipy.optimize as opt
 import scipy.stats as stats
 from glob import glob
 from pathlib import Path
@@ -25,17 +24,9 @@ import os
 import click
 
 from .config_utils import load_config
-import multiprocessing as mp
+from .parallel import run_chunks
 
-from tqdm import tqdm
 from .morphometrics_stats import histogram
-
-def find_mins(y):
-    """Find the indices of minimum values on left and right halves of the curve."""
-    mid = int(np.round(len(y)/2))
-    left_side = np.argmin(y[:mid])
-    right_side = np.argmin(y[mid:]) + mid
-    return left_side, right_side, y
 
 def monogaussian(x, h, c, w):
     """Single Gaussian of height h, center c, and width (sigma) w."""
@@ -45,65 +36,37 @@ def dual_gaussian(x, h1, c1, w1, h2, c2, w2, o):
     """Sum of two Gaussians plus offset o; params (h, c, w) per peak."""
     return monogaussian(x,h1,c1,w1)+monogaussian(x,h2,c2,w2)+o
 
-# Fit a gaussian to a series of 21 points and return the thickness
 from ._thickness_worker import (init_worker, fit_triangle_chunk, radius_neighbors,
-                                _seed_bilayer_center, _compute_r_squared,
-                                _dual_gaussian_shared_width, _symmetric_fit_window,
-                                R2_THRESHOLD, MIN_THICKNESS, MAX_THICKNESS,
-                                MIN_LEAFLET_AMP_RATIO, PINNED_THICKNESS_EPS)
+                                global_profile, neighborhood_profile, fit_global_bilayer)
+
+
+def _global_fit(values, x, force=False):
+    """Fit the whole-surface average density profile to a bilayer, once.
+
+    Returns ``(fit, prior, forced)``. ``fit`` (a BilayerFit, or None) is also what the
+    surface-average width and plot report. ``prior`` is ``(c1, w, c2, w)`` to seed the
+    per-triangle fits and enable their recovery tier (so locally merged triangles on a
+    clearly-bilayer surface can still be measured), or ``None``. The same acceptance
+    rule decides both: only an accepted "resolved" fit is a prior and a reported width.
+
+    With ``force=True``, a surface average that shows a single merged (flat-topped)
+    peak is fitted as a bilayer anyway and, if it passes the forced checks (good R^2,
+    a separation clear of the floor, comparable leaflet amplitudes), becomes the prior;
+    ``forced`` is then True and its width is still not reported. Thicknesses measured
+    with it are lower-confidence: when the leaflets are merged, separation trades off
+    against leaflet width, so the value leans on the fit model more than on resolved
+    density. (A merged average is always fitted, so the plot shows the attempt.)
+    """
+    fit = fit_global_bilayer(global_profile(values, x), x, force=True)
+    if fit is None or not fit.accepted or (fit.tier == "forced" and not force):
+        return fit, None, False
+    return fit, fit.as_prior(), fit.tier == "forced"
 
 
 def _global_bilayer_prior(thickness_set, x, force=False):
-    """Fit the whole-surface average density profile to a bilayer.
-
-    Returns ``(params, forced)``. ``params`` is ``(c1, w, c2, w)`` to seed the
-    per-triangle recovery tier (so locally merged triangles on a clearly-bilayer
-    surface can still be measured), or ``None`` if there is no usable prior.
-
-    Normally a prior is only produced when the surface average itself resolves two
-    leaflets. With ``force=True``, a surface average that shows a single merged
-    (flat-topped) peak is fitted as a bilayer anyway; ``forced`` is then True. A
-    forced prior is only trusted if it passes the same checks as a per-triangle
-    recovery fit (good R^2, a separation clear of the floor, comparable leaflet
-    amplitudes). Thicknesses measured with it are lower-confidence: when the leaflets
-    are merged, separation trades off against leaflet width, so the value leans on
-    the fit model more than on resolved density.
-    """
-    avg = thickness_set.mean(axis=0).to_numpy() * -1
-    avg = avg - avg.min()
-    total = avg.sum()
-    if total <= 0:
-        return None, False
-    avg = avg / (80 / 81 * total)
-    mid = len(avg) // 2
-    lm = np.argmin(avg[:mid]); rm = np.argmin(avg[mid:]) + mid
-    a, b = x[lm + 2:rm - 2], avg[lm + 2:rm - 2]
-    if len(a) < 7:
-        return None, False
-    cs, hs, n_resolved = _seed_bilayer_center(a, b)
-    forced = n_resolved < 2
-    if forced and not force:
-        return None, False
-    if forced:
-        # Seed a typical bilayer half-separation about the single merged peak.
-        hs = 0.5 * (MIN_THICKNESS + MAX_THICKNESS) / 2.0
-    try:
-        af, bf = _symmetric_fit_window(a, b, cs, hs)
-        p, _ = opt.curve_fit(_dual_gaussian_shared_width, af, bf,
-                             [0.02, 0.02, 1.5, cs, hs, 0],
-                             bounds=([0.005, 0.005, 0.8, cs - 3, MIN_THICKNESS / 2.0, -1],
-                                     [0.04, 0.04, 2.2, cs + 3, MAX_THICKNESS / 2.0, 1]))
-    except Exception:
-        return None, False
-    c, half, w = p[3], p[4], p[2]
-    if forced:
-        r2 = _compute_r_squared(bf, _dual_gaussian_shared_width(af, *p))
-        thickness = 2.0 * half
-        if not (r2 > R2_THRESHOLD
-                and MIN_THICKNESS + PINNED_THICKNESS_EPS < thickness <= MAX_THICKNESS
-                and min(p[0], p[1]) >= MIN_LEAFLET_AMP_RATIO * max(p[0], p[1])):
-            return None, False
-    return (c - half, w, c + half, w), forced
+    """``(prior, forced)`` of :func:`_global_fit` for a sampling table."""
+    _, prior, forced = _global_fit(np.asarray(thickness_set), x, force)
+    return prior, forced
 
 
 def split_half_neighbors(distances, neighbor_indices, rows, half_labels):
@@ -161,15 +124,12 @@ def split_half_noise(est_a, est_b, full_values, full_weights=None):
     return out
 
 
-def _fit_rows(thickness_arr, distances, neighbor_indices, x, global_fit_params, n_workers):
+def _fit_rows(thickness_arr, distances, neighbor_indices, x, global_fit_params, cores):
     """Run the per-triangle dual-Gaussian fit over every row of the given tables."""
-    n = len(distances)
-    chunk_size = max(50, n // (n_workers * 4))
-    chunks = [list(range(i, min(i + chunk_size, n))) for i in range(0, n, chunk_size)]
-    with mp.Pool(n_workers, initializer=init_worker,
-                 initargs=(thickness_arr, distances, neighbor_indices, x,
-                           False, None, False, global_fit_params)) as pool:
-        results = [r for chunk in pool.imap(fit_triangle_chunk, chunks) for r in chunk]
+    results = run_chunks(fit_triangle_chunk, len(distances), init_worker,
+                         (thickness_arr, distances, neighbor_indices, x,
+                          False, None, False, global_fit_params),
+                         cores=cores, min_chunk=50)
     return (np.array([r[0] for r in results], dtype=float),
             np.array([r[1] for r in results], dtype=float))
 
@@ -184,7 +144,7 @@ def _component_number(surface):
 
 
 def process_single_surface(filename, average_radius, output_dir, force_bilayer_prior=False,
-                           noise_samples=0, noise_seed=0):
+                           noise_samples=0, noise_seed=0, cores=None):
     """
     Process a single thickness sampling file: compute per-triangle thickness,
     generate plots, and write the thickness back into the surface graph/.vtp/.csv
@@ -267,19 +227,13 @@ def process_single_surface(filename, average_radius, output_dir, force_bilayer_p
 
     # Per-triangle thickness calculation using multiprocessing
     print(f"  Fitting dual gaussians using multiprocessing...")
-    n_workers = mp.cpu_count()
-
-    # Create chunks of indices for each worker
-    chunk_size = max(100, n_triangles // (n_workers * 4))
-    chunks = [list(range(i, min(i + chunk_size, n_triangles)))
-              for i in range(0, n_triangles, chunk_size)]
 
     # Whole-surface average bilayer (prior). When the surface clearly resolves a
     # bilayer, this lets the per-triangle recovery tier measure locally-merged
     # triangles too; each measurement carries a resolution score so the recovered
     # (lower-confidence, slightly thin) values stay distinguishable.
-    global_fit_params, prior_forced = _global_bilayer_prior(
-        thickness_set, x, force=force_bilayer_prior)
+    global_fit, global_fit_params, prior_forced = _global_fit(
+        thickness_arr, x, force=force_bilayer_prior)
     if global_fit_params is not None and prior_forced:
         print(f"  WARNING: global average did not resolve a bilayer; forcing a bilayer "
               f"prior (force_bilayer_prior: true, thickness "
@@ -298,18 +252,10 @@ def process_single_surface(filename, average_radius, output_dir, force_bilayer_p
               "thickness_measurements: force_bilayer_prior: true recovers more "
               "triangles at lower confidence.")
 
-    # Use initializer to share data once per worker (avoids repeated pickling)
-    with mp.Pool(n_workers, initializer=init_worker,
-                 initargs=(thickness_arr, distances, neighbor_indices, x,
-                           False, None, False, global_fit_params)) as pool:
-        chunk_results = list(tqdm(
-            pool.imap(fit_triangle_chunk, chunks),
-            total=len(chunks),
-            desc="  Fitting triangles"
-        ))
-
-    # Flatten results from chunks
-    results = [r for chunk in chunk_results for r in chunk]
+    results = run_chunks(fit_triangle_chunk, n_triangles, init_worker,
+                         (thickness_arr, distances, neighbor_indices, x,
+                          False, None, False, global_fit_params),
+                         cores=cores, progress="  Fitting triangles")
     per_surface_thickness = [r[0] for r in results]
     per_triangle_offset = [r[1] for r in results]
     per_triangle_resolution = [r[2] for r in results]
@@ -326,9 +272,9 @@ def process_single_surface(filename, average_radius, output_dir, force_bilayer_p
             distances, neighbor_indices, rows, half_labels)
         print(f"  Split-half noise estimate on {len(rows)} triangles...")
         thick_a, off_a = _fit_rows(thickness_arr, dist_a, idx_a, x, global_fit_params,
-                                   n_workers)
+                                   cores)
         thick_b, off_b = _fit_rows(thickness_arr, dist_b, idx_b, x, global_fit_params,
-                                   n_workers)
+                                   cores)
         full_t = np.asarray(per_surface_thickness, dtype=float)
         # Offsets are reported as 0 where the fit failed; mark those missing.
         off_a = np.where(np.isfinite(thick_a), off_a, np.nan)
@@ -344,53 +290,28 @@ def process_single_surface(filename, average_radius, output_dir, force_bilayer_p
 
     # Plot a sample of profiles for visualization
     for i in range(0, n_triangles, 5000):
-        valid_mask = distances[i] != np.inf
-        l = distances[i][valid_mask]
-        neighbors = neighbor_indices[i][valid_mask]
-        if len(neighbors) > 0:
-            weights = 1.0 / (1.0 + l)
-            dat = np.average(thickness_arr[neighbors], weights=weights, axis=0) * -1
-            dat = dat - dat.min()
-            dat_sum = dat.sum()
-            if dat_sum > 0:
-                dat = dat / (80/81 * dat_sum)
-                ax2.plot(x, dat)
+        dat = neighborhood_profile(thickness_arr, distances[i], neighbor_indices[i], x)
+        if dat is not None:
+            ax2.plot(x, dat)
 
     # Average thickness calculation
-    avg = thickness_set.mean(axis=0) * -1
-    avg = avg - min(avg)
-    avg = avg / (80/81 * sum(avg))
-    mins = find_mins(avg)
+    avg = global_profile(thickness_arr, x)
+    if avg is None:
+        avg = np.zeros(len(x))
 
     ipk = x[np.argmax(avg)]
-    a = x[mins[0]+2:mins[1]-2]
-    b = avg[mins[0]+2:mins[1]-2]
-
-    # Fit the whole-surface average with the same shared-width, symmetric-window model
-    # that drives the per-triangle measurements: two equal-width leaflets symmetric
-    # about the center, so an asymmetric baseline cannot tilt the components and bias
-    # the center. Repackaged into the legacy (h1, c1, w1, h2, c2, w2, o) layout so the
-    # plot/CSV below are unchanged -- with w1 == w2 this equals dual_gaussian exactly.
-    # Quality gate as for the per-triangle fit: width is NaN unless the average
-    # resolves two leaflets and the fit is good and physical.
-    center_seed, half_seed, avg_n_resolved = _seed_bilayer_center(a, b)
-    try:
-        af, bf = _symmetric_fit_window(a, b, center_seed, half_seed)
-        pN, _ = opt.curve_fit(
-            _dual_gaussian_shared_width, af, bf,
-            [0.02, 0.02, 1.5, center_seed, half_seed, 0.0],
-            bounds=([0.005, 0.005, 0.8, center_seed - 3.0, MIN_THICKNESS / 2.0, -1],
-                    [0.04, 0.04, 2.2, center_seed + 3.0, MAX_THICKNESS / 2.0, 1]))
-        h1, h2, w, center, half, o = pN
+    # The surface-average fit IS the prior fit (one fit, one acceptance rule): the
+    # shared-width model with a symmetric window, repackaged into the legacy
+    # (h1, c1, w1, h2, c2, w2, o) layout for the plot/CSV (with w1 == w2 this equals
+    # dual_gaussian exactly). Width is reported only for an accepted resolved bilayer.
+    if global_fit is not None:
+        h1, h2, w, center, half, o = global_fit.params
         p3 = np.array([h1, center - half, w, h2, center + half, w, o])
-        width = 2.0 * half
-        r2_avg = _compute_r_squared(bf, _dual_gaussian_shared_width(af, *pN))
-        if (avg_n_resolved < 2 or r2_avg <= R2_THRESHOLD
-                or not (MIN_THICKNESS <= width <= MAX_THICKNESS)):
-            width = np.nan
-    except Exception:
+    else:
         p3 = np.array([0.0, ipk, 1.0, 0.0, ipk, 1.0, 0.0])
-        width = np.nan
+    width = (global_fit.thickness
+             if global_fit is not None and global_fit.accepted
+             and global_fit.tier == "resolved" else np.nan)
 
     # Update graph with thickness properties
     average_width_prop = tg.graph.new_vertex_property("float")
@@ -534,7 +455,8 @@ def run_measure_thickness(config, output_dir=None, noise_samples=0, noise_seed=0
                     process_single_surface(filename, average_radius, output_dir,
                                            force_bilayer_prior=force_bilayer_prior,
                                            noise_samples=noise_samples,
-                                           noise_seed=noise_seed)
+                                           noise_seed=noise_seed,
+                                           cores=config.get("cores"))
                 if info.get('noise'):
                     row = {"surface": info['tsname'], "component": component,
                            "average_radius": average_radius}
