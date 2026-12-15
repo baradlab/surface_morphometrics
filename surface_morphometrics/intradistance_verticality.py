@@ -8,6 +8,8 @@ __author__ = "Benjamin Barad"
 __email__ = "benjamin.barad@gmail.com"
 __license__ = "GPLv3"
 
+import os
+
 import click
 import vtk
 import numpy as np
@@ -86,7 +88,7 @@ def surface_verticality(graph_file, exportcsv=False):
     tg.graph.vp["verticality"] = verticality
     tg.graph.save(graph_file)
     if exportcsv:
-        export_csv(tg, graph_file[:-4]+".csv")
+        export_csv(tg, os.path.splitext(graph_file)[0] + ".csv")
 
 def surface_self_distances(graph_file, surface_file, dist_min=6, dist_max=400, tolerance=0.1, exportcsv=True):
     """Returns the distances between all vertices of two surfaces - 
@@ -118,7 +120,7 @@ def surface_self_distances(graph_file, surface_file, dist_min=6, dist_max=400, t
     # Calculate distances
     print("Calculating distances")
     for i in range(len(close_distances.a)):
-        close_distances.a[i], close_id.a[i], far_distances.a[i], far_id.a[i] = get_dist_two_directions(xyz[i], normal[i], locator, dist_min, dist_max, tolerance=0.001)
+        close_distances.a[i], close_id.a[i], far_distances.a[i], far_id.a[i] = get_dist_two_directions(xyz[i], normal[i], locator, dist_min, dist_max, tolerance=tolerance)
     # Write out distances
     print(np.nanmin(close_distances.a), np.nanmax(close_distances.a))
     print(np.nanmin(far_distances.a), np.nanmax(far_distances.a))

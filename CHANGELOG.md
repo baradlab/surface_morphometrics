@@ -434,6 +434,15 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
   unchanged), and now also reports the ICC and warns when it is high (see Added).
 
 ### Fixed
+- `make_meshes` no longer reports success from a `.ply` left by an earlier run: the old
+  file is removed first, and a nonzero exit from the meshing step counts as a failure
+  even if it wrote a partial file.
+- `distances_orientations` now uses `distance_and_orientation_measurements: tolerance`
+  (default 0.1) for intra-surface distances. It was hard-coded to 0.001. On the example
+  OMM, 53 of 81,184 triangles (0.07%) gain a `self_dist_min` they previously missed;
+  existing values change by at most 0.01 nm.
+- `surface_verticality(..., exportcsv=True)` wrote its CSV to a name missing one
+  character of the stem (`.gt` was stripped as if it were four characters).
 - `refine_mesh --iterations`, `--damping` and `--xcorr` had no effect: the config
   defaults (6 iterations, damping 0.9, cross-correlation on iterations 1–3) always won.
   The command line now overrides the config, which overrides the defaults, and `--help`

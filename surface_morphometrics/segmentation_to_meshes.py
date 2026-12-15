@@ -46,8 +46,11 @@ def run_xyz_to_ply(xyz_file, ply_file, surface_config):
         "--isotropic_remesh", str(sg.get("isotropic_remesh", True)),
         "--target_area", str(sg.get("target_area", 1.0)),
     ]
+    # A .ply left from an earlier run must not count as this run's output.
+    if os.path.exists(ply_file):
+        os.remove(ply_file)
     result = subprocess.run(cmd)
-    if os.path.exists(ply_file) and os.path.getsize(ply_file) > 0:
+    if result.returncode == 0 and os.path.exists(ply_file) and os.path.getsize(ply_file) > 0:
         return 0
     return 1
 
