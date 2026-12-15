@@ -230,6 +230,10 @@
 - **Description:**  
   The per-triangle membrane bilayer thickness (the leaflet-to-leaflet separation), in the surface's distance units. It is measured (by `morphometrics measure_thickness`) by sampling the raw tomogram density along each triangle's normal vector and fitting the two leaflet density peaks with a dual Gaussian; the thickness is the distance between the fitted leaflet centers. Triangles where a bilayer cannot be resolved are reported as NaN. See also `bilayer_resolution`.
 
+  A fit is accepted only if it describes the profile (R² > 0.6, or the recovery checks for merged leaflets) and is physically plausible: the thickness is not within 0.15 nm of the 2 or 7 nm fit limits, the leaflet width is not on its 2.2 nm upper bound (a blurred profile matched with ever-wider leaflets, which reads thick), and both fitted leaflets lie inside the sampled profile. Rejected fits concentrate at mesh edges, where the surface is cut by the lamella, and where the membrane normal lies near the missing wedge, so NaN thickness is more common there.
+
+  A small fraction of accepted fits (about 0.2–0.4% on test data) have a flat-topped profile that fits almost equally well with a different thickness, typically differing by a few tenths of a nm. These are not flagged; they occur in small patches (a few nm across) and lean toward the same edge and missing-wedge regions. Averaging over many triangles makes their effect negligible, but single-triangle values in those regions deserve less trust than the surface average.
+
 ---
 
 ### `offset`

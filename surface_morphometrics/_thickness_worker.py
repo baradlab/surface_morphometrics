@@ -29,6 +29,13 @@ MIN_LEAFLET_AMP_RATIO = 0.3       # both leaflets must have comparable amplitude
 MAX_CENTER_DISAGREEMENT = 0.7     # nm; dual center must agree with a single-Gaussian fit
 PINNED_THICKNESS_EPS = 0.15       # nm above MIN_THICKNESS; reject floor-pinned (fully merged) fits
 
+# Leaflet-width (Gaussian sigma) bounds for the bilayer fit. A fit on the upper bound
+# is a blurred profile the model can only match with ever-wider leaflets (it reads
+# thick) and is rejected; the lower bound is loose enough that sharp leaflets fit.
+MIN_LEAFLET_WIDTH = 0.8           # nm
+MAX_LEAFLET_WIDTH = 2.2           # nm
+PINNED_WIDTH_EPS = 0.02           # nm below MAX_LEAFLET_WIDTH counts as on the bound
+
 
 def usable_profile_rows(profiles):
     """Which density profiles are fully inside the tomogram, as a boolean mask.
@@ -442,23 +449,32 @@ def fit_bilayer(a, b, prior=None, force=False):
         # membranes, CTF ringing) out of the fit and cannot bias the center.
         af, bf = _symmetric_fit_window(a, b, seed_c, seed_h)
         p0 = [0.02, 0.02, seed_w, seed_c, seed_h, 0.0]
-        bounds = ([0.005, 0.005, 0.8, seed_c - 3.0, MIN_THICKNESS / 2.0, -1],
-                  [0.04,  0.04,  2.2, seed_c + 3.0, MAX_THICKNESS / 2.0,  1])
+        p0[2] = float(np.clip(p0[2], MIN_LEAFLET_WIDTH + 1e-3, MAX_LEAFLET_WIDTH - 1e-3))
+        bounds = ([0.005, 0.005, MIN_LEAFLET_WIDTH, seed_c - 3.0, MIN_THICKNESS / 2.0, -1],
+                  [0.04,  0.04,  MAX_LEAFLET_WIDTH, seed_c + 3.0, MAX_THICKNESS / 2.0,  1])
         params, _ = opt.curve_fit(_dual_gaussian_shared_width, af, bf, p0, bounds=bounds)
     except Exception:
         return None
     r2 = _compute_r_squared(bf, _dual_gaussian_shared_width(af, *params))
-    thickness = 2.0 * params[4]
-    if tier == "resolved":
-        accepted = r2 > R2_THRESHOLD and MIN_THICKNESS <= thickness <= MAX_THICKNESS
-    elif tier == "recovered":
-        accepted = _dual_recovery_ok(a, b, params, r2, seed_c)
-    else:
-        accepted = (r2 > R2_THRESHOLD
-                    and MIN_THICKNESS + PINNED_THICKNESS_EPS < thickness <= MAX_THICKNESS
-                    and min(params[0], params[1])
-                    >= MIN_LEAFLET_AMP_RATIO * max(params[0], params[1]))
+    accepted = _physical_bilayer(params, af) and (
+        r2 > R2_THRESHOLD if tier == "resolved"
+        else _dual_recovery_ok(a, b, params, r2, seed_c) if tier == "recovered"
+        else (r2 > R2_THRESHOLD
+              and min(params[0], params[1]) >= MIN_LEAFLET_AMP_RATIO * max(params[0], params[1])))
     return BilayerFit(params, float(r2), tier, bool(accepted))
+
+
+def _physical_bilayer(params, af):
+    """The fit-geometry part of the acceptance rule, shared by every tier: the fit is
+    not resting on a bound (thickness floor/ceiling, widest leaflets) and both fitted
+    leaflets lie within the data it was fitted to. A fit that fails any of these is
+    the model compensating for a profile it cannot describe, not a measurement."""
+    thickness = 2.0 * params[4]
+    c1, c2 = params[3] - params[4], params[3] + params[4]
+    return bool(MIN_THICKNESS + PINNED_THICKNESS_EPS < thickness
+                < MAX_THICKNESS - PINNED_THICKNESS_EPS
+                and params[2] < MAX_LEAFLET_WIDTH - PINNED_WIDTH_EPS
+                and af.min() <= c1 and c2 <= af.max())
 
 
 def fit_global_bilayer(profile, x, force=False):

@@ -1,4 +1,5 @@
 """Tests for the pure fitting/alignment helpers in _thickness_worker (numpy/scipy)."""
+import pytest
 import numpy as np
 import scipy.optimize as opt
 
@@ -486,3 +487,37 @@ def test_offsets_short_window_uses_single_gaussian_not_bilayer():
     tw.init_worker(prof[None, :], np.zeros((1, 1)), np.zeros((1, 1), dtype=int), x)
     offset, s1, s2, method = tw.fit_triangle_chunk_offsets([0])[0]
     assert method in (2, 3)
+
+
+# --- fit geometry: fits resting on a bound or outside the data are rejected ------------
+
+def test_fit_bilayer_rejects_thickness_near_the_ceiling_even_with_perfect_r2():
+    fit = tw.fit_bilayer(*_bilayer_window(sep=6.9))
+    assert fit.tier == "resolved" and fit.r2 > 0.99
+    assert not fit.accepted
+
+
+def test_fit_bilayer_accepts_sharp_leaflets_on_the_width_floor():
+    # leaflets narrower than MIN_LEAFLET_WIDTH fit on the lower width bound; the
+    # thickness is still right, so the fit is kept
+    fit = tw.fit_bilayer(*_bilayer_window(sep=3.8, width=0.6))
+    assert fit.accepted and fit.params[2] == pytest.approx(tw.MIN_LEAFLET_WIDTH)
+    assert abs(fit.thickness - 3.8) < 0.1
+
+
+def _params(half=1.9, width=1.3, center=0.0):
+    return np.array([0.02, 0.02, width, center, half, 0.0])
+
+
+def test_physical_bilayer_rules():
+    af = np.linspace(-4, 4, 33)
+    assert tw._physical_bilayer(_params(), af)
+    # thickness within PINNED_THICKNESS_EPS of either limit
+    assert not tw._physical_bilayer(_params(half=tw.MIN_THICKNESS / 2 + 0.05), af)
+    assert not tw._physical_bilayer(_params(half=tw.MAX_THICKNESS / 2 - 0.05), af)
+    # leaflet width on the upper bound (but not the lower one)
+    assert not tw._physical_bilayer(_params(width=tw.MAX_LEAFLET_WIDTH), af)
+    assert tw._physical_bilayer(_params(width=tw.MIN_LEAFLET_WIDTH), af)
+    # a leaflet center outside the fitted window
+    assert not tw._physical_bilayer(_params(center=2.5), af)
+    assert not tw._physical_bilayer(_params(center=-2.5), af)

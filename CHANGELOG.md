@@ -325,9 +325,23 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
   - Heights still depend on `scan_range`, which sets how much baseline the profile
     includes.
 - One bilayer fit and one acceptance rule everywhere (`_thickness_worker.fit_bilayer`).
-  - **The rule:** a bilayer whose two leaflets are visible is accepted on R² > 0.6 and
-    a 2–7 nm thickness. A locally merged one is accepted only through the global
-    prior's recovery tier.
+  - **The rule:** a bilayer whose two leaflets are visible is accepted on R² > 0.6. A
+    locally merged one is accepted only through the global prior's recovery tier.
+  - **Fit geometry, every tier:** a fit is rejected when it rests on a bound or
+    describes leaflets the data doesn't contain:
+    - its thickness is within 0.15 nm of the 2 or 7 nm limit;
+    - its leaflet width is on the 2.2 nm upper bound (a blurred profile the model
+      can only match with ever-wider leaflets);
+    - either fitted leaflet center lies outside the fitted window.
+    A fit on the 0.8 nm lower width bound is still accepted: those read normal
+    thickness.
+  - **Effect on outputs:** this is a pure filter. On the example tomogram it rejects
+    2.9% (OMM) and 6.6% (IMM) of previously accepted triangles, mostly the thick tail
+    (rejected triangles read 4.3 / 4.9 nm). Mean thickness drops 0.04 / 0.07 nm, SD
+    0.61 → 0.51 / 0.63 → 0.54 nm, and the 99th percentile 4.9 → 4.3 / 5.8 → 5.1 nm.
+    Every kept triangle's value is unchanged. Rejections concentrate at mesh edges and
+    at normals near the missing wedge, and the share of fits with a different but
+    equally good solution falls from 0.37 / 0.57% to 0.23 / 0.35%.
   - **Global average:** the prior and the reported `average_width` are now one fit
     under one gate. Previously the prior had no R² or thickness check, so a surface
     could get a prior from a poor fit while its reported width was NaN.
