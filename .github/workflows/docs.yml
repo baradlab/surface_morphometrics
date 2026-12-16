@@ -1,0 +1,43 @@
+name: docs
+
+# Builds the MkDocs site from docs/ and publishes it to the gh-pages branch, served at
+# https://baradlab.com/surface_morphometrics/ (via the org's baradlab.com domain).
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "docs/**"
+      - "mkdocs.yml"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:   # allow a manual rebuild from the Actions tab
+
+permissions:
+  contents: write      # gh-deploy pushes to the gh-pages branch
+
+concurrency:
+  group: docs
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # gh-deploy needs history to update gh-pages
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install MkDocs
+        run: pip install mkdocs-material
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Build (strict) and deploy
+        run: mkdocs gh-deploy --strict --force --no-history
