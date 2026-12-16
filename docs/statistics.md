@@ -48,6 +48,11 @@ Two rules cover almost everything:
 
 ---
 
+> **Signed features need oriented normals.** Pooling or comparing `mean_curvature_VV`,
+> `shape_index_VV`, `kappa_*`, `min`/`max_curvature` or `offset` across tomograms is only
+> meaningful after `morphometrics flip_normals`: without it each surface's sign is an
+> accident of meshing. See [normals.md](normals.md).
+
 ## The one fact that drives everything: spatial autocorrelation
 
 A membrane surface has ~10⁵ triangles, but neighbouring triangles have nearly identical

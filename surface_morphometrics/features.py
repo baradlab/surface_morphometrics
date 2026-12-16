@@ -33,7 +33,7 @@ COLUMN_MEANINGS = {
     "curvedness_vv": "curvature magnitude (1/nm); the preferred curvature measure",
     "mean_curvature_vv": "mean curvature, signed (1/nm)",
     "gauss_curvature_vv": "Gaussian curvature, signed (1/nm^2)",
-    "shape_index_vv": "local shape, -1 (cup) to +1 (cap)",
+    "shape_index_vv": "local shape, -1 (cap) to +1 (cup) with outward normals; sign depends on normal orientation",
     "shape_index_cat": "local shape in nine categories (from shape_index_VV)",
     "kappa_1": "larger principal curvature (1/nm)",
     "kappa_2": "smaller principal curvature (1/nm)",

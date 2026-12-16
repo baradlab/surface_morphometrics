@@ -32,7 +32,7 @@ output folder (see [Output](#output-one-folder-per-run)).
 morphometrics violin config.yml -n curvedness_VV --statistic std --filter 'IMM:OMM_dist>=20'
 
 # Drop known-bad tomograms and tiny surfaces
-morphometrics violin config.yml -n thickness --exclude-tomograms UF3 TE1 --min-triangles 500
+morphometrics violin config.yml -n thickness --exclude-tomograms UF3 --exclude-tomograms TE1 --min-triangles 500
 
 # Treatment comparison between the conditions defined in the config `groups:` block
 morphometrics compare config.yml -n curvedness_VV -g condition
