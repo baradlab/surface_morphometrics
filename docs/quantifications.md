@@ -1,14 +1,19 @@
 # Morphometrics Quantifications Documentation
+
+Every column of the per-triangle CSVs (`*.AVV_rh<radius_hit>.csv`), by its exact name (column names are case-sensitive).
+
+**Units.** Lengths and distances are in nm and areas in nm², unless the surfaces were generated with `surface_generation: angstroms: true`, which keeps Å (and Å²) throughout. Curvatures (`kappa_1`, `kappa_2`, `min_curvature`, `max_curvature`, `mean_curvature`, `mean_curvature_VV`, `curvedness_VV`) are in 1/nm and Gaussian curvatures (`gauss_curvature`, `gauss_curvature_VV`) in 1/nm² (1/Å and 1/Å² with `angstroms: true`). `shape_index_VV` and `shape_index_cat` are unitless; angles are in degrees.
+
 ---
 
-### `Index`
+### `index`
 - **Type:** Integer  
 - **Description:**  
   An identifier for each triangle in the mesh. Serves as the primary key for a given surface and is used to cross-reference data (e.g., in the `[label]_neighbor_index` column). The index is set when pycurv is run; any filtering afterward (such as patch extraction or edge filtering) does not reindex.
 
 ---
 
-### `Area`
+### `area`
 - **Type:** Float  
 - **Description:**  
   The surface area of the individual triangle. Important for quantitative analysis, as it allows for area-weighted statistical calculations (e.g., histograms). By weighting metrics by triangle area, larger membrane regions contribute proportionally more to overall statistics, providing a more accurate representation of the surface's properties.
@@ -29,17 +34,17 @@
 
 ---
 
-### `Gauss_curvature`
+### `gauss_curvature`
 - **Type:** Float  
 - **Description:**  
-  The Gaussian curvature measured at each point on the surface, prior to vector voting. Calculated as the product of the two principal curvatures at that point. **Note:** Use `gauss_curvature_vv` instead for analysis, as it provides more robust measurements.
+  The Gaussian curvature measured at each point on the surface, prior to vector voting. Calculated as the product of the two principal curvatures at that point. **Note:** Use `gauss_curvature_VV` instead for analysis, as it provides more robust measurements.
 
 ---
 
 ### `mean_curvature`
 - **Type:** Float  
 - **Description:**  
-  The mean curvature value computed at each point on the surface, before any vector voting or smoothing operations. Mean curvature is calculated as the average of the curvatures in all directions at a point. **Note:** Use `mean_curvature_vv` instead for analysis, as it provides more robust measurements.
+  The mean curvature value computed at each point on the surface, before any vector voting or smoothing operations. Mean curvature is calculated as the average of the curvatures in all directions at a point. **Note:** Use `mean_curvature_VV` instead for analysis, as it provides more robust measurements.
 
 ---
 
@@ -57,7 +62,7 @@
 
 ---
 
-### `gauss_curvature_vv`
+### `gauss_curvature_VV`
 - **Type:** Float  
 - **Description:**  
   **PREFERRED VERSION** - The Gaussian curvature, calculated as the product of the two principal curvatures (`kappa_1 * kappa_2`) after vector voting. The sign indicates local surface shape:
@@ -67,7 +72,7 @@
 
 ---
 
-### `mean_curvature_vv`
+### `mean_curvature_VV`
 - **Type:** Float  
 - **Description:**  
   **PREFERRED VERSION** - The mean curvature, calculated as the average of the two principal curvatures: (`kappa_1 + kappa_2`) / 2 after vector voting. Describes the average bending of the surface at a specific point:
@@ -77,7 +82,7 @@
 
 ---
 
-### `Orientation_class`
+### `orientation_class`
 - **Description:**  
   A classification for each triangle describing the consistency of normal vectors within its local geodesic neighborhood. Controlled by the epsilon and eta parameters in pycurv functions, which set thresholds for the classes.
 - **Classes:**
@@ -102,7 +107,7 @@
 
 ---
 
-### `curvedness_vv`
+### `curvedness_VV`
 - **Type:** Float  
 - **Description:**  
   **PREFERRED VERSION** - A measure of the overall magnitude of curvature at a given point on the surface, calculated as `sqrt((kappa_1^2 + kappa_2^2) / 2)` after vector voting. Always non-negative.
@@ -124,7 +129,7 @@
 
 ---
 
-### `Verticality`
+### `verticality`
 - **Description:**  
   The angle of the triangle's surface plane relative to the XY plane of the tomogram, ranging from 0° (perfectly horizontal, parallel to XY) to 90° (perfectly vertical, perpendicular to XY). Calculated using the vector-voted normal (`n_v`).
 
@@ -154,12 +159,6 @@
 
 ---
 
-### `average_width`
-- **Description:**  
-  The width of the overall connected component. This is not an average for individual triangles, but a measurement representing the connected region as a whole.
-
----
-
 ### `CLASS_dist`
 - **Description:**  
   The shortest Euclidean distance from a given triangle to the closest triangle that belongs to a different class or category. `[CLASS]` is a placeholder for the name of the other surface being measured against.
@@ -175,12 +174,6 @@
 ### `CLASS_orientation`
 - **Description:**  
   The relative angle between the normal vector (`n_v`) of a triangle on the current surface and the normal vector of its neighbor on the target surface specified by `[CLASS]`. The angle is calculated as the acute angle, always between 0 and 90 degrees.
-
----
-
-### `Subcompartment`
-- **Description:**  
-  A label assigned to a group of triangles on a larger surface to define a region of biological interest.
 
 ---
 
@@ -208,6 +201,12 @@
 
 ---
 
+### `avg_normals_x`, `avg_normals_y`, `avg_normals_z`
+- **Description:**  
+  The components of the unweighted mean of the voted normals of each triangle's directly connected neighbors (within the vector-voting neighborhood size), normalized to a unit vector. pycurv uses it to flip voted normals that point the wrong way, so that `n_v` is consistently oriented; `n_v` is the normal to use for analysis.
+
+---
+
 ### `t_1_x`, `t_1_y`, `t_1_z`
 - **Description:**  
   The components of the first principal direction (tangent) vector at each vertex, typically aligned with the direction of maximum curvature on the surface at that point.
@@ -220,13 +219,14 @@
 
 ---
 
-### `Average_width`
+### `average_width`
+- **Type:** Float
 - **Description:**  
-  A value representing the average width of an entire connected component of a surface. This is a per-component metric, not a per-triangle one.
+  The bilayer thickness of the whole surface: `measure_thickness` averages the density profiles of every triangle in the surface file and fits that one average profile. The same value is written to every triangle of the surface, so use it as one number per surface, not per triangle. It is NaN when the average profile does not show two resolved leaflets. The same fit seeds the recovery of merged per-triangle profiles (see `bilayer_resolution`).
 
 ---
 
-### `Thickness`
+### `thickness`
 - **Description:**  
   The per-triangle membrane bilayer thickness (the leaflet-to-leaflet separation), in the surface's distance units. It is measured (by `morphometrics measure_thickness`) by sampling the raw tomogram density along each triangle's normal vector and fitting the two leaflet density peaks with a dual Gaussian; the thickness is the distance between the fitted leaflet centers. Triangles where a bilayer cannot be resolved are reported as NaN. See also `bilayer_resolution`.
 
@@ -244,13 +244,13 @@
 
 ### `bilayer_resolution`
 - **Description:**  
-  A per-triangle reliability flag in the range [0, 1] for the reported `Thickness`: how clearly the two bilayer leaflets are resolved in the local density profile. A value near 1 means two cleanly separated leaflets; values toward 0 mean the leaflets are merged into a single peak and the thickness was recovered with help from the whole-surface average fit (and tends to read slightly thin). A practical cutoff is 0.5 — values ≥ 0.5 are high-confidence measurements and values below 0.5 are lower-confidence. The exception is a lopsided bilayer, one leaflet much denser than the other (such as a Gram-negative outer membrane): its weaker leaflet is always well below half the stronger one's height, so the cutoff there is about half the whole-surface average's own value (e.g. 0.25 when the average scores 0.5), and the pipeline gates triangles the same way. NaN where no thickness was measured. See also `forced_bilayer_prior`.
+  A per-triangle reliability flag in the range [0, 1] for the reported `thickness`: how clearly the two bilayer leaflets are resolved in the local density profile. A value near 1 means two cleanly separated leaflets; values toward 0 mean the leaflets are merged into a single peak and the thickness was recovered with help from the whole-surface average fit (and tends to read slightly thin). A practical cutoff is 0.5 — values ≥ 0.5 are high-confidence measurements and values below 0.5 are lower-confidence. The exception is a lopsided bilayer, one leaflet much denser than the other (such as a Gram-negative outer membrane): its weaker leaflet is always well below half the stronger one's height, so the cutoff there is about half the whole-surface average's own value (e.g. 0.25 when the average scores 0.5), and the pipeline gates triangles the same way. NaN where no thickness was measured. See also `forced_bilayer_prior`.
 
 ---
 
 ### `forced_bilayer_prior`
 - **Description:**  
-  A per-triangle flag (1 or 0) for the reported `Thickness`. It is 1 where the thickness was obtained only because `thickness_measurements: force_bilayer_prior` was enabled: the whole-surface average profile did not resolve two leaflets, was fitted as a bilayer anyway, and that forced fit seeded the recovery of this triangle's merged profile. These are the least reliable thickness measurements: with the leaflets merged, the fitted separation trades off against leaflet width, so the value leans on the fit model more than on resolved density, and it shifts with `average_radius` and tomogram resolution. Note that on such data the triangles that *do* resolve strictly are not an unbiased reference either: they are selected for unusually wide leaflet separations and can read thick. Use flagged values for relative comparisons within matched data at most, and check them together with `bilayer_resolution`. It is 0 for every other triangle (including NaN-thickness triangles), and 0 everywhere when the option is off (the default).
+  A per-triangle flag (1 or 0) for the reported `thickness`. It is 1 where the thickness was obtained only because `thickness_measurements: force_bilayer_prior` was enabled: the whole-surface average profile did not resolve two leaflets, was fitted as a bilayer anyway, and that forced fit seeded the recovery of this triangle's merged profile. These are the least reliable thickness measurements: with the leaflets merged, the fitted separation trades off against leaflet width, so the value leans on the fit model more than on resolved density, and it shifts with `average_radius` and tomogram resolution. Note that on such data the triangles that *do* resolve strictly are not an unbiased reference either: they are selected for unusually wide leaflet separations and can read thick. Use flagged values for relative comparisons within matched data at most, and check them together with `bilayer_resolution`. It is 0 for every other triangle (including NaN-thickness triangles), and 0 everywhere when the option is off (the default).
 
 ---
 

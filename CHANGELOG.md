@@ -272,6 +272,22 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
   a dictionary of every `summary.csv` / `tests.csv` / `units.csv` column in dataset.md.
   The README's patch-analysis section describes the current in-place, prefixed columns,
   and its refinement section says pycurv runs once, at the end.
+- More docs for new users:
+  - README "Choosing parameters" (`target_area`, `octree_depth`, `radius_hit`, the two
+    averaging radii, `cores`) and "Running time" (measured per step on one tomogram).
+  - A Troubleshooting section grouped by symptom: missing files, prompts, re-running steps,
+    unexpected values.
+  - A config for the segmentation-only `example_data/`.
+  - getting_started: one-condition studies, and how many tomograms a test needs.
+  - statistics.md opens with the command-line tools and moves the Python API to a
+    second table.
+  - quantifications.md headings are the exact (case-sensitive) column names, with units,
+    `avg_normals_*`, and a corrected `average_width`: it is the whole surface's
+    thickness, not a per-component width. The never-produced `Subcompartment` entry is
+    gone, and `morphometrics features` now describes `average_width` the same way.
+  - `Install.md` (an outdated Apple Silicon workaround) is removed.
+- "Next:" hints name the config file you actually passed instead of `config.yml`, and
+  point to the online docs, since pip installs have no `docs/` folder.
 - The pipeline now hands off to the cross-tomogram statistics: the "Next:" hints after
   `distances_orientations`, `measure_thickness` and `stats` point to `morphometrics
   features` and the getting-started guide (not only the pickle and histograms), `compare`,
@@ -468,6 +484,12 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
     (per-triangle cutoff 0.26)`.
   - `tests/test_unbalanced_bilayer.py` keeps an eye on this, with real profiles from
     both tomograms (`tests/data/unbalanced_bilayer_profiles.npz`, 180 KB).
+- `measure_thickness` no longer crashes at the very end (after every surface's results
+  were already saved) when a membrane's surface-average profile does not resolve a
+  bilayer, which is common on unrefined surfaces. The summary plot now leaves out
+  unresolved surfaces, shows a class with a single surface as a point, and labels only
+  the classes it plots; `violin.csv` lists only resolved widths. The t-test runs only
+  with at least two surfaces in each of two classes.
 - `make_meshes` no longer reports success from a `.ply` left by an earlier run: the old
   file is removed first, and a nonzero exit from the meshing step counts as a failure
   even if it wrote a partial file.

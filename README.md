@@ -104,6 +104,17 @@ import mrcfile
 with mrcfile.open('TE1.mrc', permissive=True) as mrc:
     print(mrc.data.shape)  # (312, 928, 960)
 ```
+To run them, make a config with `morphometrics new_config` in the folder above `example_data/` and set:
+```yaml
+seg_dir: "./example_data/"
+work_dir: "./morphometrics/"
+segmentation_values:
+  OMM: 1
+  IMM: 2
+  ER: 3
+```
+then run `make_meshes`, `pycurv` and `distances_orientations` (skip `sample_density`, `measure_thickness` and `refine_mesh`, which need tomograms).
+
 > Some MRC headers are non-standard (e.g. exported from Amira); open them with `permissive=True` and ignore the "file may be corrupt" warning — the toolkit still runs correctly.
 
 **Full-pipeline example (with a raw tomogram).** To exercise `sample_density`, `measure_thickness`, and `refine_mesh`, use `morphometrics fetch_example` (see [Quick start](#quick-start)). The bundle is a cropped IMM+OMM sub-volume with a preconfigured `config.yml` (IMM=1, OMM=2). The full uncropped tomograms are on [EMPIAR-12534](https://www.ebi.ac.uk/empiar/EMPIAR-12534/); `morphometrics fetch_example --source empiar` prints how to retrieve them (hundreds of MB to GB each).
@@ -138,6 +149,32 @@ Most steps also accept a single input (e.g. `morphometrics pycurv config.yml TE1
 - **Pixel size in the header.** All distances, areas and curvatures are converted to nm using the voxel size stored in the MRC header (in Å). If it is unset, the header says 1 Å and every number downstream is wrong by your pixel size; the pipeline prints a `[WARNING] Voxel size is 1.0 angstrom` line when it sees that. Check with `python -c "import mrcfile; print(mrcfile.open('TS_001.mrc', permissive=True).voxel_size)"` (or IMOD `header`), and fix it in the tool that wrote the file (or with `alterheader` in IMOD) before meshing.
 - **Units.** Output is in nm (areas nm², curvature 1/nm) unless `surface_generation.angstroms: true`, which keeps Å throughout.
 - **For thickness and refinement**, the raw tomogram in `tomo_dir` must have the same dimensions, binning and pixel size as its segmentation (see below).
+
+#### Choosing parameters
+The defaults work for typical mitochondria and ER at 1–2 nm/px. These are the settings worth understanding before you change them:
+- **`surface_generation.target_area`** (default 1.0 nm²) — the average triangle size. Smaller triangles follow the segmentation more finely, but every later step scales with the triangle count: halving the area roughly doubles the time and disk use of pycurv, distances and thickness. 1–3 nm² suits most membranes; go larger for big datasets where fine detail does not matter.
+- **`surface_generation.octree_depth`** (default 9) — the resolution of the screened Poisson reconstruction that turns segmented voxels into a surface. Each step up doubles the resolution along each axis. Too low gives an over-smoothed surface that cuts corners on tight cristae; too high reproduces voxel stair-steps from the segmentation. Change it one step at a time and look at the surface (e.g. in ParaView or ChimeraX) before running pycurv.
+- **`curvature_measurements.radius_hit`** (default 9 nm) — the radius of the neighborhood pycurv uses to estimate curvature, roughly the size of the smallest feature you want to resolve. Smaller values pick up finer bends but are noisier; larger values give smoother curvature and miss small features. 8–15 nm suits mitochondria. Keep it several times larger than the triangle edge (a 1 nm² triangle is about 1.5 nm across). `radius_hit` is part of every downstream file name (`*.AVV_rh9.*`), so changing it means re-running pycurv and every step after it.
+- **`thickness_measurements.average_radius`** (default 12 nm) and **`mesh_refinement.average_radius`** (default 25 nm) — both average density profiles over a neighborhood, but they want opposite values. Real thickness varies over ~25–30 nm, so a large thickness radius mostly erases real variation (on test data, going from 10 to 30 nm removed two thirds or more of the real thickness variance), while a small one adds little noise. Membrane *position* varies over much longer distances, so refinement uses a large radius: its noise falls from ~0.2 nm at 10 nm to ~0.05 nm at 20–25 nm with almost no loss of real signal. Keep thickness small (10–12 nm) to map local thickness, and refinement large (20–25 nm).
+- **`cores`** (default 6) — worker processes for the parallel steps. A value above the machine's CPU count makes `pycurv` stop and ask before continuing (`morphometrics pycurv -f` answers yes). Refinement's fitting step does not get faster beyond about 6 workers.
+
+### Running time
+Measured on an Apple M1 Max laptop (10 cores, 32 GB RAM, `cores: 6`, default `new_config` settings) for one tomogram of a yeast mitochondrion (682 × 960 × 334 voxels at 1 nm/pixel; IMM about 197,000 triangles and OMM about 122,000 at `target_area: 1.0`):
+
+| Step | Time |
+|---|---|
+| `make_meshes` | 3.5 min |
+| `pycurv` | 19 min (IMM 12, OMM 7) |
+| `distances_orientations` | 1.5 min |
+| `sample_density` | 0.5 min |
+| `measure_thickness` | 3 min |
+| `label_components` | 0.5 min |
+| **Total without refinement** | **about 30 min** |
+| `refine_mesh` (optional, 6 iterations) | 110 min (IMM 76, OMM 33), then rerun the measurement steps on the accepted surfaces |
+
+`pycurv` and refinement dominate. Their cost grows with the number of triangles times the neighbors each one has within `radius_hit`, so `target_area: 1.5` roughly halves the `pycurv` time. Times vary by 10–20% from run to run, and much more if other heavy programs are running or the computer sleeps.
+
+Each step processes tomograms one after another, so a dataset takes roughly this per tomogram; run steps for different tomograms in parallel (most commands accept a single input) to go faster.
 
 ### Checking your setup and progress
 Two read-only helpers make it easy to sanity-check a run:
@@ -281,9 +318,28 @@ The toolkit is the `surface_morphometrics` Python package; the pipeline steps ar
 ---
 
 ## Troubleshooting
+**Files not found**
+- **"No file found for … Skipping this label"** (`distances_orientations`) — the membrane name in `intra:` / `inter:` is not in `segmentation_values`, that label is absent from this segmentation, or pycurv has not run on it yet. `morphometrics status config.yml` shows what exists for each segmentation.
+- **"No graph files" / a tomogram skipped** (`sample_density`, `refine_mesh`) — no tomogram name in `tomo_dir` is the start of the segmentation's name. See [Data organization](#data-organization-for-thickness-and-refinement); `morphometrics validate config.yml` prints the pairing it found.
+- **A single-file argument is "not found"** — single-file arguments are bare file names, not paths: `make_meshes config.yml TE1.mrc` looks in `seg_dir`, and `pycurv config.yml TE1_OMM.surface.vtp` looks in `work_dir`.
+
+**Prompts and stalls**
+- **pycurv stops with "Continue anyway?"** — `cores` is larger than the machine's CPU count. Lower it, or pass `-f` to continue.
+- **refine_mesh asks "Continue? [y/n]"** — it was started without `--tomogram`/`--mrc` and will refine every tomogram. Answer `y`, or pass `-f` (e.g. in a batch script).
+- **pycurv seems to hang** — try `cores: 1` in the config.
+
+**Re-running steps**
+- Each step overwrites its own outputs. `distances_orientations` and `measure_thickness` add columns to the existing `*.AVV_rh*.gt/.vtp/.csv` files, so they can be re-run on their own.
+- Re-running **pycurv** (or accepting a refinement) rewrites those files from the surface, which drops the distance and thickness columns: re-run every later step afterwards.
+- **Changing `radius_hit`** changes every downstream file name (`*.AVV_rh9.*` → `*.AVV_rh12.*`): re-run pycurv and every later step. The old files stay in `work_dir` until you delete them.
+
+**Unexpected values**
+- **Every distance or curvature is off by a constant factor** — the segmentation's header has the wrong pixel size (see [Inputs](#inputs-what-the-segmentations-must-look-like)).
+- **`thickness` is NaN for many triangles** — a triangle gets a thickness only if its local density profile fits a two-leaflet model with a plausible geometry (see [`thickness`](docs/quantifications.md#thickness)). Expect more NaN at mesh edges, where the lamella cuts the membrane, and where the membrane normal points close to the beam (z) axis, inside the missing wedge. If almost every triangle is NaN, check that the tomogram has the same dimensions and pixel size as the segmentation, and look at the `*_Averages.png` profile plots in `work_dir`.
+
+**Harmless messages**
 - `Gaussian or Mean curvature of X has a large computation error` — safe to ignore (pycurv cleans these up); they are suppressed by default.
 - MRC files from AMIRA (and some other software, e.g. Dragonfly) lack proper machine stamps; open with `mrcfile.open(filename, permissive=True)`.
-- If pycurv seems to hang indefinitely, try setting `cores: 1` in the config.
 
 ---
 

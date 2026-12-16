@@ -10,17 +10,33 @@ intuition (the numbers below are from those simulations; see
 
 ## TL;DR — which tool for which question
 
+**If you just want to compare your data,** use the command line and start with
+[getting_started.md](getting_started.md): `morphometrics features` shows what can be
+compared, `new_study` drafts a study, and `compare_batch` runs every test and writes a
+plain-language `report.txt`. You do not need anything else on this page to get a
+correct answer; the rest explains *why* the tests are built the way they are, and how to
+call them from Python.
+
+### From the command line
+
 | You want to… | Use | Unit of replication |
 |---|---|---|
-| Compare a **summary** of a feature across classes, one point per tomogram | `morphometrics violin -n <feature> --test mwu` (paired Wilcoxon by default; `--unpaired` for independent tests) | tomogram (paired) |
+| Compare conditions (e.g. treatment vs control), several features at once | `morphometrics compare_batch study.yml` ([dataset.md](dataset.md#morphometrics-compare_batch-many-analyses-n-conditions-one-config)) | tomogram |
+| Compare one feature between conditions, quickly | `morphometrics compare config.yml -n <feature> -g condition` ([dataset.md](dataset.md#morphometrics-compare-a-spatially-aware-treatment-comparison)) | tomogram |
+| Compare **membrane classes** (OMM vs IMM) or **regions of one class** (IBM vs cristae) within the same tomograms | `compare_batch` with `subsets:`, regions named once under `regions:` ([dataset.md](dataset.md#comparing-subsets-conditions-classes-or-filters-subsets)) | tomogram (paired) |
+| Compare treatment only **within each level of another factor** (e.g. within each morphology) | `compare_batch` with `within: morphology` ([dataset.md](dataset.md#choosing-which-comparisons-and-tests-run)); one correction family across levels | tomogram |
+| One feature across every membrane class, one point per tomogram | `morphometrics violin -n <feature> --test mwu` (paired Wilcoxon by default; `--unpaired` for independent tests) | tomogram (paired) |
 | Same, but one point per **organelle** | `morphometrics violin … --split-components` | organelle (flat; the ICC is reported per class, with a warning when it is high) |
-| Compare two **full distributions** (e.g. treatment vs control) | `spatial_stats.permutation_test(...)` | tomogram (or organelle, nested via `strata=`) |
+| Ask whether a feature's local variation is **signal or noise**, and at what scale | `morphometrics variogram -n <feature>` (+ `measure_thickness --noise-estimate`) | — (QC) |
+
+### From Python
+
+| You want to… | Use | Unit of replication |
+|---|---|---|
+| Compare two **full distributions** with your own grouping | `spatial_stats.permutation_test(...)` | tomogram (or organelle, nested via `strata=`) |
+| Two classes or regions in the same tomograms | `spatial_stats.paired_permutation_test(...)` | tomogram (paired) |
 | A **confidence interval** on a per-condition mean | `spatial_stats.cluster_t_interval(...)` | tomogram |
 | A **corrected pooled KS** with an effective-N | `spatial_stats.estimate_neff(...)` then a KS with that N | tomogram-equivalent patches |
-| Compare **membrane classes** (OMM vs IMM) or **regions of one class** (IBM vs cristae) within the same tomograms | `compare_batch` with `subsets:`, regions named once under `regions:` ([dataset.md](dataset.md#comparing-subsets-conditions-classes-or-filters-subsets)), or `spatial_stats.paired_permutation_test(...)` | tomogram (paired) |
-| Compare treatment only **within each level of another factor** (e.g. within each morphology) | `compare_batch` with `within: morphology` ([dataset.md](dataset.md#choosing-which-comparisons-and-tests-run)); one correction family across levels | tomogram |
-| Run a whole study (many features × N conditions, possibly several runs) | `morphometrics compare_batch study.yml` ([dataset.md](dataset.md#morphometrics-compare_batch-many-analyses-n-conditions-one-config)) | tomogram |
-| Ask whether a feature's local variation is **signal or noise**, and at what scale | `morphometrics variogram -n <feature>` (+ `measure_thickness --noise-estimate`) | — (QC) |
 
 Two rules cover almost everything:
 

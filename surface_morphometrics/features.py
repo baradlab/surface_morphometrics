@@ -45,7 +45,7 @@ COLUMN_MEANINGS = {
     "verticality": "angle of the surface to the tomogram XY plane (degrees, 0-90)",
     "self_dist_min": "nearest distance to the same membrane along the normal (nm)",
     "self_dist_far": "far-side distance to the same membrane along the normal (nm)",
-    "average_width": "width of the whole connected region (one value per region)",
+    "average_width": "thickness of the whole surface's average profile (nm; one value per surface)",
     "thickness": "local membrane thickness from the density profile (nm)",
     "offset": "distance from the mesh to the fitted bilayer center (nm)",
     "bilayer_resolution": "how clearly the two leaflets were resolved (0-1)",
@@ -278,7 +278,8 @@ def draft_study(ds, existing_groups=None):
     lines = ["", "# ---------------------------------------------------------------------",
              "# Statistics study -- drafted by `morphometrics new_study`. Edit freely, then:",
              "#   morphometrics compare_batch <this config>",
-             "# See docs/getting_started.md for what each setting does.",
+             "# See https://github.com/baradlab/surface_morphometrics/blob/main/docs/getting_started.md",
+             "# for what each setting does.",
              "# ---------------------------------------------------------------------"]
 
     group_names = []
@@ -400,8 +401,9 @@ def new_study_cli(configfile, print_only):
     if config.get("datasets"):
         raise click.ClickException(
             "new_study works on a single-run pipeline config (seg_dir/work_dir). For a "
-            "multi-dataset study, start from the example in docs/dataset.md "
-            "(\"Multi-dataset comparisons\").")
+            "multi-dataset study, start from the example at "
+            "https://github.com/baradlab/surface_morphometrics/blob/main/docs/dataset.md"
+            "#multi-dataset-comparisons")
     require_analysis_keys(config, configfile)
     present = [k for k in ("comparison", "analyses") if config.get(k)]
     if present and not print_only:
