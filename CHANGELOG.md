@@ -450,6 +450,11 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
   unchanged), and now also reports the ICC and warns when it is high (see Added).
 
 ### Fixed
+- **`refine_mesh` no longer runs out of memory smoothing large meshes** (#65, thanks
+  @neumann-alexander). Offset smoothing used to hold every triangle's neighbor list at
+  once (over 128 GB on a 960,000-triangle mesh); it now works through the triangles in
+  batches, with bit-for-bit identical results. The batch size is
+  `mesh_refinement: smoothing_batch_size` (default 128); there is no need to change it.
 - **Lopsided bilayers** (one leaflet much denser than the other, such as a Gram-negative
   outer membrane, whose LPS leaflet is about twice as dense) now refine and measure
   correctly. Before, about a third of triangles were centered about 2 nm off, on the
