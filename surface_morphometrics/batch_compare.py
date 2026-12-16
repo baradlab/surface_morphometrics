@@ -730,13 +730,13 @@ def resolve_subsets(analysis):
     return SubsetPlan("paired", subs)
 
 
-def _load_stratum(ds, stratum, label):
+def _load_stratum(ds, stratum, label, columns=None):
     """A surface's dataframe by stratum (`tomo`, or `source/tomo` for a MultiDataset)."""
     if hasattr(ds, "members"):
         from .multidataset import split_stratum
         source, tomo = split_stratum(stratum)
-        return ds[source].load(tomo, label)
-    return ds.load(stratum, label)
+        return ds[source].load(tomo, label, columns=columns)
+    return ds.load(stratum, label, columns=columns)
 
 
 def _overlap_warnings(ds, subsets, clauses_by, data, feature, log):
@@ -750,7 +750,8 @@ def _overlap_warnings(ds, subsets, clauses_by, data, feature, log):
             common = sorted(set(data[sa["name"]]) & set(data[sb["name"]]))
             shared = total = 0.0
             for stratum in common:
-                df = _load_stratum(ds, stratum, sa["class"])
+                props = [c["prop"] for c in clauses_by[sa["name"]] + clauses_by[sb["name"]]]
+                df = _load_stratum(ds, stratum, sa["class"], columns=["area", *props])
                 area = df["area"].to_numpy(dtype=float)
                 ma = filter_mask(df, clauses_by[sa["name"]], sa["class"])
                 mb = filter_mask(df, clauses_by[sb["name"]], sb["class"])

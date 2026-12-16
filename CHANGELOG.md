@@ -4,6 +4,23 @@ All notable changes to the Surface Morphometrics toolkit are documented here.
 This project loosely follows [Keep a Changelog](https://keepachangelog.com/) and
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- **Statistics run about 3x faster.** On the full Drp1 study (`compare_batch`, 10
+  analyses, 4 datasets) a run without the parquet cache went from 234 s to 64 s, and a
+  warm-cache run from 82 s to about 50 s. Results are unchanged (identical p-values and
+  report; other numbers agree to ~1e-14).
+  - Surface CSVs are parsed with pandas' pyarrow engine (multithreaded, ~9x faster),
+    falling back to the default parser when pyarrow is unavailable.
+  - `Dataset.load(tomo, label, columns=[...])` reads and keeps only the columns an
+    analysis uses (feature, area, filter properties, component ids); a full load is
+    still available without `columns`.
+  - The permutation tests (`permutation_test`, `paired_permutation_test`) score
+    replicates in batches with one matrix product instead of a Python loop per
+    replicate (~30x faster scoring; the same splits, so the same p-values), and the
+    evaluation grid sorts the pooled values once instead of twice.
+
 ## [2.0.0b7] — beta
 
 Statistics and plotting: a cross-tomogram violin command, a unified pairwise

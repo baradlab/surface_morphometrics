@@ -165,7 +165,8 @@ def region_coverage(ds, region):
     label = region["class"]
     shares, hit, total = [], 0, 0
     for _stratum, member, tomo, _label in iter_surfaces(ds, [label]):
-        df = member.load(tomo, label)
+        df = member.load(tomo, label,
+                         columns=["area", *[c["prop"] for c in clauses]])
         area = (df["area"].to_numpy(dtype=float) if "area" in df
                 else np.ones(len(df)))
         mask = filter_mask(df, clauses, label)

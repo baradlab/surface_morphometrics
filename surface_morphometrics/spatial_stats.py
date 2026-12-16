@@ -430,10 +430,14 @@ def _shared_grid(unit_values, max_points):
     permutation test stays exactly valid because observed and permuted replicates are
     scored with the SAME grid.
     """
-    pooled = np.concatenate(unit_values)
-    uniq = np.unique(pooled)
-    if len(uniq) <= max_points:
-        return uniq
+    # One sort serves both the distinct-value count and the quantiles (np.unique and
+    # np.quantile would each sort or partition the millions of pooled values again).
+    pooled = np.sort(np.concatenate(unit_values))
+    distinct = np.empty(len(pooled), dtype=bool)
+    distinct[:1] = True
+    np.not_equal(pooled[1:], pooled[:-1], out=distinct[1:])
+    if np.count_nonzero(distinct) <= max_points:
+        return pooled[distinct]
     grid = np.quantile(pooled, np.linspace(0.0, 1.0, max_points))
     return np.unique(grid)
 
@@ -565,40 +569,56 @@ def permutation_test(unit_values, unit_conditions, statistic="ks",
     ecdfs = np.array([_ecdf_on_grid(v, w, grid) for v, w in zip(vals, wts)])
     totals = np.array([w.sum() for w in wts])
 
-    def pooled_ecdf(unit_idx):
-        idx = np.asarray(unit_idx, dtype=int)
-        return (totals[idx, None] * ecdfs[idx]).sum(axis=0) / totals[idx].sum()
+    # Score splits in batches: a split is a 0/1 row over blocks, its pooled ECDFs are
+    # (row @ unit-membership) @ (weight x ECDF) -- one matrix product per batch instead of
+    # a Python loop per replicate (~30x faster; same splits, same p-value).
+    membership = np.zeros((len(all_blocks), len(vals)))
+    for j, b in enumerate(all_blocks):
+        membership[j, b] = 1.0
+    weighted = totals[:, None] * ecdfs
 
-    def pooled_stat(block_idx_a, block_idx_b):
-        fa = pooled_ecdf([i for b in block_idx_a for i in b])
-        fb = pooled_ecdf([i for b in block_idx_b for i in b])
-        return _ecdf_distance(np.abs(fa - fb), grid, statistic)
+    def split_stats(rows_a):
+        units_a = np.asarray(rows_a, dtype=float) @ membership
+        units_b = 1.0 - units_a
+        fa = (units_a @ weighted) / (units_a @ totals)[:, None]
+        fb = (units_b @ weighted) / (units_b @ totals)[:, None]
+        diff = np.abs(fa - fb)
+        if statistic == "ks":
+            return diff.max(axis=1)
+        return np.trapezoid(diff, grid, axis=1)
 
-    observed = pooled_stat(blocks_a, blocks_b)
+    def count_at_least(rows_iter, batch=512):
+        hits = 0
+        rows = []
+        for row in rows_iter:
+            rows.append(row)
+            if len(rows) == batch:
+                hits += int(np.sum(split_stats(rows) >= observed - 1e-12))
+                rows = []
+        if rows:
+            hits += int(np.sum(split_stats(rows) >= observed - 1e-12))
+        return hits
+
+    def row_for(chosen):
+        row = np.zeros(len(all_blocks))
+        row[list(chosen)] = 1.0
+        return row
+
+    observed = float(split_stats([row_for(range(n_blocks_a))])[0])
 
     # Few blocks -> few distinct splits: score every one, so the p-value is exact (and
     # can never fall below the design's floor, as a Monte Carlo estimate can).
     n_splits = comb(len(all_blocks), n_blocks_a)
     exact = (n_splits <= reps) if exact is None else bool(exact)
-    ge = 0
     if exact:
         from itertools import combinations as _combinations
-        everyone = range(len(all_blocks))
-        for chosen in _combinations(everyone, n_blocks_a):
-            picked = set(chosen)
-            pa = [all_blocks[j] for j in chosen]
-            pb = [all_blocks[j] for j in everyone if j not in picked]
-            if pooled_stat(pa, pb) >= observed - 1e-12:
-                ge += 1
+        ge = count_at_least(row_for(c) for c in
+                            _combinations(range(len(all_blocks)), n_blocks_a))
         p_value, used = ge / n_splits, n_splits
     else:
         rng = np.random.default_rng(seed)
-        for _ in range(reps):
-            order = rng.permutation(len(all_blocks))
-            pa = [all_blocks[j] for j in order[:n_blocks_a]]
-            pb = [all_blocks[j] for j in order[n_blocks_a:]]
-            if pooled_stat(pa, pb) >= observed - 1e-12:
-                ge += 1
+        ge = count_at_least(row_for(rng.permutation(len(all_blocks))[:n_blocks_a])
+                            for _ in range(reps))
         p_value, used = (1 + ge) / (1 + reps), reps
     return {
         "statistic": statistic,
@@ -677,22 +697,33 @@ def paired_permutation_test(values_a, values_b, weights_a=None, weights_b=None,
     sa = np.array([t * _ecdf_on_grid(v, w, grid) for v, w, t in zip(va, wa, ta)])
     sb = np.array([t * _ecdf_on_grid(v, w, grid) for v, w, t in zip(vb, wb, tb)])
 
-    def stat_for(swap):
-        num_a = sa[~swap].sum(axis=0) + sb[swap].sum(axis=0)
-        num_b = sb[~swap].sum(axis=0) + sa[swap].sum(axis=0)
-        den_a = ta[~swap].sum() + tb[swap].sum()
-        den_b = tb[~swap].sum() + ta[swap].sum()
-        return _ecdf_distance(np.abs(num_a / den_a - num_b / den_b), grid, statistic)
+    def stats_for(swaps):
+        # One matrix product per batch of swap patterns (rows: 1 = swap that tomogram).
+        x = np.asarray(swaps, dtype=float)
+        keep = 1.0 - x
+        num_a = keep @ sa + x @ sb
+        num_b = keep @ sb + x @ sa
+        den_a = keep @ ta + x @ tb
+        den_b = keep @ tb + x @ ta
+        diff = np.abs(num_a / den_a[:, None] - num_b / den_b[:, None])
+        if statistic == "ks":
+            return diff.max(axis=1)
+        return np.trapezoid(diff, grid, axis=1)
 
-    observed = stat_for(np.zeros(n, dtype=bool))
+    def count_at_least(patterns, batch=512):
+        patterns = np.asarray(patterns, dtype=bool).reshape(-1, n)
+        return sum(int(np.sum(stats_for(patterns[i:i + batch]) >= observed - 1e-12))
+                   for i in range(0, len(patterns), batch))
+
+    observed = float(stats_for(np.zeros((1, n)))[0])
     exact = 2 ** n <= reps
     if exact:
         patterns = ((np.arange(2 ** n)[:, None] >> np.arange(n)) & 1).astype(bool)
-        ge = sum(stat_for(m) >= observed - 1e-12 for m in patterns)
+        ge = count_at_least(patterns)
         p_value, used = ge / len(patterns), len(patterns)
     else:
         rng = np.random.default_rng(seed)
-        ge = sum(stat_for(rng.random(n) < 0.5) >= observed - 1e-12 for _ in range(reps))
+        ge = count_at_least([rng.random(n) < 0.5 for _ in range(reps)])
         p_value, used = (1 + ge) / (1 + reps), reps
     return {"statistic": statistic, "observed": observed,
             "observed_uncentered": float(uncentered), "p_value": float(p_value),

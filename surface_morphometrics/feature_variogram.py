@@ -102,7 +102,7 @@ def run_variogram(ds, feature, labels=None, filters=None, max_h=60.0, n_bins=30,
     from .spatial_stats import (VariogramSums, euclidean_semivariogram,
                                 fit_correlation_length, geodesic_semivariogram,
                                 summarize_variogram_fit)
-    from .dataset import triangle_mask
+    from .dataset import analysis_columns, triangle_mask
     from .multidataset import iter_surfaces
     from .spatial_stats import weighted_var
 
@@ -112,7 +112,8 @@ def run_variogram(ds, feature, labels=None, filters=None, max_h=60.0, n_bins=30,
     pooled_area = {}
     pooled_var = {}
     for stratum, member, tomo, label in iter_surfaces(ds, labels):
-        df = member.load(tomo, label)
+        df = member.load(tomo, label, columns=analysis_columns(
+            feature, filters, label, *(() if geodesic else ("xyz_x", "xyz_y", "xyz_z"))))
         if feature not in df.columns or "area" not in df.columns:
             continue
         values, areas, mask = triangle_mask(df, feature, filters, label)
