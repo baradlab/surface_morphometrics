@@ -17,6 +17,8 @@ Everything is driven by a single `morphometrics` command plus a `config.yml` fil
 
 🗂️ **[Datasets, filtering & grouped comparisons](docs/dataset.md)** — filter triangles (e.g. cristae), select and group tomograms, combine several runs, run `morphometrics compare` / `compare_batch`, and drive the stats tools from the `Dataset` API.
 
+🧭 **[Normal orientation](docs/normals.md)** — make curvature signs comparable between tomograms, and check the result in ParaView.
+
 ## Contents
 - [Installation](#installation)
 - [Quick start](#quick-start)
@@ -131,6 +133,7 @@ Each step reads a `config.yml` and writes its outputs into the configured `work_
 | 1 | Segmentations → meshes | `morphometrics make_meshes config.yml` |
 | 2 | Curvature (pycurv) | `morphometrics pycurv config.yml` |
 | 3 | *(optional)* [Mesh refinement](#mesh-refinement-optional) | `morphometrics refine_mesh config.yml` → `accept_refinement` |
+| – | *(recommended)* [Orient normals](docs/normals.md) | `morphometrics flip_normals config.yml` |
 | 4 | Distances & orientations | `morphometrics distances_orientations config.yml` |
 | 5 | [Thickness](#data-organization-for-thickness-and-refinement) (needs tomograms) | `morphometrics sample_density config.yml` → `measure_thickness` |
 | 6 | [Compare conditions, classes or regions](docs/getting_started.md) | `morphometrics features config.yml` → `new_study` → `compare_batch` |
@@ -372,6 +375,13 @@ Two config keys were also renamed: `data_dir` → `seg_dir`, and `max_triangles`
 
 ## Dependencies
 Numpy, Scipy, Pandas, mrcfile, Click, Matplotlib, starfile, Pymeshlab, and [PyCurv](https://github.com/kalemaria/pycurv) (which pulls in Pyto and graph-tool). The conda environment files install everything; see [Installation](#installation).
+
+### Running the tests
+```bash
+pip install -e .[test]
+pytest -q
+```
+GitHub CI installs with pip, so it has no pycurv, graph-tool or pymeshlab. Tests that need them are skipped there, and the run ends with a **"pycurv not installed"** warning. A green CI run therefore does not cover the pycurv-touching steps (`pycurv`, `refine_mesh`, `accept_refinement`, `distances_orientations`, `flip_normals`): if you change any of them, run the suite locally in the conda environment, where every test runs.
 
 ---
 
