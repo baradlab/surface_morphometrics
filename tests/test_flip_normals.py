@@ -336,3 +336,71 @@ def test_attach_active_normals_reports_a_surface_without_n_v():
     poly = _triangle_polydata(name="something_else")
     assert fn.attach_active_normals(poly) is False
     assert poly.GetPointData().GetNormals() is None
+
+
+# --- in-place orientation (2.0.0b7) ------------------------------------------------
+
+def test_rerun_on_oriented_surface_is_a_noop():
+    # Scores are computed on the surface as it is now: outward components score
+    # positive, so a second flip_normals run changes nothing.
+    flips = fn.flips_from_current_state({1: 0.4, 2: 0.9}, {1: True, 2: False})
+    assert flips == {1: False, 2: False}
+
+
+def test_exclusion_restores_original_orientation():
+    # An excluded component goes back to how pycurv left it: flipped back if the
+    # previous run flipped it, left alone otherwise -- whatever its score now.
+    flips = fn.flips_from_current_state({1: 0.4, 2: -0.4, 3: -0.4},
+                                        {1: True, 2: False, 3: False},
+                                        exclude_labels=[1, 2])
+    assert flips == {1: True, 2: False, 3: True}
+
+
+def test_backup_original_copies_all_three_files(tmp_path):
+    for ext in (".gt", ".vtp", ".csv"):
+        (tmp_path / f"TE1_IMM.AVV_rh9{ext}").write_text(ext)
+    (tmp_path / "TE1_IMM.AVV_rh9_sampling.csv").write_text("not copied")
+    backup = tmp_path / fn.BACKUP_DIR_NAME
+    copied = fn.backup_original(str(tmp_path / "TE1_IMM.AVV_rh9.gt"), str(backup))
+    assert sorted(p.split("/")[-1] for p in copied) == [
+        "TE1_IMM.AVV_rh9.csv", "TE1_IMM.AVV_rh9.gt", "TE1_IMM.AVV_rh9.vtp"]
+    assert (backup / "TE1_IMM.AVV_rh9.vtp").read_text() == ".vtp"
+
+
+def test_backups_are_outside_the_pipeline_globs(tmp_path):
+    # Later steps glob work_dir for *.AVV_rh*.gt/.csv; backups live in a subfolder so
+    # they can never be picked up as a second copy of the surface.
+    from glob import glob
+    (tmp_path / "TE1_IMM.AVV_rh9.gt").write_text("x")
+    fn.backup_original(str(tmp_path / "TE1_IMM.AVV_rh9.gt"),
+                       str(tmp_path / fn.BACKUP_DIR_NAME))
+    assert glob(str(tmp_path / "*.AVV_rh*.gt")) == [str(tmp_path / "TE1_IMM.AVV_rh9.gt")]
+
+
+def test_thickness_offset_is_negated_and_thickness_columns_are_known():
+    props = {"offset": np.array([1.5, -0.5]), "thickness": np.array([4.0, 4.0])}
+    fn.flip_properties(props, np.array([True, False]))
+    assert list(props["offset"]) == [-1.5, -0.5]
+    assert list(props["thickness"]) == [4.0, 4.0]
+    _, unknown = fn.classify_properties(
+        ["offset", "thickness", "average_width", "forced_bilayer_prior",
+         "bilayer_resolution", "verticality", "OMM_orientation", "OMM_neighbor_index"])
+    assert unknown == []
+
+
+def test_manual_flip_has_no_misleading_exclude_alias(tmp_path):
+    from click.testing import CliRunner
+    graph = tmp_path / "x.AVV_rh9.gt"
+    graph.write_bytes(b"")
+    result = CliRunner().invoke(fn.manual_flip_cli, [str(graph), "--exclude_labels", "3"])
+    assert result.exit_code != 0
+    assert "No such option" in result.output
+
+
+def test_manual_flip_choices_survive_a_rerun():
+    # Component 4 was flipped by hand (locked); a later flip_normals run must not undo
+    # it even though it now scores as pointing inward. An explicit exclusion still wins.
+    flips = fn.flips_from_current_state({1: -0.4, 4: -0.4}, {1: False, 4: True}, locked={4})
+    assert flips == {1: True, 4: False}
+    flips = fn.flips_from_current_state({4: -0.4}, {4: True}, exclude_labels=[4], locked={4})
+    assert flips == {4: True}

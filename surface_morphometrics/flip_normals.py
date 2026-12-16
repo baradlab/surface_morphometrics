@@ -33,14 +33,21 @@ which points it the opposite way.
 You cannot tell which components those are until you have looked at the result, so
 the workflow is orient -> inspect -> correct:
 
-  morphometrics flip_normals config.yml                     # 1. orient everything
-  # 2. inspect <name>_oriented.vtp in ParaView (docs/normals.md)
-  morphometrics manual_flip <name>_oriented.gt --labels 3,7  # 3. fix what is wrong
+  morphometrics flip_normals config.yml                         # 1. orient everything
+  # 2. inspect <name>.AVV_rh9.vtp in ParaView (docs/normals.md)
+  morphometrics manual_flip <work_dir>/<name>.AVV_rh9.gt --labels 3,7   # 3. fix what is wrong
 
-``manual_flip`` works on the file you just inspected, using the component ids
-stored in it, and flips in either direction -- unlike ``flip_normals
---exclude-labels``, which can only suppress an automatic flip and requires
-re-running from the original graph.
+Both commands work IN PLACE on the pipeline's own ``<name>.AVV_rh<N>.gt/.vtp/.csv``,
+so every later step (distances, density sampling, thickness, statistics) uses the
+oriented surface with no extra configuration. Before a surface is first changed, its
+original files are copied to ``<work_dir>/unoriented_backup/``. A ``normals_flipped``
+property records each triangle's orientation relative to that original, so
+re-running ``flip_normals`` (or running it after later steps) only changes what
+still points inward, and keeps every column the later steps added.
+
+``manual_flip`` uses the component ids stored in the file you just inspected and
+flips in either direction. ``flip_normals --exclude-labels`` returns the named
+components to their original orientation, for scripted reproducibility.
 """
 
 __author__ = "Benjamin Barad"
@@ -85,6 +92,8 @@ NEGATED_SCALARS = (
     "mean_curvature",
     "shape_index_VV",
     "shape_index_cat",
+    # measure_thickness: the bilayer midpoint's offset along the normal
+    "offset",
 )
 
 #: Vectors that simply change sign (the surface normals themselves).
@@ -106,8 +115,14 @@ INVARIANT_PROPERTIES = (
     "area", "xyz", "points", "orientation_class",
     "gauss_curvature", "gauss_curvature_VV", "curvedness_VV",
     "component_number", "normals_flipped",
-    # distance/orientation and thickness outputs, when already computed
-    "thickness", "bilayer_resolution", "t_v",
+    # distance/orientation and thickness outputs, when already computed. Verticality
+    # and relative orientation are computed from |n . axis|, so they are even in n.
+    "thickness", "bilayer_resolution", "t_v", "verticality",
+    "average_width", "forced_bilayer_prior",
+    # distances_orientations' intra-surface distances and the ids they point to
+    "self_dist_min", "self_dist_far", "self_id_min", "self_id_far",
+    # set by manual_flip: components whose orientation the user fixed by hand
+    "orientation_locked",
 )
 
 
@@ -126,7 +141,8 @@ def classify_properties(names):
     # Distance/orientation columns are per-pair and unsigned (magnitudes), so
     # anything matching those suffixes is safe to leave alone.
     unknown = [n for n in unknown
-               if not n.endswith(("_dist", "_angle", "_verticality", "_number"))]
+               if not n.endswith(("_dist", "_angle", "_verticality", "_number",
+                                  "_orientation", "_neighbor_index"))]
     return [n for n in names if n in handled], unknown
 
 
@@ -228,6 +244,46 @@ def decide_flips(component_scores, exclude_labels=()):
             for cid, score in component_scores.items()}
 
 
+def flips_from_current_state(component_scores, previously_flipped, exclude_labels=(),
+                             locked=()):
+    """Which components to flip now, given the surface's current orientation.
+
+    `component_scores` are computed on the surface as it is now, so a component that
+    already points outward scores positive and is left alone; re-running
+    `flip_normals` is therefore a no-op on an oriented surface. `previously_flipped`
+    maps component id -> whether it is currently flipped relative to the original
+    mesh (from the `normals_flipped` property). Excluded components are returned to
+    their ORIGINAL orientation: flipped back if currently flipped, otherwise left.
+    `locked` components were set by hand with manual_flip and are left as they are
+    (an explicit exclusion still wins). Returns {component_id: bool}.
+    """
+    exclude = set(int(label) for label in exclude_labels)
+    flips = decide_flips(component_scores, exclude_labels=exclude | set(locked))
+    for cid in exclude & set(component_scores):
+        flips[cid] = bool(previously_flipped.get(cid, False))
+    return flips
+
+
+def backup_original(graph_file, backup_dir):
+    """Copy a surface's .gt/.vtp/.csv into `backup_dir` before it is first oriented.
+
+    Called only when the surface has never been oriented (no `normals_flipped`
+    property), so the backup is always the unmodified pycurv output -- including
+    after pycurv or accept_refinement rewrites the surface. Returns the copied paths.
+    """
+    import shutil
+    stem = os.path.splitext(graph_file)[0]
+    os.makedirs(backup_dir, exist_ok=True)
+    copied = []
+    for ext in (".gt", ".vtp", ".csv"):
+        source = stem + ext
+        if os.path.exists(source):
+            target = os.path.join(backup_dir, os.path.basename(source))
+            shutil.copy2(source, target)
+            copied.append(target)
+    return copied
+
+
 def flip_properties(properties, flip_mask):
     """Apply the normal flip to `properties` for the triangles in `flip_mask`.
 
@@ -293,9 +349,17 @@ def parse_exclude_labels(values, surface_name):
 # ---------------------------------------------------------------------------
 
 
-def flip_normals_single(graph_file, output_dir, exclude_values=(), min_component_size=0,
+BACKUP_DIR_NAME = "unoriented_backup"
+
+
+def flip_normals_single(graph_file, output_dir=None, exclude_values=(), min_component_size=0,
                         dry_run=False, criterion="curvature"):
-    """Orient one AVV graph's normals outward per component; save .gt/.vtp/.csv."""
+    """Orient one AVV graph's normals outward per component, in place by default.
+
+    Overwrites the surface's .gt/.vtp/.csv (backing up the originals the first time)
+    so later steps use the oriented surface. With `output_dir`, writes oriented
+    copies with the same names there instead and leaves the originals untouched.
+    """
     from pycurv import TriangleGraph
     from graph_tool import load_graph
     from graph_tool.topology import label_components
@@ -346,7 +410,19 @@ def flip_normals_single(graph_file, output_dir, exclude_values=(), min_component
     outwardness = outwardness_from_curvature(curvatures)
     scores = alignments if criterion == "centroid" else outwardness
     excluded = parse_exclude_labels(exclude_values, base)
-    flips = decide_flips(scores, exclude_labels=excluded)
+    was_oriented = "normals_flipped" in names
+    previously = (np.asarray(graph.vp["normals_flipped"].get_array()).astype(bool)
+                  if was_oriented else np.zeros(len(component_numbers), dtype=bool))
+    previously_by_component = {cid: bool(np.mean(previously[component_numbers == cid]) > 0.5)
+                               for cid in scores}
+    locked = set()
+    if "orientation_locked" in names:
+        lock = np.asarray(graph.vp["orientation_locked"].get_array()).astype(bool)
+        locked = {cid for cid in scores if lock[component_numbers == cid].any()}
+    flips = flips_from_current_state(scores, previously_by_component, excluded, locked)
+    if was_oriented:
+        print("  Already oriented: deciding from the current normals (outward components "
+              "are left alone).")
 
     n_components = int(component_numbers.max())
     print(f"  {n_components} component(s); criterion '{criterion}'; "
@@ -356,7 +432,8 @@ def flip_normals_single(graph_file, output_dir, exclude_values=(), min_component
     check_these = []
     for cid in sorted(scores):
         sizes = int(np.sum(component_numbers == cid))
-        mark = "FLIP" if flips[cid] else ("kept (excluded)" if cid in excluded else "kept")
+        mark = ("FLIP" if flips[cid] else "kept (excluded)" if cid in excluded
+                else "kept (set by manual_flip)" if cid in locked else "kept")
         # Flag a component when the chosen criterion is weak, or when the two
         # criteria disagree; their failure modes are independent, so disagreement
         # is a better "check this one" signal than either confidence alone.
@@ -379,19 +456,33 @@ def flip_normals_single(graph_file, output_dir, exclude_values=(), min_component
               "nothing written")
         return
 
+    in_place = output_dir is None or (os.path.abspath(output_dir)
+                                       == os.path.dirname(os.path.abspath(graph_file)))
+    if in_place and not was_oriented:
+        backup_dir = os.path.join(os.path.dirname(os.path.abspath(graph_file)),
+                                  BACKUP_DIR_NAME)
+        backup_original(graph_file, backup_dir)
+        print(f"  Original saved to {backup_dir}/")
+
     _apply_flip_to_graph(graph, flip_mask)
 
     component_property = graph.new_vertex_property("int")
     component_property.a = component_numbers
     graph.vp["component_number"] = component_property
     flipped_property = graph.new_vertex_property("int")
-    flipped_property.a = flip_mask.astype(np.int64)
+    flipped_property.a = (previously ^ flip_mask).astype(np.int64)
     graph.vp["normals_flipped"] = flipped_property
 
-    out_base = os.path.join(output_dir, f"{base}_oriented")
+    destination = (os.path.dirname(os.path.abspath(graph_file)) if in_place
+                   else output_dir)
+    out_base = os.path.join(destination, base)
     _save_graph_outputs(tg, out_base)
     print(f"  Flipped {int(flip_mask.sum())} of {len(flip_mask)} triangles")
     print(f"  Saved: {out_base}.gt / .vtp / .csv")
+    sampling = os.path.splitext(graph_file)[0] + "_sampling.csv"
+    if flip_mask.any() and os.path.exists(sampling):
+        print("  NOTE: density was already sampled along the old normals. Re-run "
+              "sample_density and measure_thickness so the bilayer offset matches.")
 
 
 def _reverse_winding(graph, flip_mask):
@@ -518,8 +609,8 @@ def manual_flip_single(graph_file, labels, output_dir=None):
     if "component_number" not in graph.vp:
         raise click.ClickException(
             f"{os.path.basename(graph_file)} has no component_number property. "
-            "Run `morphometrics flip_normals` first, then apply manual_flip to its "
-            "*_oriented.gt output."
+            "Run `morphometrics flip_normals` on it first; manual_flip corrects that "
+            "result."
         )
 
     component_numbers = np.asarray(graph.vp["component_number"].get_array())
@@ -553,6 +644,12 @@ def manual_flip_single(graph_file, labels, output_dir=None):
     flipped_property = graph.new_vertex_property("int")
     flipped_property.a = (already ^ flip_mask).astype(np.int64)
     graph.vp["normals_flipped"] = flipped_property
+    # Lock these components so a later flip_normals run keeps the user's choice.
+    locked = (np.asarray(graph.vp["orientation_locked"].get_array()).astype(bool)
+              if "orientation_locked" in graph.vp else np.zeros(len(flip_mask), dtype=bool))
+    lock_property = graph.new_vertex_property("int")
+    lock_property.a = (locked | flip_mask).astype(np.int64)
+    graph.vp["orientation_locked"] = lock_property
 
     base = os.path.splitext(os.path.basename(graph_file))[0]
     destination = output_dir or os.path.dirname(os.path.abspath(graph_file))
@@ -575,14 +672,15 @@ def manual_flip_single(graph_file, labels, output_dir=None):
               help="Restrict batch mode to this membrane label (e.g. IMM). Default: all.")
 @click.option("--exclude-labels", "--exclude_labels", "exclude_values", multiple=True,
               metavar="[SURFACE:]IDS",
-              help="Component ids to leave unflipped, e.g. '3,7' for every surface or "
-                   "'TE1_IMM:3,7' for one. Repeatable. Use this for cristae tubes, where "
-                   "outward-facing normals give negative mean curvature.")
+              help="Component ids to keep in their original orientation, e.g. '3,7' for "
+                   "every surface or 'TE1_IMM:3,7' for one. Repeatable. For scripted "
+                   "reproducibility; interactively, prefer manual_flip.")
 @click.option("--min-size", "min_size", type=int, default=None,
               help="Minimum component size in triangles (defaults to "
                    "patch_analysis.min_component_size, else 0).")
 @click.option("--output-dir", "output_dir", default=None,
-              help="Output directory (defaults to work_dir from config).")
+              help="Write oriented copies here (same file names) instead of updating "
+                   "the surfaces in work_dir in place.")
 @click.option("--criterion", type=click.Choice(["curvature", "centroid"]),
               default="curvature", show_default=True,
               help="How to decide outward. 'curvature' flips until area-weighted "
@@ -601,18 +699,17 @@ def flip_normals_cli(configfile, graph_file, label, exclude_values, min_size,
     CONFIGFILE: path to config.yml.
 
     Each connected component is flipped so its normals point outward (area-weighted
-    mean_curvature_VV negative, which is pycurv's sign for an outward normal). Check the result in ParaView (docs/normals.md) and re-run with
-    --exclude-labels for components the heuristic gets wrong.
+    mean_curvature_VV negative, which is pycurv's sign for an outward normal). The
+    surfaces in work_dir are updated in place, so later steps use them; originals are
+    kept in work_dir/unoriented_backup/. Check the result in ParaView
+    (docs/normals.md) and correct wrong components with manual_flip.
     """
     config = load_config(configfile, require=("work_dir",))
     work_dir = config.get("work_dir", config.get("seg_dir", "./"))
     if not work_dir.endswith("/"):
         work_dir += "/"
-    if output_dir is None:
-        output_dir = work_dir
-    elif not output_dir.endswith("/"):
-        output_dir += "/"
-    os.makedirs(output_dir, exist_ok=True)
+    if output_dir is not None:
+        os.makedirs(output_dir, exist_ok=True)
 
     radius_hit = config.get("curvature_measurements", {}).get("radius_hit", 9)
     if min_size is None:
@@ -625,8 +722,7 @@ def flip_normals_cli(configfile, graph_file, label, exclude_values, min_size,
 
     pattern = (f"{work_dir}*_{label}.AVV_rh{radius_hit}.gt" if label
                else f"{work_dir}*.AVV_rh{radius_hit}.gt")
-    graphs = [g for g in sorted(glob(pattern))
-              if not g.endswith(("_oriented.gt", "_components.gt"))]
+    graphs = [g for g in sorted(glob(pattern)) if not g.endswith("_components.gt")]
     if not graphs:
         print(f"No graphs matching {pattern}")
         return
@@ -637,7 +733,7 @@ def flip_normals_cli(configfile, graph_file, label, exclude_values, min_size,
 
 @click.command(name="manual_flip")
 @click.argument("graph_file", type=click.Path(exists=True))
-@click.option("--labels", "--exclude_labels", "labels", required=True,
+@click.option("--labels", "labels", required=True,
               metavar="IDS",
               help="Component ids to flip, e.g. '3,7'. These are read from the file's own "
                    "component_number property, so they are the ids reported by "
@@ -647,7 +743,8 @@ def flip_normals_cli(configfile, graph_file, label, exclude_values, min_size,
 def manual_flip_cli(graph_file, labels, output_dir):
     """Flip specific components of an already-oriented graph.
 
-    GRAPH_FILE: a *_oriented.gt written by `morphometrics flip_normals`.
+    GRAPH_FILE: a surface's .AVV_rh<N>.gt after `morphometrics flip_normals` (a path,
+    e.g. morphometrics/TE1_IMM.AVV_rh9.gt).
 
     Use this after inspecting the result in ParaView (docs/normals.md): it corrects
     the components the automatic criterion got wrong, in either direction, without

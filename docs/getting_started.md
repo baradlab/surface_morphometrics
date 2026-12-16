@@ -4,6 +4,12 @@ From quantified surfaces to a written result in four commands. You need a pipeli
 that has finished at least `pycurv` (and `distances_orientations` or `measure_thickness`
 if you want those measurements), and its `config.yml`.
 
+> **Comparing signed curvature?** `mean_curvature_VV`, `shape_index_VV`, `kappa_1`/`kappa_2`
+> and the thickness `offset` change sign with the direction of the surface normals, which
+> pycurv leaves arbitrary. Run `morphometrics flip_normals config.yml` (and check the
+> result; see [normals.md](normals.md)) before comparing them between tomograms.
+> `curvedness_VV`, distances and thickness do not depend on it.
+
 ```bash
 morphometrics features config.yml        # 1. what can I compare?
 morphometrics new_study config.yml       # 2. draft a study into config.yml

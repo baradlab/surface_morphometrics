@@ -14,16 +14,44 @@ Because you cannot know which components the automatic rule gets wrong until you
 looked at the result, the workflow is **orient → inspect → correct**:
 
 ```bash
+morphometrics flip_normals config.yml --dry-run                   # (preview: what would flip)
 morphometrics flip_normals config.yml                             # 1. orient everything
-morphometrics flip_normals config.yml --graph TE1_IMM.AVV_rh9.gt --dry-run   # (preview)
-# 2. inspect TE1_IMM.AVV_rh9_oriented.vtp in ParaView (below)
-morphometrics manual_flip TE1_IMM.AVV_rh9_oriented.gt --labels 3,7  # 3. correct
+# 2. inspect morphometrics/TE1_IMM.AVV_rh9.vtp in ParaView (below)
+morphometrics manual_flip morphometrics/TE1_IMM.AVV_rh9.gt --labels 3,7   # 3. correct
 ```
 
-Run it after `pycurv` (or after `accept_refinement`, if you refine). It labels connected
-components itself, so it does not need `label_components` first. Outputs are written
-alongside the input as `<base>_oriented.gt` / `.vtp` / `.csv`, carrying two extra
-per-triangle properties: `component_number` and `normals_flipped` (1 where flipped).
+(`manual_flip` and `--graph` take a path to the file, here inside a `work_dir` called
+`morphometrics/`.)
+
+**Where it fits in the pipeline:** after `pycurv` (or after `accept_refinement`, if you
+refine), and before `distances_orientations`, `sample_density` and `measure_thickness`.
+It labels connected components itself, so it does not need `label_components` first
+(components smaller than `patch_analysis: min_component_size`, or `--min-size`, are
+pooled as id 0).
+
+**It works in place.** `flip_normals` and `manual_flip` update the pipeline's own
+`<name>.AVV_rh<N>.gt` / `.vtp` / `.csv`, so every later step and every statistics command
+uses the oriented surface with nothing else to configure. The first time a surface is
+changed, its original files are copied to `<work_dir>/unoriented_backup/`; copy them back
+to undo. Three per-triangle properties are added:
+
+| Property | Meaning |
+|---|---|
+| `component_number` | the connected piece the triangle belongs to (1 = largest) |
+| `normals_flipped` | 1 where the normal now points the opposite way from pycurv's original |
+| `orientation_locked` | 1 on components you set by hand with `manual_flip` |
+
+**Re-running is safe.** `flip_normals` decides from the surface as it is now: components
+that already point outward are left alone, so a second run changes nothing, and running
+it after `distances_orientations` or `measure_thickness` keeps every column those steps
+added (sign-sensitive ones, such as the bilayer `offset`, are flipped with the normal).
+Components you set with `manual_flip` are never overridden. If density was already
+sampled, re-run `sample_density` and `measure_thickness` afterwards (the command reminds
+you), because the density profiles were sampled along the old normals.
+
+**Redo it after re-meshing.** Re-running `pycurv` or `accept_refinement` writes a fresh,
+unoriented surface, so run `flip_normals` (and any `manual_flip` corrections) again; the
+component ids may also change.
 
 ## What gets flipped
 
@@ -38,10 +66,11 @@ negate**, because pycurv keeps `kappa_1` as the maximum and `kappa_2` as the min
 | `mean_curvature_VV`, `mean_curvature` | negate |
 | `shape_index_VV`, `shape_index_cat` | negate |
 | `n_v`, `normal`, `avg_normals` | negate |
+| `offset` (bilayer midpoint along the normal, from `measure_thickness`) | negate |
 | `t_1`, `t_2` | swap (each stays paired with its curvature) |
 | `gauss_curvature_VV`, `gauss_curvature` | **unchanged** — a product of two negated values |
 | `curvedness_VV` | **unchanged** — depends only on magnitudes |
-| `area`, `xyz`, `thickness`, distances | unchanged |
+| `area`, `xyz`, `thickness`, distances, `verticality`, relative orientation | unchanged |
 | triangle winding (vertex order) | **reversed** — see below |
 
 The swap is what preserves `kappa_1 >= kappa_2`; negating alone would invert that
@@ -134,7 +163,7 @@ case worth a look.
 
 ## Checking normal direction in ParaView
 
-Open `<base>_oriented.vtp`. Two views are useful; the glyph view answers "which way do
+Open the surface's `.vtp` (e.g. `morphometrics/TE1_IMM.AVV_rh9.vtp`). Two views are useful; the glyph view answers "which way do
 they point", the scalar view answers "which component is that".
 
 ### 1. Glyphs — see the actual direction
@@ -175,7 +204,7 @@ You cannot know which components need correcting until you have seen the result,
 correction step works on the file you just inspected:
 
 ```bash
-morphometrics manual_flip TE1_IMM.AVV_rh9_oriented.gt --labels 3,7
+morphometrics manual_flip morphometrics/TE1_IMM.AVV_rh9.gt --labels 3,7
 ```
 
 This flips components 3 and 7 outright, **in either direction** — it fixes a component
@@ -187,21 +216,23 @@ re-labeled and nothing can renumber underneath you.
 It overwrites `.gt`/`.vtp`/`.csv` in place (pass `--output-dir` to write elsewhere), so
 you can re-open the same file in ParaView and iterate. Flipping is a **toggle**: running
 the same command twice returns the component exactly to where it started (verified
-bit-exact across every property).
+bit-exact across every property). The components you flip are marked
+`orientation_locked`, so a later `flip_normals` run keeps your choice.
 
 ### `--exclude-labels`, and when to use it instead
 
-`flip_normals --exclude-labels` suppresses the automatic decision at orientation time:
+`flip_normals --exclude-labels` keeps the named components in pycurv's **original**
+orientation (flipping them back if an earlier run flipped them):
 
 ```bash
-morphometrics flip_normals config.yml --graph TE1_IMM.AVV_rh9.gt --exclude-labels 3,7
+morphometrics flip_normals config.yml --graph morphometrics/TE1_IMM.AVV_rh9.gt --exclude-labels 3,7
 morphometrics flip_normals config.yml --exclude-labels TE1_IMM:3,7 --exclude-labels TF1_IMM:2
 ```
 
-It is the weaker tool — it can only *prevent* a flip, never cause one, and it requires
-re-running from the original graph. Its use is scripted reproducibility: once you know
-the answer for a dataset, recording the exclusions makes a single `flip_normals` call
-reproduce the corrected result from scratch. For interactive work, prefer `manual_flip`.
+It is the weaker tool: it can only keep the original direction, and it applies only to
+the run you give it on. Its use is scripted reproducibility: once you know the answer for
+a dataset, recording the exclusions makes a single `flip_normals` call reproduce the
+corrected result. For interactive work, prefer `manual_flip`.
 
 A bare list applies to every surface; prefix it with a surface name to scope it (the
 prefix matches if it appears in the graph's base name, so `TE1_IMM` selects
@@ -212,7 +243,7 @@ input graph**, but re-running `pycurv` or accepting a different refinement itera
 renumber them. Re-check the ids after any change upstream.
 
 > Component ids come from the same numbering as `morphometrics label_components`, so a
-> `_components` run and an `_oriented` run of the same graph agree on which id is which.
+> `_components` file and the oriented surface agree on which id is which.
 
 ## Doing this from a GUI
 

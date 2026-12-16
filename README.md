@@ -81,6 +81,7 @@ cd surface_morphometrics_example     # has tomograms/, segmentations/, and a rea
 
 morphometrics make_meshes config.yml                 # 1. segmentations -> surface meshes
 morphometrics pycurv config.yml                      # 2. curvature
+morphometrics flip_normals config.yml                # 2b. orient normals outward (beta; check in ParaView, docs/normals.md)
 morphometrics distances_orientations config.yml      # 3. distances & orientations
 morphometrics sample_density config.yml              # 4. sample tomogram density (for thickness)
 morphometrics measure_thickness config.yml           # 5. membrane thickness
@@ -252,7 +253,7 @@ These tools tag regions of a membrane graph with an integer id so per-region sta
 **Protein-centered patches** — `morphometrics generate_patches`. Given a STAR file of particle coordinates (ATP synthase, ribosomes, …) and a membrane graph, places a circular patch (`patch_radius` nm) on the nearest membrane triangle to each particle:
 ```bash
 morphometrics generate_patches config.yml                                    # batch over all tomograms
-morphometrics generate_patches config.yml --graph TS1_IMM.AVV_rh9.gt --star TS1.star
+morphometrics generate_patches config.yml --graph morphometrics/TS1_IMM.AVV_rh9.gt --star TS1.star
 morphometrics generate_patches config.yml --no-random                       # skip random control patches
 ```
 - Column names start with `measurement_prefix` (default `ribo`), so several kinds of particle can be patched onto the same membrane by re-running with another prefix. Below, `<p>` is that prefix.
@@ -267,7 +268,7 @@ morphometrics generate_patches config.yml --no-random                       # sk
 **Connected components** — `morphometrics label_components`. Labels each connected component with `component_number` (1..N by size; `min_component_size` drops small ones) and writes `<surface>_components.{gt,vtp,csv}`. Parallels `<p>_patch_number`, so the same per-region math applies:
 ```bash
 morphometrics label_components config.yml                  # all AVV graphs
-morphometrics label_components config.yml --graph TS1_IMM.AVV_rh9.gt
+morphometrics label_components config.yml --graph morphometrics/TS1_IMM.AVV_rh9.gt
 ```
 
 **Per-region statistics** — `morphometrics patch_statistics`. One property-agnostic, area-weighted aggregator for patches *and* components; reads the per-triangle CSVs and writes one tidy `patch_statistics.csv` (one row per region):
@@ -280,8 +281,8 @@ Auto-detects whichever label columns are present (`<p>_patch_number`, `<p>_rando
 
 **Arbitrary region extractor** — `morphometrics extract_patches`. Splits a graph into independent `.gt/.vtp/.csv` subsets by a label column or by thresholding any vertex property:
 ```bash
-morphometrics extract_patches config.yml --graph TS1_IMM.AVV_rh9.gt --by ribo_patch_number       # one file per patch
-morphometrics extract_patches config.yml --graph TS1_ER.AVV_rh9.gt --property OMM_dist --max 30   # ER within 30 nm of OMM
+morphometrics extract_patches config.yml --graph morphometrics/TS1_IMM.AVV_rh9.gt --by ribo_patch_number       # one file per patch
+morphometrics extract_patches config.yml --graph morphometrics/TS1_ER.AVV_rh9.gt --property OMM_dist --max 30   # ER within 30 nm of OMM
 ```
 
 > This workflow is ported from [GrotjahnLab/patch_analysis](https://github.com/GrotjahnLab/patch_analysis). Still to come: the flipper-based line-scan sampling.
@@ -328,7 +329,7 @@ The toolkit is the `surface_morphometrics` Python package; the pipeline steps ar
 **Files not found**
 - **"No file found for … Skipping this label"** (`distances_orientations`) — the membrane name in `intra:` / `inter:` is not in `segmentation_values`, that label is absent from this segmentation, or pycurv has not run on it yet. `morphometrics status config.yml` shows what exists for each segmentation.
 - **"No graph files" / a tomogram skipped** (`sample_density`, `refine_mesh`) — no tomogram name in `tomo_dir` is the start of the segmentation's name. See [Data organization](#data-organization-for-thickness-and-refinement); `morphometrics validate config.yml` prints the pairing it found.
-- **A single-file argument is "not found"** — single-file arguments are bare file names, not paths: `make_meshes config.yml TE1.mrc` looks in `seg_dir`, and `pycurv config.yml TE1_OMM.surface.vtp` looks in `work_dir`.
+- **A single-file argument is "not found"** — the positional file arguments of `make_meshes` and `pycurv` are bare file names, not paths: `make_meshes config.yml TE1.mrc` looks in `seg_dir`, and `pycurv config.yml TE1_OMM.surface.vtp` looks in `work_dir`. Everything else (`--graph`, `manual_flip`, `histogram`, …) takes a normal path, e.g. `morphometrics/TE1_IMM.AVV_rh9.gt`.
 
 **Prompts and stalls**
 - **pycurv stops with "Continue anyway?"** — `cores` is larger than the machine's CPU count. Lower it, or pass `-f` to continue.

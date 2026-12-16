@@ -28,17 +28,24 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
   publishes explicit normals (`n_v` as the active cell `NORMALS`, plus per-point
   `Normals`), so ChimeraX, ParaView and Blender shade it the same way whether they read
   stored normals or derive them from winding. Connected components are labeled as part
-  of the step, so it runs straight after `pycurv` or `accept_refinement`. Outputs
-  `<base>_oriented.gt`/`.vtp`/`.csv` with `component_number` and `normals_flipped`
-  properties. New docs: `docs/normals.md`.
-- `morphometrics manual_flip <name>_oriented.gt --labels 3,7` — the correction step after
-  inspecting an oriented surface. It works on the file you just inspected, using the
+  of the step, so it runs straight after `pycurv` or `accept_refinement`. It works **in
+  place**: the surface's own `.AVV_rh<N>.gt`/`.vtp`/`.csv` are updated, so
+  `distances_orientations`, `sample_density`, `measure_thickness` and the statistics use
+  the oriented surface with no extra configuration, and the originals are kept in
+  `<work_dir>/unoriented_backup/`. Adds `component_number`, `normals_flipped` (relative
+  to pycurv's original) and `orientation_locked`. Re-running decides from the current
+  normals, so it leaves outward components alone and keeps every column later steps
+  added; the bilayer `offset` from `measure_thickness` is negated with the normal. New
+  docs: `docs/normals.md`.
+- `morphometrics manual_flip <work_dir>/<name>.AVV_rh9.gt --labels 3,7` — the correction
+  step after inspecting an oriented surface. It works on the file you just inspected, using the
   `component_number` stored in it, so the ids are exactly the ones reported and colored
   in ParaView. It flips **in either direction**, edits `.gt`/`.vtp`/`.csv` in place so
   you can iterate, and is an exact toggle: flipping twice restores every property
-  bit-for-bit.
-- `flip_normals --exclude-labels '[SURFACE:]IDS'` (repeatable) leaves named components
-  unflipped. Mainly for scripted reproducibility: once the answer for a dataset is known,
+  bit-for-bit. The components it flips are locked, so a later `flip_normals` run keeps
+  the choice.
+- `flip_normals --exclude-labels '[SURFACE:]IDS'` (repeatable) keeps named components in
+  pycurv's original orientation. Mainly for scripted reproducibility: once the answer for a dataset is known,
   recorded exclusions let one `flip_normals` call reproduce the corrected result.
   Prefer `manual_flip` interactively.
 - `flip_normals --criterion {curvature,centroid}` chooses how outward is decided:

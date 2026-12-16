@@ -20,17 +20,26 @@ Every column of the per-triangle CSVs (`*.AVV_rh<radius_hit>.csv`), by its exact
 
 ---
 
+> **Curvature signs depend on which way the normals point.** pycurv's normals inherit
+> an arbitrary direction from meshing, so the sign of `mean_curvature*`, `kappa_1`/`kappa_2`,
+> `min`/`max_curvature`, `shape_index*` and the bilayer `offset` is only comparable between
+> surfaces after `morphometrics flip_normals` ([normals.md](normals.md)). The
+> descriptions below assume **outward** normals, pycurv's convention: a convex bump has
+> negative mean curvature and a negative shape index. `curvedness_VV` and
+> `gauss_curvature*` do not depend on the normal.
+
 ### `min_curvature`
 - **Type:** Float  
 - **Description:**  
-  The minimum absolute curvature value at each point on the surface.
+  The smaller (more negative) principal curvature at each point; signed. Swaps with
+  `max_curvature` and changes sign when the normal is flipped.
 
 ---
 
 ### `max_curvature`
 - **Type:** Float  
 - **Description:**  
-  The maximum absolute curvature value at each point on the surface.
+  The larger principal curvature at each point; signed (see `min_curvature`).
 
 ---
 
@@ -76,8 +85,8 @@ Every column of the per-triangle CSVs (`*.AVV_rh<radius_hit>.csv`), by its exact
 - **Type:** Float  
 - **Description:**  
   **PREFERRED VERSION** - The mean curvature, calculated as the average of the two principal curvatures: (`kappa_1 + kappa_2`) / 2 after vector voting. Describes the average bending of the surface at a specific point:
-  - **Positive (> 0):** The surface is, on average, curving inwards (concave)
-  - **Negative (< 0):** The surface is, on average, curving outwards (convex)
+  - **Positive (> 0):** The surface is, on average, curving inwards (concave), with outward normals
+  - **Negative (< 0):** The surface is, on average, curving outwards (convex), with outward normals
   - **Zero (= 0):** The surface is a minimal surface
 
 ---
@@ -95,15 +104,16 @@ Every column of the per-triangle CSVs (`*.AVV_rh<radius_hit>.csv`), by its exact
 ### `shape_index_VV`
 - **Description:**  
   **PREFERRED VERSION** - A continuous value ranging from -1 to +1 that describes the local shape of the surface at each triangle, derived from principal curvatures (`kappa_1` and `kappa_2`) after vector voting.
-- **Values:**
-  - **-0.75:** Trough
-  - **-0.5:** Rut (concave cylinder)
-  - **-0.25:** Saddle Rut
+- **Values** (with outward normals; every sign reverses if the normals point inward):
+  - **-1.0:** Spherical Cap (a perfectly convex bump)
+  - **-0.75:** Dome
+  - **-0.5:** Ridge (convex cylinder)
+  - **-0.25:** Saddle Ridge
   - **0.0:** Saddle (a perfect saddle shape, where `kappa_1 = -kappa_2`)
-  - **+0.25:** Saddle Ridge
-  - **+0.5:** Ridge (convex cylinder)
-  - **+0.75:** Dome
-  - **+1.0:** Spherical Cap (a perfectly convex bump)
+  - **+0.25:** Saddle Rut
+  - **+0.5:** Rut (concave cylinder)
+  - **+0.75:** Trough
+  - **+1.0:** Spherical Cup (a perfectly concave pit)
 
 ---
 
@@ -117,15 +127,16 @@ Every column of the per-triangle CSVs (`*.AVV_rh<radius_hit>.csv`), by its exact
 ### `shape_index_cat`
 - **Description:**  
   A numerical property that categorizes the continuous `shape_index_VV` value into one of nine shape classes, storing a single representative float value for each class. Based on the preferred vector-voted shape index.
-- **Values:**
-  - **-0.75:** Trough
-  - **-0.5:** Rut (concave cylinder)
-  - **-0.25:** Saddle Rut
+- **Values** (with outward normals; every sign reverses if the normals point inward):
+  - **-1.0:** Spherical Cap (a perfectly convex bump)
+  - **-0.75:** Dome
+  - **-0.5:** Ridge (convex cylinder)
+  - **-0.25:** Saddle Ridge
   - **0.0:** Saddle (a perfect saddle shape, where `kappa_1 = -kappa_2`)
-  - **+0.25:** Saddle Ridge
-  - **+0.5:** Ridge (convex cylinder)
-  - **+0.75:** Dome
-  - **+1.0:** Spherical Cap (a perfectly convex bump)
+  - **+0.25:** Saddle Rut
+  - **+0.5:** Rut (concave cylinder)
+  - **+0.75:** Trough
+  - **+1.0:** Spherical Cup (a perfectly concave pit)
 
 ---
 
@@ -256,8 +267,10 @@ Every column of the per-triangle CSVs (`*.AVV_rh<radius_hit>.csv`), by its exact
 
 ## Protein-patch and connected-component labels (surface columns)
 
-These per-triangle columns are added **in place** to the membrane `.gt`/`.vtp`/`.csv` by the
-patch and component tools (`morphometrics generate_patches`, `morphometrics label_components`).
+`morphometrics generate_patches` adds its columns **in place** to the membrane
+`.gt`/`.vtp`/`.csv`; `morphometrics label_components` writes separate
+`*_components.{gt,vtp,csv}` files; `morphometrics flip_normals` adds `component_number`,
+`normals_flipped` and `orientation_locked` in place.
 `0` means "not in any patch/component". For the patch columns, `<prefix>` is the configured
 `patch_analysis.measurement_prefix` (default `ribo`), so several patch types (e.g. `ribo`,
 `atp`) can coexist on one surface without colliding.
@@ -265,7 +278,23 @@ patch and component tools (`morphometrics generate_patches`, `morphometrics labe
 ### `component_number`
 - **Type:** Integer
 - **Description:**
-  The connected-component label each triangle belongs to, from `morphometrics label_components`. Each connected component is usually one organelle within the tomogram. Parallels `<prefix>_patch_number`, so the same per-region aggregation (`patch_statistics`) works on it. `0` marks triangles in components dropped as too small (`patch_analysis.min_component_size`).
+  The connected-component label each triangle belongs to, from `morphometrics label_components` or `morphometrics flip_normals` (same numbering: 1 = largest). Each connected component is usually one organelle within the tomogram. Parallels `<prefix>_patch_number`, so the same per-region aggregation (`patch_statistics`) works on it. `0` marks triangles in components dropped as too small (`patch_analysis.min_component_size`).
+
+---
+
+### `normals_flipped`
+- **Type:** Integer (0/1)
+- **Description:**
+  1 where the triangle's normal points the opposite way from pycurv's original output,
+  after `morphometrics flip_normals` / `manual_flip`. See [normals.md](normals.md).
+
+---
+
+### `orientation_locked`
+- **Type:** Integer (0/1)
+- **Description:**
+  1 on components whose orientation was set by hand with `morphometrics manual_flip`;
+  `flip_normals` leaves them as they are.
 
 ---
 
