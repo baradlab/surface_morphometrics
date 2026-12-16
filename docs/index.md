@@ -14,7 +14,8 @@ Everything is driven by one `morphometrics` command and a `config.yml`.
 
 | | |
 |---|---|
-| **New to the toolkit?** | Install it and run the bundled example (below), then follow [Your first comparison](getting_started.md). |
+| **New to the toolkit?** | [Install it](installation.md), run the bundled example (below), then follow [Your first comparison](getting_started.md). |
+| **Running your own data?** | [Running the pipeline](pipeline.md): every step, configuration, parameter choices and running times. Stuck? [Troubleshooting](troubleshooting.md). |
 | **What does a column mean?** | [Measurements](quantifications.md): every per-triangle quantity and how to read it. |
 | **Comparing curvature signs?** | [Normal orientation](normals.md): orient normals so signs are comparable between tomograms. |
 | **Choosing or justifying a test?** | [Statistics](statistics.md): unit of replication, permutation tests, corrections. |
@@ -32,8 +33,8 @@ conda activate morphometrics
 morphometrics --help
 ```
 
-Docker, Ubuntu notes and shell completion are in the
-[README](https://github.com/baradlab/surface_morphometrics#installation).
+Docker, older Ubuntu, the napari GUI and shell completion are covered in
+[Installation](installation.md).
 
 ## Quick start
 
@@ -51,8 +52,8 @@ morphometrics features config.yml                # 6. what can be compared
 ```
 
 Each command prints what to run next. The
-[README](https://github.com/baradlab/surface_morphometrics#the-pipeline) describes every
-pipeline step, its configuration, running times, refinement and troubleshooting.
+[Running the pipeline](pipeline.md) describes every step, its configuration, running
+times and refinement.
 
 ## Citation
 Please cite the following if you use this toolkit (or extend it!):
