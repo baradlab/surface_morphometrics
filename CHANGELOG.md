@@ -8,9 +8,49 @@ This project loosely follows [Keep a Changelog](https://keepachangelog.com/) and
 
 Statistics and plotting: a cross-tomogram violin command, a unified pairwise
 significance tester, and spatially-aware comparison tools that treat the tomogram
-(not the triangle) as the unit of replication.
+(not the triangle) as the unit of replication. Plus consistent normal orientation
+(beta), so curvature signs are comparable between tomograms.
 
 ### Added
+- `morphometrics flip_normals` (**beta** — the heuristics are not yet validated across
+  many datasets; always inspect the result before relying on it) orients each connected
+  component's normals away from the estimated inside of the organelle, so curvature
+  signs are comparable between tomograms instead of inheriting whichever direction the
+  meshing step happened to produce. Every sign-sensitive quantity is flipped to match:
+  the principal curvatures **swap as well as negate** (`kappa_1' = -kappa_2`,
+  `kappa_2' = -kappa_1`), since pycurv keeps `kappa_1` as the maximum.
+  `mean_curvature`(`_VV`), `shape_index_VV`/`_cat`, `min`/`max_curvature` and the
+  normals follow; `gauss_curvature`(`_VV`) and `curvedness_VV` are even in the normal and
+  are left alone. Orientation follows pycurv's sign convention, in which an outward
+  normal on a convex surface gives *negative* mean curvature (measured on a meshed sphere
+  of radius 24.99 nm with outward normals: `mean_curvature_VV = -0.0400 = -1/R`).
+  Triangle winding is reversed on flipped components too, and the oriented `.vtp`
+  publishes explicit normals (`n_v` as the active cell `NORMALS`, plus per-point
+  `Normals`), so ChimeraX, ParaView and Blender shade it the same way whether they read
+  stored normals or derive them from winding. Connected components are labeled as part
+  of the step, so it runs straight after `pycurv` or `accept_refinement`. Outputs
+  `<base>_oriented.gt`/`.vtp`/`.csv` with `component_number` and `normals_flipped`
+  properties. New docs: `docs/normals.md`.
+- `morphometrics manual_flip <name>_oriented.gt --labels 3,7` — the correction step after
+  inspecting an oriented surface. It works on the file you just inspected, using the
+  `component_number` stored in it, so the ids are exactly the ones reported and colored
+  in ParaView. It flips **in either direction**, edits `.gt`/`.vtp`/`.csv` in place so
+  you can iterate, and is an exact toggle: flipping twice restores every property
+  bit-for-bit.
+- `flip_normals --exclude-labels '[SURFACE:]IDS'` (repeatable) leaves named components
+  unflipped. Mainly for scripted reproducibility: once the answer for a dataset is known,
+  recorded exclusions let one `flip_normals` call reproduce the corrected result.
+  Prefer `manual_flip` interactively.
+- `flip_normals --criterion {curvature,centroid}` chooses how outward is decided:
+  negative area-weighted mean curvature (default; local, works on open sheets) or
+  normals pointing away from the component's center of mass (assumes a star-shaped
+  component). Both are always reported with a confidence, and components are flagged
+  for manual checking when curvature cancels out or the two criteria disagree. On a
+  cristae-rich IMM the two agree on 24 of 28 components, and on a closed OMM on 2 of 5;
+  where they differ it is usually a component whose shape breaks the centroid
+  assumption. The components that most often need correcting are small, disconnected
+  tubes: an isolated crista fragment is oriented by its own tube geometry and can end up
+  pointing the opposite way from cristae still attached to the IMM.
 - Named regions in `compare_batch`: a top-level `regions:` block names a class plus
   filters once; analyses use them as `region: X` or `subsets: [A, B]` (a subset may also
   say `{region: X}`). An analysis's filters add to a region's; regions cannot set a
