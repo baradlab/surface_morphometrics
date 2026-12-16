@@ -246,18 +246,20 @@ def compute_triangle_offsets(graph, sampling_data, x_positions, average_radius, 
     n_single = np.sum(fit_methods == 2)
     n_centroid = np.sum(fit_methods == 3)
     n_xcorr = np.sum(fit_methods == 4)
+    n_template = np.sum(fit_methods == 5)
     n_failed = np.sum(fit_methods == 0)
     if use_xcorr:
         print(f"  Fit methods: xcorr={n_xcorr} ({100*n_xcorr/num_triangles:.1f}%), "
               f"failed={n_failed}")
     else:
         print(f"  Fit methods: dual={n_dual} ({100*n_dual/num_triangles:.1f}%), "
+              f"template={n_template} ({100*n_template/num_triangles:.1f}%), "
               f"single={n_single} ({100*n_single/num_triangles:.1f}%), "
               f"centroid={n_centroid} ({100*n_centroid/num_triangles:.1f}%), "
               f"failed={n_failed}")
 
-    # Count successful fits (Gaussian fits or xcorr, not centroid fallback)
-    fit_success = (fit_methods == 1) | (fit_methods == 2) | (fit_methods == 4)
+    # Count successful fits (Gaussian fits, xcorr or template, not centroid fallback)
+    fit_success = np.isin(fit_methods, (1, 2, 4, 5))
 
     # Robust offset processing to prevent divergence
     # 1. Clamp extreme offsets (more than 2x the scan range is clearly wrong)
@@ -934,13 +936,19 @@ def refine_mesh_iteration(graph_file, vtp_file, mrc_file, output_base, pixel_siz
         # One fit, one acceptance rule (fit_global_bilayer): only an accepted resolved
         # bilayer becomes the centering fallback and the per-triangle prior; a center
         # from a fit that fails the gate is not one to pull triangles toward.
-        gfit = fit_global_bilayer(global_profile(value_array, x_positions), x_positions)
+        gprofile = global_profile(value_array, x_positions)
+        gfit = fit_global_bilayer(gprofile, x_positions)
         if gfit is not None and gfit.accepted:
-            global_fit_params = gfit.as_prior()
+            global_fit_params = gfit.as_prior(gprofile, x_positions)
             global_center_offset = gfit.center
             print(f"  Global avg profile: c1={global_fit_params[0]:.3f} nm, "
                   f"c2={global_fit_params[2]:.3f} nm, center={gfit.center:+.3f} nm, "
                   f"thickness={gfit.thickness:.3f} nm")
+            from ._thickness_worker import bilayer_window, _leaflet_resolution
+            a, b = bilayer_window(x_positions, gprofile)
+            if len(a):
+                print(f"  Average leaflet height ratio: {_leaflet_resolution(a, b):.2f} "
+                      f"(per-triangle cutoff {global_fit_params.leaflet_gate:.2f})")
         elif gfit is not None:
             print(f"  Global average bilayer fit rejected (R^2 {gfit.r2:.2f}, thickness "
                   f"{gfit.thickness:.2f} nm); per-triangle fits will self-seed.")
