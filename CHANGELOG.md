@@ -4,7 +4,7 @@ All notable changes to the Surface Morphometrics toolkit are documented here.
 This project loosely follows [Keep a Changelog](https://keepachangelog.com/) and
 [Semantic Versioning](https://semver.org/).
 
-## [2.0.0b7] — beta (unreleased)
+## [2.0.0b7] — beta
 
 Statistics and plotting: a cross-tomogram violin command, a unified pairwise
 significance tester, and spatially-aware comparison tools that treat the tomogram
@@ -508,6 +508,11 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
   unchanged), and now also reports the ICC and warns when it is high (see Added).
 
 ### Fixed
+- **`refine_mesh` is about twice as fast.** The lightweight graph built between
+  iterations set its two vector properties one triangle at a time, which costs ~1 ms per
+  triangle with VTK's float32 arrays: 225 s per iteration on an 81k-triangle OMM, half
+  of the whole run. It now writes each property in one call (<0.1 s); the graph is
+  identical.
 - **`refine_mesh` no longer runs out of memory smoothing large meshes** (#65, thanks
   @neumann-alexander). Offset smoothing used to hold every triangle's neighbor list at
   once (over 128 GB on a 960,000-triangle mesh); it now works through the triangles in

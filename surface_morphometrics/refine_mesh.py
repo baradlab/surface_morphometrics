@@ -761,11 +761,13 @@ def build_lightweight_graph(surf, output_gt_path):
     # Build minimal graph_tool Graph with only the properties sampling needs
     g = gt.Graph(directed=False)
     g.add_vertex(n_triangles)
+    # One vectorized write per property. Assigning row by row is ~1 ms per triangle
+    # here (VTK hands back float32, which graph-tool converts element by element), which
+    # made this "fast" graph half of a refinement run's time.
     xyz_prop = g.new_vertex_property("vector<double>")
     n_v_prop = g.new_vertex_property("vector<double>")
-    for i in range(n_triangles):
-        xyz_prop[i] = centroids[i]
-        n_v_prop[i] = normals[i]
+    xyz_prop.set_2d_array(np.ascontiguousarray(centroids.T, dtype=np.float64))
+    n_v_prop.set_2d_array(np.ascontiguousarray(normals.T, dtype=np.float64))
     g.vp['xyz'] = xyz_prop
     g.vp['n_v'] = n_v_prop
     g.save(output_gt_path)
