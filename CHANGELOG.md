@@ -11,6 +11,11 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
 (not the triangle) as the unit of replication.
 
 ### Added
+- `examples/vilas_2026/`: the Drp1 5-way comparison (Vilas et al. 2026) as one 140-line
+  `compare_batch` study config, replacing four near-duplicate scripts (4,807 lines). The
+  original 5-way script is in `legacy/` for side-by-side reading. `examples/mitochondria/`
+  is renamed `examples/barad_medina_2024/`, and `examples/README.md` compares both
+  examples with the scripts they replace.
 - Named regions in `compare_batch`: a top-level `regions:` block names a class plus
   filters once; analyses use them as `region: X` or `subsets: [A, B]` (a subset may also
   say `{region: X}`). An analysis's filters add to a region's; regions cannot set a
@@ -116,7 +121,7 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
   claimed; at most one per group).
 - `compare_batch` `comparison.pairs` tests exactly the listed condition pairs -- e.g. a
   2x2 design comparing treatment vs vehicle within each morphology.
-- `examples/mitochondria/`: the paper's `old_scripts/mitochondria_statistics.py` (974
+- `examples/barad_medina_2024/` (was `examples/mitochondria/`): the paper's `old_scripts/mitochondria_statistics.py` (974
   lines) ported to a `compare_batch` study config plus a ~150-line extras script (areas,
   ER-contact fractions, 2D histograms).
 - `morphometrics variogram config.yml -n F` — opt-in spatial QC of a per-triangle feature:
@@ -239,7 +244,7 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
   skips them. `morphometrics variogram config.yml` without `-n` runs the block. Variogram
   rows now carry the tomogram's group columns (e.g. `condition`).
 ### Changed
-- `examples/mitochondria/` uses `regions:` for the IBM / junction / crista split and
+- `examples/barad_medina_2024/` uses `regions:` for the IBM / junction / crista split and
   `within: morphology` instead of hand-built treatment × morphology buckets (the 24
   analyses expand to exactly the previous ones). Its UF3 / TE1 exclusion is now written on
   the datasets that hold them. (Earlier runs of the example included both tomograms,

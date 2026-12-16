@@ -15,7 +15,8 @@ intuition (the numbers below are from those simulations; see
 compared, `new_study` drafts a study, and `compare_batch` runs every test and writes a
 plain-language `report.txt`. You do not need anything else on this page to get a
 correct answer; the rest explains *why* the tests are built the way they are, and how to
-call them from Python.
+call them from Python. Complete studies from two papers are in the
+[worked examples](../examples/).
 
 ### From the command line
 
