@@ -53,7 +53,7 @@ def test_next_step_hints_use_the_users_config_and_online_docs():
     hint = cli._NEXT_HINTS["measure_thickness"]
     filled = cli._fill_hint(hint, ["study/my_run.yaml", "-f"])
     assert "study/my_run.yaml" in filled and "config.yml" not in filled
-    assert cli.DOCS_URL + "getting_started.md" in filled and "{docs}" not in filled
+    assert cli.DOCS_URL + "getting_started/" in filled and "{docs}" not in filled
     # no config on the command line: the generic name stays
     assert "morphometrics features config.yml" in cli._fill_hint(hint, [])
     # every hint renders without leftover placeholders

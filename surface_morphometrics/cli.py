@@ -97,7 +97,7 @@ _SECTIONS = [
 # Printed after a subcommand finishes successfully, to point at the next step.
 # "config.yml" is replaced by the config file the user actually passed, and {docs} by
 # the online docs (pip installs do not include the docs/ folder).
-DOCS_URL = "https://github.com/baradlab/surface_morphometrics/blob/main/docs/"
+DOCS_URL = "https://baradlab.com/surface_morphometrics/"
 _NEXT_HINTS = {
     "new_config": "Edit the generated config.yml, then run:  morphometrics make_meshes config.yml",
     "fetch_example": "Next:  cd into the example folder, then run:  morphometrics make_meshes config.yml",
@@ -108,10 +108,10 @@ _NEXT_HINTS = {
     "accept_refinement": "Next:  morphometrics flip_normals config.yml, then morphometrics distances_orientations config.yml   (re-run morphometrics pycurv first if you accepted a lightweight iteration)",
     "flip_normals": "Next:  check the normal directions in ParaView (see docs/normals.md); correct any wrong components with  morphometrics manual_flip <work_dir>/<name>.AVV_rh<N>.gt --labels <ids>",
     "manual_flip": "Next:  re-check in ParaView; when every component points outward, continue with  morphometrics distances_orientations config.yml",
-    "distances_orientations": "Next:  for thickness, morphometrics sample_density config.yml then morphometrics measure_thickness config.yml;  otherwise compare your data:  morphometrics features config.yml   (guide: {docs}getting_started.md)",
+    "distances_orientations": "Next:  for thickness, morphometrics sample_density config.yml then morphometrics measure_thickness config.yml;  otherwise compare your data:  morphometrics features config.yml   (guide: {docs}getting_started/)",
     "sample_density": "Next:  morphometrics measure_thickness config.yml",
-    "measure_thickness": "Next:  compare your data:  morphometrics features config.yml, then morphometrics new_study config.yml   (guide: {docs}getting_started.md;  quick plots: morphometrics histogram / hist2d)",
-    "stats": "Next:  analyze the pickle in pandas, or plot with  morphometrics histogram / hist2d.  For cross-tomogram statistics (no pickle needed):  morphometrics features config.yml   (guide: {docs}getting_started.md)",
+    "measure_thickness": "Next:  compare your data:  morphometrics features config.yml, then morphometrics new_study config.yml   (guide: {docs}getting_started/;  quick plots: morphometrics histogram / hist2d)",
+    "stats": "Next:  analyze the pickle in pandas, or plot with  morphometrics histogram / hist2d.  For cross-tomogram statistics (no pickle needed):  morphometrics features config.yml   (guide: {docs}getting_started/)",
     "generate_patches": "Next:  summarize per patch with  morphometrics patch_statistics config.yml  (or split files with  morphometrics extract_patches config.yml --by <prefix>_patch_number)",
     "label_components": "Next:  summarize per component with  morphometrics patch_statistics config.yml --pattern '*_components.csv'",
     "features": "Next:  morphometrics new_study config.yml   (drafts a study from these names)",
@@ -119,7 +119,7 @@ _NEXT_HINTS = {
     "compare_batch": "Next:  read report.txt in the output folder (summary.csv / tests.csv hold every number; units.csv the per-tomogram values)",
     "compare": "Next:  read report.txt in compare_<feature>_<group>/ next to the config (or your --output); to run many features at once:  morphometrics new_study config.yml",
     "violin": "Next:  read report.txt in violin_<feature>_<statistic>/ next to the config (or your --output); units.csv holds every plotted point",
-    "variogram": "Next:  read report.txt in the output folder (variogram.csv holds every fit; see {docs}statistics.md for how to read nugget, sill and correlation length)",
+    "variogram": "Next:  read report.txt in the output folder (variogram.csv holds every fit; see {docs}statistics/ for how to read nugget, sill and correlation length)",
     "patch_statistics": "Next:  plot the per-region table with  morphometrics histogram / hist2d, or analyze patch_statistics.csv in pandas",
 }
 

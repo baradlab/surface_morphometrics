@@ -165,3 +165,4 @@ slurm_job.sh
 # pin the exact output of statistics() so a refactor can't silently change it.
 !tests/golden/
 !tests/golden/*.csv
+site/

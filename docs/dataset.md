@@ -615,7 +615,7 @@ comparison:
 
 This replaces building one combined bucket per cell of the design (`Veh elongated`,
 `Tg elongated`, ...) in every dataset and listing the pairs by hand; it gives the same
-numbers. The worked example in [`examples/barad_medina_2024/`](../examples/barad_medina_2024/) ports
+numbers. The worked example in [`examples/barad_medina_2023/`](https://github.com/baradlab/surface_morphometrics/tree/main/examples/barad_medina_2023) ports
 the paper's 974-line `mitochondria_statistics.py` this way, with named regions for the
 subcompartments: a study config for every feature comparison, plus a short script for
 per-tomogram quantities (surface areas, contact-site fractions) and 2D histograms.

@@ -16,7 +16,7 @@ compared, `new_study` drafts a study, and `compare_batch` runs every test and wr
 plain-language `report.txt`. You do not need anything else on this page to get a
 correct answer; the rest explains *why* the tests are built the way they are, and how to
 call them from Python. Complete studies from two papers are in the
-[worked examples](../examples/).
+[worked examples](https://github.com/baradlab/surface_morphometrics/tree/main/examples).
 
 ### From the command line
 
