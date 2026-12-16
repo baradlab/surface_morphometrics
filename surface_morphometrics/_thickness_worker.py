@@ -103,7 +103,7 @@ def normalize_profile(profile, spacing=REFERENCE_SPACING):
     return dat / (80 / 81 * total * (spacing / REFERENCE_SPACING))
 
 
-def neighborhood_profile(values, distances, neighbors, x, align=False):
+def neighborhood_profile(values, distances, neighbors, x, align=False, spectra=None):
     """The normalized, distance-weighted average profile of one triangle's neighbors.
 
     `distances` / `neighbors` are one row of radius_neighbors output (``inf`` marks an
@@ -111,6 +111,7 @@ def neighborhood_profile(values, distances, neighbors, x, align=False):
     tomogram are dropped. With `align`, each neighbor is first aligned by
     cross-correlation to the neighborhood average (shift capped at 2 nm), which sharpens
     the bilayer peaks where the membrane position varies within the neighborhood.
+    `spectra` optionally holds every row's profile_spectra, so alignment reuses them.
     Returns None when no usable neighbor remains or the average is flat.
     """
     valid = distances != np.inf
@@ -126,8 +127,11 @@ def neighborhood_profile(values, distances, neighbors, x, align=False):
     spacing = sample_spacing(x)
     if align:
         cap = max(1, int(round(2.0 / spacing)))
-        shifts = np.clip(np.round(_xcorr_offsets_batch(raw, avg, x) / spacing).astype(int),
-                         -cap, cap)
+        if spectra is None:
+            found = _xcorr_offsets_batch(raw, avg, x)
+        else:
+            found = _xcorr_offsets_from_spectra(spectra[nb[inside]], raw.shape[1], avg, x)
+        shifts = np.clip(np.round(found / spacing).astype(int), -cap, cap)
         n_cols = raw.shape[1]
         cols = (np.arange(n_cols)[np.newaxis, :] + shifts[:, np.newaxis]) % n_cols
         avg = np.average(raw[np.arange(len(shifts))[:, np.newaxis], cols],
@@ -225,6 +229,32 @@ def _dual_gaussian_shared_width(x, h1, h2, w, center, half_sep, o):
     the center free to sit at the true bilayer midpoint.
     """
     return _dual_gaussian_centered(x, h1, w, h2, w, center, half_sep, o)
+
+
+def _monogaussian_with_offset_jac(x, h, c, w, o):
+    """Analytic Jacobian of :func:`_monogaussian_with_offset` (columns h, c, w, o).
+
+    Passing it to curve_fit replaces finite differences (one model evaluation per
+    parameter per step), which were about half of the fitting time.
+    """
+    u = x - c
+    e = np.exp(-u**2 / (2 * w**2))
+    he = h * e
+    return np.column_stack((e, he * u / w**2, he * u**2 / w**3, np.ones_like(x)))
+
+
+def _dual_gaussian_shared_width_jac(x, h1, h2, w, center, half_sep, o):
+    """Analytic Jacobian of :func:`_dual_gaussian_shared_width`
+    (columns h1, h2, w, center, half_sep, o)."""
+    u1 = x - (center - half_sep)
+    u2 = x - (center + half_sep)
+    w2 = w**2
+    e1 = np.exp(-u1**2 / (2 * w2))
+    e2 = np.exp(-u2**2 / (2 * w2))
+    g1 = h1 * e1 * u1 / w2
+    g2 = h2 * e2 * u2 / w2
+    return np.column_stack((e1, e2, (g1 * u1 + g2 * u2) / w, g1 + g2, g2 - g1,
+                            np.ones_like(x)))
 
 
 def _symmetric_fit_window(a, b, center_seed, half_seed, buffer=1.5, min_half_width=2.5):
@@ -405,7 +435,8 @@ def _dual_recovery_ok(a, b, popt, r2, center_seed, expected_center=None):
         ps, _ = opt.curve_fit(_monogaussian_with_offset, a, b,
                               [0.03, center_seed, 2.5, 0],
                               bounds=([0.005, center_seed - 6, 1.0, -1],
-                                      [0.06, center_seed + 6, 5.0, 1]))
+                                      [0.06, center_seed + 6, 5.0, 1]),
+                              jac=_monogaussian_with_offset_jac)
     except Exception:
         return False
     return abs(popt[3] - ps[1]) < MAX_CENTER_DISAGREEMENT
@@ -554,7 +585,8 @@ def fit_bilayer(a, b, prior=None, force=False, min_ratio=None, expected_center=N
         p0[2] = float(np.clip(p0[2], MIN_LEAFLET_WIDTH + 1e-3, MAX_LEAFLET_WIDTH - 1e-3))
         bounds = ([0.005, 0.005, MIN_LEAFLET_WIDTH, seed_c - 3.0, MIN_THICKNESS / 2.0, -1],
                   [0.04,  0.04,  MAX_LEAFLET_WIDTH, seed_c + 3.0, MAX_THICKNESS / 2.0,  1])
-        params, _ = opt.curve_fit(_dual_gaussian_shared_width, af, bf, p0, bounds=bounds)
+        params, _ = opt.curve_fit(_dual_gaussian_shared_width, af, bf, p0, bounds=bounds,
+                                  jac=_dual_gaussian_shared_width_jac)
     except Exception:
         return None
     r2 = _compute_r_squared(bf, _dual_gaussian_shared_width(af, *params))
@@ -704,14 +736,33 @@ def _xcorr_offsets_batch(profiles, reference, x_positions):
 
     Returns shifts in the same units as x_positions (one value per profile).
     """
-    N, L = profiles.shape
-    # Normalize each profile (zero mean, unit variance)
+    return _xcorr_offsets_from_spectra(profile_spectra(profiles), profiles.shape[1],
+                                       reference, x_positions)
+
+
+def _xcorr_fft_size(L):
+    """FFT length for a full (2L-1) linear cross-correlation: the next power of two."""
+    return 1 << (2 * L - 2).bit_length()
+
+
+def profile_spectra(profiles):
+    """Spectra of the zero-mean, unit-variance profiles, as `_xcorr_offsets_batch` uses.
+
+    Each row depends only on its own profile, so refinement computes them once for
+    the whole surface instead of once per neighborhood a profile appears in.
+    """
+    L = profiles.shape[1]
     means = profiles.mean(axis=1, keepdims=True)
     prof_norm = profiles - means
     stds = prof_norm.std(axis=1, keepdims=True)
     nonzero = stds.flatten() > 0
     prof_norm[nonzero] /= stds[nonzero]
+    return np.fft.rfft(prof_norm, n=_xcorr_fft_size(L), axis=1)   # (N, n_fft//2+1)
 
+
+def _xcorr_offsets_from_spectra(P, L, reference, x_positions):
+    """`_xcorr_offsets_batch` given the profiles' spectra `P` (see profile_spectra)."""
+    N = P.shape[0]
     ref_norm = reference - reference.mean()
     ref_std = reference.std()
     if ref_std == 0:
@@ -721,8 +772,7 @@ def _xcorr_offsets_batch(profiles, reference, x_positions):
     # Batch cross-correlation via FFT: correlate(a, b) = IFFT(FFT(a) * conj(FFT(b)))
     # Use next power-of-2 for FFT efficiency
     n_full = 2 * L - 1
-    n_fft = 1 << (n_full - 1).bit_length()
-    P = np.fft.rfft(prof_norm, n=n_fft, axis=1)   # (N, n_fft//2+1)
+    n_fft = _xcorr_fft_size(L)
     R = np.fft.rfft(ref_norm, n=n_fft)             # (n_fft//2+1,)
     corr = np.fft.irfft(P * np.conj(R)[np.newaxis, :], n=n_fft, axis=1)
     # Full-length slice (same as mode='full' output)
@@ -757,14 +807,15 @@ _worker_monolayer = False
 _worker_reference = None  # Reference profile for cross-correlation
 _worker_use_xcorr = False  # Whether to use cross-correlation method
 _worker_global_fit_params = None  # (c1, w1, c2, w2) from global dual Gaussian fit
+_worker_spectra = None  # profile_spectra of every row, for neighbor alignment
 
 
 def init_worker(thickness_arr, distances, neighbor_indices, x, monolayer=False,
-                reference=None, use_xcorr=False, global_fit_params=None):
+                reference=None, use_xcorr=False, global_fit_params=None, spectra=None):
     """Initialize worker process with shared data."""
     global _worker_thickness_arr, _worker_distances, _worker_neighbor_indices
     global _worker_x, _worker_monolayer, _worker_reference, _worker_use_xcorr
-    global _worker_global_fit_params
+    global _worker_global_fit_params, _worker_spectra
     _worker_thickness_arr = thickness_arr
     _worker_distances = distances
     _worker_neighbor_indices = neighbor_indices
@@ -773,6 +824,7 @@ def init_worker(thickness_arr, distances, neighbor_indices, x, monolayer=False,
     _worker_reference = reference
     _worker_use_xcorr = use_xcorr
     _worker_global_fit_params = global_fit_params
+    _worker_spectra = spectra
 
 
 def fit_triangle_chunk(indices):
@@ -866,7 +918,7 @@ def fit_triangle_chunk_offsets(indices):
         # average, removing positional jitter so the bilayer peaks are sharper.
         dat = neighborhood_profile(_worker_thickness_arr, _worker_distances[i],
                                    _worker_neighbor_indices[i], _worker_x,
-                                   align=not _worker_use_xcorr)
+                                   align=not _worker_use_xcorr, spectra=_worker_spectra)
         if dat is None:
             results.append((0, np.nan, np.nan, 0))
             continue
@@ -919,7 +971,8 @@ def fit_triangle_chunk_offsets(indices):
                 p0_mono = [0.03, mono_seed, 2.5, 0]
                 bounds_mono = ([0.005, mono_seed-6, 1.0, -1],
                                [0.06, mono_seed+6, 5.0, 1])
-                p_mono, _ = opt.curve_fit(_monogaussian_with_offset, a, b, p0_mono, bounds=bounds_mono)
+                p_mono, _ = opt.curve_fit(_monogaussian_with_offset, a, b, p0_mono, bounds=bounds_mono,
+                                              jac=_monogaussian_with_offset_jac)
 
                 # Validate fit
                 y_pred = _monogaussian_with_offset(a, *p_mono)

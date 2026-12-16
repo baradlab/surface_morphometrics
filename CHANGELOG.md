@@ -27,8 +27,18 @@ This project loosely follows [Keep a Changelog](https://keepachangelog.com/) and
   and arrays). `flip_normals` on a 133k-triangle IMM: 20 s -> 13 s. Sampling CSVs
   from `sample_density` and refinement are written with the shortest exact float
   format (`%.17g`), ~15% smaller and faster.
+- **Mesh refinement is ~20% faster** (OMM, 81k triangles, 4 iterations: 616 s ->
+  503 s, on top of the ~2x in 2.0.0b7). The bilayer and single-Gaussian fits use
+  analytic Jacobians instead of finite differences (~25% faster fitting); each
+  profile's spectrum for neighbor alignment is computed once per surface instead of
+  once per neighborhood (bitwise-identical profiles); offset smoothing is vectorized
+  with a threaded neighbor search (1.5x). Refined vertices agree with the previous
+  version to 6e-5 nm, and final curvatures to ~1e-9 (no shape class changed).
 
 ### Fixed
+- `refine_mesh --tomogram` with a name that matches no tomogram (for example the
+  segmentation's name, `TS_1_labels`) is now an error that suggests the right name,
+  instead of printing "No MRC files found" followed by the next-step hint.
 - The `np.bool` compatibility shim no longer overwrites numpy 2's own `np.bool`
   (which broke numpy internals such as `np.testing` once a pipeline step had run).
 
