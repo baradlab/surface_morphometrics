@@ -19,6 +19,24 @@ MAX_THICKNESS = 7.0   # nm (maximum accepted peak-to-peak leaflet separation)
 # leaflet -- which can have a near-zero saddle and so a tiny prominence -- while
 # still rejecting small flanking shoulders (e.g. neighboring protein density).
 MIN_LEAFLET_HEIGHT_RATIO = 0.5
+# The whole-surface average has far less noise than any neighborhood, so a second peak
+# a bilayer thickness away is a real leaflet at a much lower relative height. Lopsided
+# bilayers (e.g. a Gram-negative outer membrane, whose LPS leaflet is ~2x denser) sit
+# near 0.5 on the average and would otherwise be called a single merged peak.
+GLOBAL_LEAFLET_HEIGHT_RATIO = 0.25
+# Per-triangle gate when the surface average resolved a bilayer: half the average's own
+# leaflet ratio (so a lopsided membrane's noisier neighborhoods still count as resolved),
+# capped at MIN_LEAFLET_HEIGHT_RATIO and never below this floor.
+MIN_RELATIVE_LEAFLET_GATE = 0.2
+# A lower leaflet gate also lets a single peak plus neighboring density (protein, an
+# adjacent membrane) through, and from the profile alone the two can look identical.
+# So a bilayer whose weaker leaflet is below MIN_LEAFLET_HEIGHT_RATIO must also look
+# like a membrane: leaflets no further apart than this, no wider than this (a broad
+# merged peak fitted with a flanking density reads wide), and a visible dip between
+# them (a resolved bilayer dips; a peak plus shoulder barely does).
+MAX_LOPSIDED_THICKNESS = 5.0      # nm
+MAX_LOPSIDED_WIDTH = 1.6          # nm (leaflet Gaussian sigma)
+MIN_LOPSIDED_SADDLE = 0.15        # dip between leaflets, fraction of the weaker one's height
 
 # "Prior-recovery" tier: when the surface's global average resolves a clean bilayer,
 # a triangle whose locally-averaged profile merges into a single peak can still hold a
@@ -229,7 +247,7 @@ def _symmetric_fit_window(a, b, center_seed, half_seed, buffer=1.5, min_half_wid
     return a, b
 
 
-def _seed_bilayer_center(a, b, default_center=0.0):
+def _seed_bilayer_center(a, b, default_center=0.0, min_ratio=MIN_LEAFLET_HEIGHT_RATIO):
     """Estimate (center, half_sep, n_resolved) of a bilayer profile region.
 
     Enumerates every local maximum (no prominence floor), anchors on the tallest
@@ -252,7 +270,8 @@ def _seed_bilayer_center(a, b, default_center=0.0):
     leaflet would wrongly skip the dual fit entirely. ``n_resolved`` is the number of
     real leaflets (2 -> fit a dual Gaussian; 1 -> a single central peak, fall back to
     a single Gaussian; 0 -> nothing resolved). ``half_sep`` is clamped to the physical
-    thickness range.
+    thickness range. ``min_ratio`` is the partner's required height as a fraction of
+    the anchor's (MIN_LEAFLET_HEIGHT_RATIO unless the caller knows better).
     """
     from scipy.signal import find_peaks
 
@@ -284,7 +303,7 @@ def _seed_bilayer_center(a, b, default_center=0.0):
         partner_rise = float(heights[j] - base)
         if primary_rise <= 0:
             continue
-        if (partner_rise >= MIN_LEAFLET_HEIGHT_RATIO * primary_rise
+        if (partner_rise >= min_ratio * primary_rise
                 and partner_rise > best_partner_rise):
             partner = j
             best_partner_rise = partner_rise
@@ -333,7 +352,28 @@ def _leaflet_resolution(a, b):
     return float(min(best, 1.0))
 
 
-def _dual_recovery_ok(a, b, popt, r2, center_seed):
+def _leaflet_saddle(a, b, center, half_sep):
+    """Depth of the dip between the two fitted leaflets, as a fraction of the weaker
+    leaflet's height above the window's base (1 = falls to the base, 0 = no dip)."""
+    c1, c2 = center - half_sep, center + half_sep
+    between = (a > c1) & (a < c2)
+    base = float(b.min())
+    weak = min(np.interp(c1, a, b), np.interp(c2, a, b)) - base
+    if not between.any() or weak <= 0:
+        return 0.0
+    return float((weak - (b[between].min() - base)) / weak)
+
+
+def _lopsided_bilayer_ok(a, b, params):
+    """Extra checks for a bilayer seen only through a lowered leaflet gate (its weaker
+    leaflet below MIN_LEAFLET_HEIGHT_RATIO): membrane-like thickness and leaflet width,
+    and a real dip between the leaflets."""
+    return bool(2.0 * params[4] <= MAX_LOPSIDED_THICKNESS
+                and params[2] <= MAX_LOPSIDED_WIDTH
+                and _leaflet_saddle(a, b, params[3], params[4]) >= MIN_LOPSIDED_SADDLE)
+
+
+def _dual_recovery_ok(a, b, popt, r2, center_seed, expected_center=None):
     """Accept a global-prior-seeded dual fit on a single-peak (merged) triangle?
 
     Used only when the surface's global average resolves a bilayer but this triangle's
@@ -343,8 +383,12 @@ def _dual_recovery_ok(a, b, popt, r2, center_seed):
     * a good fit with a physical thickness clear of the floor -- a floor-pinned fit
       means the leaflets merged completely, so there is no real separation to report;
     * both leaflets comparable in amplitude (neither Gaussian collapsed to nothing);
-    * the dual center agrees with an independent single-Gaussian center -- a genuine
-      skewed single peak splits asymmetrically and the two disagree.
+    * the dual center agrees with an independent estimate of the center -- a genuine
+      skewed single peak splits asymmetrically and the two disagree. The estimate is
+      ``expected_center`` (the triangle's cross-correlation against the surface average,
+      plus the average's midpoint) when the caller has it, else a single-Gaussian
+      center. The single Gaussian sits on the denser leaflet, so on a lopsided bilayer
+      it disagrees with every correct center by about half the thickness.
 
     ``popt`` is the ``_dual_gaussian_shared_width`` result (h1, h2, w, center, half, o).
     """
@@ -355,6 +399,8 @@ def _dual_recovery_ok(a, b, popt, r2, center_seed):
     h1, h2 = popt[0], popt[1]
     if min(h1, h2) < MIN_LEAFLET_AMP_RATIO * max(h1, h2):
         return False
+    if expected_center is not None:
+        return abs(popt[3] - expected_center) < MAX_CENTER_DISAGREEMENT
     try:
         ps, _ = opt.curve_fit(_monogaussian_with_offset, a, b,
                               [0.03, center_seed, 2.5, 0],
@@ -377,6 +423,52 @@ def bilayer_window(x, profile):
     left = np.argmin(profile[:mid])
     right = np.argmin(profile[mid:]) + mid
     return x[left + 2:right - 2], profile[left + 2:right - 2]
+
+
+class BilayerPrior(NamedTuple):
+    """The surface-average bilayer that per-triangle fits lean on.
+
+    Indexes like the plain ``(c1, w1, c2, w2)`` seed tuple it replaces (a plain tuple is
+    still accepted everywhere). ``template`` is the normalized surface-average profile,
+    on the same sample positions as the per-triangle profiles: a triangle's
+    cross-correlation against it, plus ``center``, is its bilayer center whatever the
+    leaflets' relative density (template_center). ``leaflet_gate`` is the per-triangle
+    leaflet-height gate (relative_leaflet_gate).
+    """
+    c1: float
+    w1: float
+    c2: float
+    w2: float
+    template: object = None
+    leaflet_gate: float = MIN_LEAFLET_HEIGHT_RATIO
+
+    @property
+    def center(self):
+        return 0.5 * (self.c1 + self.c2)
+
+
+def relative_leaflet_gate(template, x):
+    """Per-triangle leaflet gate for a surface whose average is ``template``: half the
+    average's own leaflet ratio, between MIN_RELATIVE_LEAFLET_GATE and
+    MIN_LEAFLET_HEIGHT_RATIO. A balanced bilayer (ratio ~0.9) keeps about the default
+    gate; a lopsided one (ratio ~0.5) gets ~0.25, so neighborhoods that show its weaker
+    leaflet at a third of the stronger one's height still count as resolved."""
+    a, b = bilayer_window(x, template)
+    if len(a) < MIN_DUAL_POINTS:
+        return MIN_LEAFLET_HEIGHT_RATIO
+    return float(np.clip(0.5 * _leaflet_resolution(a, b),
+                         MIN_RELATIVE_LEAFLET_GATE, MIN_LEAFLET_HEIGHT_RATIO))
+
+
+def template_center(profile, x, prior):
+    """Bilayer center of a normalized profile by cross-correlation against the
+    surface average (``prior.template``) plus the average's fitted midpoint, or None
+    without a template. Unlike a single Gaussian, which sits on the denser leaflet, this
+    lands on the midpoint of a lopsided bilayer."""
+    template = getattr(prior, "template", None)
+    if template is None or profile is None:
+        return None
+    return float(_xcorr_offset(profile, template, x) + prior.center)
 
 
 class BilayerFit(NamedTuple):
@@ -409,27 +501,37 @@ class BilayerFit(NamedTuple):
     def width(self):
         return float(self.params[2])
 
-    def as_prior(self):
-        """(c1, w, c2, w): the seed tuple per-triangle fits take as a prior."""
+    def as_prior(self, template=None, x=None):
+        """The BilayerPrior per-triangle fits take: (c1, w, c2, w), plus, given the
+        surface-average profile this fit came from and its sample positions, the
+        template and the per-triangle leaflet gate it sets."""
         c, h, w = self.params[3], self.params[4], self.params[2]
-        return (c - h, w, c + h, w)
+        if template is None or x is None:
+            return BilayerPrior(c - h, w, c + h, w)
+        return BilayerPrior(c - h, w, c + h, w, np.asarray(template, dtype=float),
+                            relative_leaflet_gate(template, x))
 
 
-def fit_bilayer(a, b, prior=None, force=False):
+def fit_bilayer(a, b, prior=None, force=False, min_ratio=None, expected_center=None):
     """Fit the shared-width bilayer model to a window (a, b) and apply the one
     acceptance rule used everywhere (thickness, refinement, global average).
 
-    `prior` is a (c1, w1, c2, w2) global fit: it seeds the fit and enables the
-    "recovered" tier. Returns a BilayerFit, or None when no fit is attempted (fewer
+    `prior` is a (c1, w1, c2, w2) global fit or a BilayerPrior: it seeds the fit and
+    enables the "recovered" tier. `min_ratio` is the leaflet-height gate that decides
+    whether two leaflets are visible (default: the prior's leaflet_gate, else
+    MIN_LEAFLET_HEIGHT_RATIO). `expected_center` is the template center the recovery
+    tier checks against (template_center). Returns a BilayerFit, or None when no fit is attempted (fewer
     than MIN_DUAL_POINTS points, or a single peak with neither a prior nor `force`) or
     the optimizer fails. Callers decide which tiers they trust; the thresholds are
     never per-caller.
     """
     if len(a) < MIN_DUAL_POINTS:
         return None
-    center_seed, half_seed, n_resolved = _seed_bilayer_center(a, b)
+    if min_ratio is None:
+        min_ratio = getattr(prior, "leaflet_gate", MIN_LEAFLET_HEIGHT_RATIO)
+    center_seed, half_seed, n_resolved = _seed_bilayer_center(a, b, min_ratio=min_ratio)
     if prior is not None:
-        c1, w1, c2, _ = prior
+        c1, w1, c2, _ = tuple(prior)[:4]
         seed_c = 0.5 * (c1 + c2)
         seed_h = float(np.clip(0.5 * (c2 - c1), MIN_THICKNESS / 2.0, MAX_THICKNESS / 2.0))
         seed_w = w1
@@ -456,9 +558,19 @@ def fit_bilayer(a, b, prior=None, force=False):
     except Exception:
         return None
     r2 = _compute_r_squared(bf, _dual_gaussian_shared_width(af, *params))
+    # A bilayer resolved only thanks to a gate below the default must also look like a
+    # membrane, and, when there is a template, sit where the template says it is (a
+    # peak-plus-neighbor fit puts its center between the two).
+    lowered = (tier == "resolved" and min_ratio < MIN_LEAFLET_HEIGHT_RATIO
+               and _leaflet_resolution(a, b) < MIN_LEAFLET_HEIGHT_RATIO)
+    if lowered and not (_lopsided_bilayer_ok(a, b, params)
+                        and (expected_center is None
+                             or abs(params[3] - expected_center) < MAX_CENTER_DISAGREEMENT)):
+        return BilayerFit(params, float(r2), tier, False)
     accepted = _physical_bilayer(params, af) and (
         r2 > R2_THRESHOLD if tier == "resolved"
-        else _dual_recovery_ok(a, b, params, r2, seed_c) if tier == "recovered"
+        else _dual_recovery_ok(a, b, params, r2, seed_c, expected_center)
+        if tier == "recovered"
         else (r2 > R2_THRESHOLD
               and min(params[0], params[1]) >= MIN_LEAFLET_AMP_RATIO * max(params[0], params[1])))
     return BilayerFit(params, float(r2), tier, bool(accepted))
@@ -480,11 +592,13 @@ def _physical_bilayer(params, af):
 def fit_global_bilayer(profile, x, force=False):
     """fit_bilayer on a whole-surface average profile (no prior), or None if the
     profile is missing or no fit is possible. Only an accepted "resolved" fit (or an
-    accepted "forced" one, when asked for) should be used as a prior or reported."""
+    accepted "forced" one, when asked for) should be used as a prior or reported.
+    The average is nearly noise-free, so its leaflets are gated at
+    GLOBAL_LEAFLET_HEIGHT_RATIO rather than the per-triangle gate."""
     if profile is None:
         return None
     a, b = bilayer_window(x, profile)
-    return fit_bilayer(a, b, None, force)
+    return fit_bilayer(a, b, None, force, min_ratio=GLOBAL_LEAFLET_HEIGHT_RATIO)
 
 
 def _compute_r_squared(y_true, y_pred):
@@ -699,7 +813,9 @@ def fit_triangle_chunk(indices):
         # One acceptance rule (fit_bilayer): a resolved bilayer is accepted on R^2 and a
         # physical thickness; a locally merged one only through the global prior's
         # recovery tier. Without a prior, a single peak has no measurable thickness.
-        fit = fit_bilayer(a, b, _worker_global_fit_params)
+        fit = fit_bilayer(a, b, _worker_global_fit_params,
+                          expected_center=template_center(dat, _worker_x,
+                                                          _worker_global_fit_params))
         if fit is not None and fit.accepted:
             results.append((fit.thickness, fit.center, resolution,
                             int(fit.tier == "recovered")))
@@ -724,8 +840,11 @@ def fit_triangle_chunk_offsets(indices):
         1. Try the bilayer fit (fit_bilayer: same acceptance rule as thickness,
            including the prior-recovery tier; needs MIN_DUAL_POINTS window points)
         2. If accepted, use its center
-        3. Otherwise try single Gaussian
-        4. If that also fails, fall back to weighted centroid
+        3. Otherwise, when the surface average resolved a bilayer, match the profile
+           against it (template_center): the center lands on the bilayer midpoint
+           even when one leaflet is much denser than the other
+        4. Otherwise (no surface-average bilayer) try a single Gaussian
+        5. If that also fails, fall back to weighted centroid
 
     When _worker_monolayer is True in Gaussian mode, skips dual Gaussian
     and goes straight to single Gaussian fitting.
@@ -734,7 +853,8 @@ def fit_triangle_chunk_offsets(indices):
     -------
     list of tuples
         [(offset, sigma1, sigma2, fit_method), ...] for each triangle in chunk.
-        fit_method: 0=failed, 1=dual_gaussian, 2=single_gaussian, 3=centroid, 4=xcorr
+        fit_method: 0=failed, 1=dual_gaussian, 2=single_gaussian, 3=centroid, 4=xcorr,
+        5=template (matched against the surface average)
     """
     # Fit-quality thresholds are module-level constants (R2_THRESHOLD,
     # MIN_THICKNESS, MAX_THICKNESS).
@@ -776,11 +896,17 @@ def fit_triangle_chunk_offsets(indices):
         # the global prior. Skipped in monolayer mode and for windows too short for the
         # 6-parameter model (MIN_DUAL_POINTS), which go to the single Gaussian.
         if not _worker_monolayer:
-            fit = fit_bilayer(a, b, _worker_global_fit_params)
+            expected = template_center(dat, _worker_x, _worker_global_fit_params)
+            fit = fit_bilayer(a, b, _worker_global_fit_params, expected_center=expected)
             if fit is not None and fit.accepted:
                 best_offset = fit.center
                 best_sigma1 = best_sigma2 = fit.width
                 best_method = 1
+            elif expected is not None:
+                # A single Gaussian would sit on the denser leaflet, up to half a
+                # bilayer thickness from the midpoint, wherever the leaflets differ.
+                best_offset = expected
+                best_method = 5
 
         # Step 2: Try single Gaussian if dual didn't work. For an unresolved triangle
         # the global membrane center (when available) is a more robust seed than this

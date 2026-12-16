@@ -244,7 +244,7 @@ Every column of the per-triangle CSVs (`*.AVV_rh<radius_hit>.csv`), by its exact
 
 ### `bilayer_resolution`
 - **Description:**  
-  A per-triangle reliability flag in the range [0, 1] for the reported `thickness`: how clearly the two bilayer leaflets are resolved in the local density profile. A value near 1 means two cleanly separated leaflets; values toward 0 mean the leaflets are merged into a single peak and the thickness was recovered with help from the whole-surface average fit (and tends to read slightly thin). A practical cutoff is 0.5 — values ≥ 0.5 are high-confidence measurements and values below 0.5 are lower-confidence. NaN where no thickness was measured. See also `forced_bilayer_prior`.
+  A per-triangle reliability flag in the range [0, 1] for the reported `thickness`: how clearly the two bilayer leaflets are resolved in the local density profile. A value near 1 means two cleanly separated leaflets; values toward 0 mean the leaflets are merged into a single peak and the thickness was recovered with help from the whole-surface average fit (and tends to read slightly thin). A practical cutoff is 0.5 — values ≥ 0.5 are high-confidence measurements and values below 0.5 are lower-confidence. The exception is a lopsided bilayer, one leaflet much denser than the other (such as a Gram-negative outer membrane): its weaker leaflet is always well below half the stronger one's height, so the cutoff there is about half the whole-surface average's own value (e.g. 0.25 when the average scores 0.5), and the pipeline gates triangles the same way. NaN where no thickness was measured. See also `forced_bilayer_prior`.
 
 ---
 

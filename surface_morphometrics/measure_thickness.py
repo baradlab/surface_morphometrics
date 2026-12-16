@@ -57,10 +57,11 @@ def _global_fit(values, x, force=False):
     against leaflet width, so the value leans on the fit model more than on resolved
     density. (A merged average is always fitted, so the plot shows the attempt.)
     """
-    fit = fit_global_bilayer(global_profile(values, x), x, force=True)
+    profile = global_profile(values, x)
+    fit = fit_global_bilayer(profile, x, force=True)
     if fit is None or not fit.accepted or (fit.tier == "forced" and not force):
         return fit, None, False
-    return fit, fit.as_prior(), fit.tier == "forced"
+    return fit, fit.as_prior(profile, x), fit.tier == "forced"
 
 
 def _global_bilayer_prior(thickness_set, x, force=False):
