@@ -40,7 +40,7 @@ Several sections of the 5-way script are outside this config:
 - 2D histograms;
 - the constriction analyses (section 12).
 
-The [`barad_medina_2024`](../barad_medina_2024/) example shows how to handle those in a
+The [`barad_medina_2023`](../barad_medina_2023/) example shows how to handle those in a
 short script that reads the same config. Spacing and relative angle are one entry each
 there.
 

@@ -242,7 +242,7 @@ Quick looks and custom analysis:
 See [docs/statistics.md](docs/statistics.md) and [docs/dataset.md](docs/dataset.md).
 
 **Worked examples from papers** are in [`examples/`](examples/). Each paper's statistics are written as a `compare_batch` study config, next to the script that originally produced them:
-- [`examples/barad_medina_2024/`](examples/barad_medina_2024/): the 974-line `old_scripts/mitochondria_statistics.py` as a 162-line study config plus a short extras script.
+- [`examples/barad_medina_2023/`](examples/barad_medina_2023/): the 974-line `old_scripts/mitochondria_statistics.py` as a 162-line study config plus a short extras script.
 - [`examples/vilas_2026/`](examples/vilas_2026/): four Drp1 scripts (4,807 lines) as one 140-line config, which runs any subset of the five conditions from the command line.
 
 The original paper scripts stay in `old_scripts/` and are run directly with `python` from the repo root.
