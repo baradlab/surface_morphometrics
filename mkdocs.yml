@@ -11,11 +11,18 @@ copyright: Copyright &copy; 2026 baradlab
 
 nav:
   - Home: index.md
-  - Your first comparison: getting_started.md
-  - Measurements: quantifications.md
-  - Normal orientation: normals.md
-  - Statistics: statistics.md
-  - Datasets & study configs: dataset.md
+  - Installation: installation.md
+  - Running the pipeline:
+      - The pipeline: pipeline.md
+      - Normal orientation: normals.md
+      - Measurements: quantifications.md
+      - Troubleshooting: troubleshooting.md
+  - Analysis:
+      - Your first comparison: getting_started.md
+      - Statistics: statistics.md
+      - Datasets & study configs: dataset.md
+      - Patches & components: patches.md
+      - Exporting surfaces: export.md
   - Worked examples: https://github.com/baradlab/surface_morphometrics/tree/main/examples
   - Courses:
       - Surface Morphometrics in 2 Hours: https://baradlab.com/morphometrics_2hr/

@@ -291,6 +291,12 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
   skips them. `morphometrics variogram config.yml` without `-n` runs the block. Variogram
   rows now carry the tomogram's group columns (e.g. `condition`).
 ### Changed
+- Documentation website at [baradlab.com/surface_morphometrics](https://baradlab.com/surface_morphometrics/)
+  (MkDocs Material, rebuilt on every docs change), with links to the hands-on courses.
+  The README is now a short landing page (406 → 81 lines): installation details,
+  the step-by-step pipeline guide, patches/components, export and troubleshooting
+  moved verbatim into `docs/installation.md`, `docs/pipeline.md`, `docs/patches.md`,
+  `docs/export.md` and `docs/troubleshooting.md`. CLI hints now link to the site.
 - `examples/barad_medina_2023/` uses `regions:` for the IBM / junction / crista split and
   `within: morphology` instead of hand-built treatment × morphology buckets (the 24
   analyses expand to exactly the previous ones). Its UF3 / TE1 exclusion is now written on
