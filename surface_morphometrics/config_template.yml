@@ -1,9 +1,11 @@
 # UNIVERSAL
-seg_dir: "./thickness_examples/segmentations/"  # Directory containing segmentation MRC files
-tomo_dir: "./thickness_examples/tomograms/"  # Directory containing tomogram MRC files (for thickness measurements)
-work_dir: "./thickness_examples/morphometrics/"  # Working directory for output files
-exp_name: "test" # Subdirectory of work folder for this experiment
-segmentation_values: # The value used to represent each feature, and the name of the feature.
+# Relative paths are read from the folder you run `morphometrics` in.
+seg_dir: "./segmentations/"   # Directory of segmentation MRC files (integer label volumes, correct pixel size in the header)
+tomo_dir: "./tomograms/"      # Directory of tomogram MRC files (density sampling, thickness, refinement). Each tomogram's name must be the start of its segmentation's name (TS_001.mrc pairs with TS_001.mrc or TS_001_labels.mrc).
+work_dir: "./morphometrics/"  # Directory for output files
+segmentation_values: # Name of each membrane -> its integer value in the segmentations. These names are used everywhere below and in file names (TS_001_OMM...).
+  # If you rename them, also edit (or delete) the OMM/IMM/ER lists under intra:, inter:
+  # and thickness_measurements.components below, or those measurements are skipped.
   OMM: 1
   IMM: 2
   ER: 3
@@ -32,12 +34,12 @@ distance_and_orientation_measurements:
   maxdist: 400 # Maximum distance between two points for them to be considered for distance measurement.
   tolerance: 0.1 # Tolerance for determining if a triangle is contacted by a line.
   verticality: true # Measure verticality (angle relative to growth plane). 
-  intra: # Intra-surface distance/orientation (verticality) measurements
+  intra: # Intra-surface distance/orientation (verticality) measurements. Names must match segmentation_values; delete the list to measure every membrane.
     - OMM
     - IMM
     - ER
   relative_orientation: true # Measure relative orientation (angle relative to nearest neighbor surface).
-  inter: # Intersurface distance/orientation measurements. Writes out symmetrically so you do not need to give symmetric options.
+  inter: # Intersurface distance/orientation measurements. Writes out symmetrically so you do not need to give symmetric options. Names must match segmentation_values; delete to measure every pair.
     OMM:
       - IMM
       - ER
@@ -46,12 +48,14 @@ distance_and_orientation_measurements:
 density_sampling:
   sample_spacing: 0.25  # Distance in nm between samples along normal vectors. Should divide evenly into scan_range.
   scan_range: 10  # Half-range in nm to scan along normal vectors (scans from -scan_range to +scan_range)
+  interpolation: cubic  # cubic (default) or linear. Linear interpolation adds extra blur between voxels that can merge bilayer leaflets at ~1 nm/px; use linear only to reproduce results from earlier versions (which always sampled linearly). Used by sample_density and refine_mesh.
 
 # THICKNESS MEASUREMENTS (used by measure_thickness.py)
 thickness_measurements:
   average_radius: 12  # Radius in nm for local averaging in thickness calculations
   fit_curve: true  # Fit dual gaussian to estimate thickness
-  components:  # Components to process for thickness measurements
+  force_bilayer_prior: false  # Expert option. If the surface-average profile shows one merged peak (leaflets unresolved, e.g. at ~1 nm/px), fit it as a bilayer anyway so merged triangles can be recovered. Recovered values are lower-confidence and flagged 1 in the forced_bilayer_prior column. Prefer sampling a less-binned tomogram.
+  components:  # Membranes to measure thickness on (names from segmentation_values; delete the list for all)
     - OMM
     - IMM
     - ER
@@ -93,12 +97,40 @@ mesh_refinement:
   # Smoothing options to reduce surface roughness
   smooth_offsets: true  # Spatially smooth the offset field before applying to vertices. Reduces local noise.
   offset_smoothing_radius: 25  # Radius for offset smoothing in nm. Match to average_radius to remove noise from the offset field. If null, uses average_radius.
+  smoothing_batch_size: 128  # Positive integer: query triangles per batch; smaller uses less temporary RAM without changing smoothing.
   laplacian_iterations: 5  # Number of Laplacian smoothing iterations after displacement (0 = disabled).
   laplacian_lambda: 0.5  # Laplacian smoothing strength (0-1). Higher = more smoothing but may lose detail.
   lowpass_sigma: 0  # 3D Gaussian low-pass filter sigma in nm applied to tomogram before sampling. 0 = disabled. Try 1-3 nm for noisy data.
   convergence_threshold: 0.05  # nm - stop iterating (per phase) when mean |offset| drops below this.
 
+# STATISTICS AND PLOTTING (used by the analysis commands, e.g. `morphometrics violin`)
+# All keys are optional. Filtering/selection here mirror the command-line flags, so a
+# saved analysis is reproducible. Uncomment and edit as needed.
+# statistics:
+#   filters: [IMM:OMM_dist>=20]   # keep only triangles matching [CLASS:]PROPERTY OP VALUE (ANDed; a range is two filters). Isolates e.g. cristae.
+#   include_tomograms: [TF*, UF*] # only analyze tomograms matching these names/globs (empty = all)
+#   exclude_tomograms: [UF3, TE1] # skip these tomograms (names/globs); exclude wins over include
+#   min_triangles: 0              # drop a surface/organelle left with fewer than this many triangles after filtering
+#   min_area: 0                   # drop a surface/organelle whose total post-filter area is below this
+#   star_cutoffs: standard        # significance stars: standard = * p<0.05, ** p<0.01, *** p<0.001, **** p<0.0001; legacy = the pre-2.0.0b7 *** p<0.005, **** p<0.001; or a list such as [0.05, 0.01, 0.001]
+#   cache: false                  # cache parsed surfaces to parquet for faster re-runs; true = .morphometrics_cache/ under work_dir, or a path
 
+# TOMOGRAM GROUPS (metadata for treatment/morphology comparisons)
+# Maps each tomogram to a bucket per group, by name or glob, replacing hardcoded lists.
+# Every included tomogram must land in exactly one bucket per group (validated at load).
+# groups:
+#   condition:
+#     Tg:      [TF*, UF*]
+#     Vehicle: [TE*, UE*]
+#   morphology:
+#     fragmented: ["?F*"]
+#     elongated:  rest            # `rest` = every tomogram no other bucket claimed; "*" = every tomogram
+
+# STATISTICS STUDY (compare_batch)
+# Run `morphometrics features config.yml` to see what can be compared, then
+# `morphometrics new_study config.yml` to append a starter groups/comparison/analyses block
+# here. For several separately processed runs, use a `datasets:` block instead -- see
+# docs/getting_started.md and docs/dataset.md.
 
 
 

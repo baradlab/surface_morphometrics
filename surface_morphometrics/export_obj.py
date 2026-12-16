@@ -29,7 +29,6 @@ from glob import glob
 
 import click
 import numpy as np
-import yaml
 from click.core import ParameterSource
 
 from .config_utils import load_config
@@ -278,9 +277,7 @@ def export_obj_cli(ctx, configfile, vtp, feature, cmap, vmin, vmax, nan_color, p
                                "--scale_to_voxels already puts the output in voxel space.")
 
     config = load_config(configfile, require=("work_dir",))
-    work_dir = config.get("work_dir", config.get("seg_dir", "./"))
-    if not work_dir.endswith("/"):
-        work_dir += "/"
+    work_dir = config["work_dir"]  # load_config requires it and adds the trailing slash
     radius_hit = config.get("curvature_measurements", {}).get("radius_hit", 9)
 
     # Decide the coordinate scale factor from the surface's native units (config)

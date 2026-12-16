@@ -15,6 +15,7 @@ __license__ = "GPLv3"
 import importlib
 import importlib.metadata
 import os
+import sys
 
 import click
 
@@ -48,6 +49,18 @@ _LAZY_COMMANDS = {
                   "Area-weighted histogram of one feature from one CSV."),
     "hist2d": ("surface_morphometrics.single_file_2d:main",
                "Area-weighted 2D histogram of two features from one CSV."),
+    "features": ("surface_morphometrics.features:features_cli",
+                 "List what can be compared: classes, group assignments, columns per class."),
+    "new_study": ("surface_morphometrics.features:new_study_cli",
+                  "Append a starter statistics study (groups, comparison, analyses) to a config."),
+    "violin": ("surface_morphometrics.feature_violin:violin_cli",
+               "Violin plot of one feature across classes, one point per tomogram."),
+    "compare": ("surface_morphometrics.feature_compare:compare_cli",
+                "Spatially-aware treatment comparison of a feature between two conditions."),
+    "compare_batch": ("surface_morphometrics.batch_compare:compare_batch_cli",
+                      "Run a config's analyses: conditions, classes or filtered regions, with a report."),
+    "variogram": ("surface_morphometrics.feature_variogram:variogram_cli",
+                  "Semivariogram QC of a feature: correlation length, nugget/sill, noise."),
     "generate_patches": ("surface_morphometrics.generate_patches:generate_patches_cli",
                          "Place protein-centered membrane patches from a STAR file (+ random controls)."),
     "label_components": ("surface_morphometrics.label_connected_components:label_components_cli",
@@ -74,13 +87,17 @@ _SECTIONS = [
     ("Optional mesh refinement (after pycurv, before distances)",
      ["refine_mesh", "accept_refinement"]),
     ("Normal orientation (after pycurv or refinement)", ["flip_normals", "manual_flip"]),
-    ("Statistics & plotting", ["stats", "histogram", "hist2d"]),
+    ("Statistics & plotting", ["features", "new_study", "compare_batch", "compare", "violin", "variogram",
+                               "stats", "histogram", "hist2d"]),
     ("Patch & region analysis (optional)",
      ["generate_patches", "label_components", "extract_patches", "patch_statistics"]),
     ("Export & visualization", ["export_obj"]),
 ]
 
 # Printed after a subcommand finishes successfully, to point at the next step.
+# "config.yml" is replaced by the config file the user actually passed, and {docs} by
+# the online docs (pip installs do not include the docs/ folder).
+DOCS_URL = "https://github.com/baradlab/surface_morphometrics/blob/main/docs/"
 _NEXT_HINTS = {
     "new_config": "Edit the generated config.yml, then run:  morphometrics make_meshes config.yml",
     "fetch_example": "Next:  cd into the example folder, then run:  morphometrics make_meshes config.yml",
@@ -91,12 +108,18 @@ _NEXT_HINTS = {
     "accept_refinement": "Next:  morphometrics distances_orientations config.yml   (re-run morphometrics pycurv first if you accepted a lightweight iteration)",
     "flip_normals": "Next:  check the normal directions in ParaView (see docs/normals.md); correct any wrong components with  morphometrics manual_flip <name>_oriented.gt --labels <ids>",
     "manual_flip": "Next:  re-check in ParaView; when every component points outward, continue with  morphometrics distances_orientations config.yml",
-    "distances_orientations": "Next:  for thickness, morphometrics sample_density config.yml then morphometrics measure_thickness config.yml; otherwise start your stats.",
+    "distances_orientations": "Next:  for thickness, morphometrics sample_density config.yml then morphometrics measure_thickness config.yml;  otherwise compare your data:  morphometrics features config.yml   (guide: {docs}getting_started.md)",
     "sample_density": "Next:  morphometrics measure_thickness config.yml",
-    "measure_thickness": "Next:  assemble results with  morphometrics stats config.yml <name>,  or plot with  morphometrics histogram / hist2d",
-    "stats": "Next:  plot features with  morphometrics histogram <file>.csv -n <feature>  or  morphometrics hist2d <file>.csv -n1 <a> -n2 <b>",
+    "measure_thickness": "Next:  compare your data:  morphometrics features config.yml, then morphometrics new_study config.yml   (guide: {docs}getting_started.md;  quick plots: morphometrics histogram / hist2d)",
+    "stats": "Next:  analyze the pickle in pandas, or plot with  morphometrics histogram / hist2d.  For cross-tomogram statistics (no pickle needed):  morphometrics features config.yml   (guide: {docs}getting_started.md)",
     "generate_patches": "Next:  summarize per patch with  morphometrics patch_statistics config.yml  (or split files with  morphometrics extract_patches config.yml --by <prefix>_patch_number)",
     "label_components": "Next:  summarize per component with  morphometrics patch_statistics config.yml --pattern '*_components.csv'",
+    "features": "Next:  morphometrics new_study config.yml   (drafts a study from these names)",
+    "new_study": "Next:  edit the appended block, then:  morphometrics compare_batch config.yml",
+    "compare_batch": "Next:  read report.txt in the output folder (summary.csv / tests.csv hold every number; units.csv the per-tomogram values)",
+    "compare": "Next:  read report.txt in compare_<feature>_<group>/ next to the config (or your --output); to run many features at once:  morphometrics new_study config.yml",
+    "violin": "Next:  read report.txt in violin_<feature>_<statistic>/ next to the config (or your --output); units.csv holds every plotted point",
+    "variogram": "Next:  read report.txt in the output folder (variogram.csv holds every fit; see {docs}statistics.md for how to read nugget, sill and correlation length)",
     "patch_statistics": "Next:  plot the per-region table with  morphometrics histogram / hist2d, or analyze patch_statistics.csv in pandas",
 }
 
@@ -255,7 +278,15 @@ def _print_next_step(result, **kwargs):
     hint = _NEXT_HINTS.get(ctx.invoked_subcommand)
     if hint:
         click.echo("\n" + "─" * 70)
-        click.echo(hint)
+        click.echo(_fill_hint(hint, sys.argv[2:]))
+
+
+def _fill_hint(hint, args):
+    """The hint with the user's own config file name and the online docs URL."""
+    configs = [a for a in args if a.endswith((".yml", ".yaml"))]
+    if configs:
+        hint = hint.replace("config.yml", configs[0])
+    return hint.replace("{docs}", DOCS_URL)
 
 
 # Entry point referenced by pyproject [project.scripts].

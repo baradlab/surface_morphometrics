@@ -1,9 +1,9 @@
 #! /usr/bin/env python
 """Orient surface normals consistently outward, per connected component.
 
-EXPERIMENTAL / expert users only: the orientation heuristics are not yet validated
-across datasets, and are wrong for some components by construction (see below).
-Always inspect the result before using oriented surfaces for analysis.
+BETA: the orientation heuristics are not yet validated across many datasets, and
+are wrong for some components by construction (see below). Always inspect the
+result before using oriented surfaces for analysis.
 
 pycurv's normal-vector voting produces normals whose direction is inherited from
 the meshing step, so the sign of every curvature measurement is arbitrary per
@@ -153,7 +153,7 @@ def component_mean_curvatures(component_numbers, mean_curvature, area):
 def component_centroid_alignment(component_numbers, xyz, normals, area):
     """Area-weighted mean of n . (x - centroid) per component, normalized to [-1, 1].
 
-    Positive means the component's normals point away from its own centre of mass.
+    Positive means the component's normals point away from its own center of mass.
     This is an independent second opinion on orientation, but it assumes each
     component is star-shaped (every point visible from the centroid): it is
     decisive for closed blobs like the OMM and near-meaningless for open sheets or
@@ -296,10 +296,9 @@ def parse_exclude_labels(values, surface_name):
 def flip_normals_single(graph_file, output_dir, exclude_values=(), min_component_size=0,
                         dry_run=False, criterion="curvature"):
     """Orient one AVV graph's normals outward per component; save .gt/.vtp/.csv."""
-    from pycurv import TriangleGraph, io
+    from pycurv import TriangleGraph
     from graph_tool import load_graph
     from graph_tool.topology import label_components
-    from .intradistance_verticality import export_csv
 
     np.bool = bool  # pycurv/graph-tool compatibility shim (deprecated numpy alias)
 
@@ -454,7 +453,6 @@ def attach_active_normals(poly, source="n_v"):
     which is what smooth-shading renderers use; cell normals are `n_v` verbatim.
     Returns True if normals were attached, False if `source` was unavailable.
     """
-    import vtk
     from vtk.util.numpy_support import numpy_to_vtk, vtk_to_numpy
 
     cell_data = poly.GetCellData()
@@ -503,7 +501,7 @@ def manual_flip_single(graph_file, labels, output_dir=None):
 
     This is the correction step after inspecting a `flip_normals` result: it uses
     the `component_number` property stored in the file, so the ids are exactly the
-    ones that were reported and that you saw in ParaView -- no re-labelling, no
+    ones that were reported and that you saw in ParaView -- no re-labeling, no
     risk of renumbering. Flipping is a toggle, so running it twice on the same
     component returns it to where it started.
     """
@@ -591,7 +589,7 @@ def manual_flip_single(graph_file, labels, output_dir=None):
                    "mean_curvature_VV is negative, which is pycurv's sign for an "
                    "outward normal (local; works on open sheets). "
                    "'centroid' flips until normals point away from the component's "
-                   "centre of mass (assumes a star-shaped component; decisive for closed "
+                   "center of mass (assumes a star-shaped component; decisive for closed "
                    "compartments, meaningless for sheets). Both are always reported.")
 @click.option("--dry-run", is_flag=True, default=False,
               help="Report each component's mean curvature and what would flip, "

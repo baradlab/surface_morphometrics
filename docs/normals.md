@@ -1,9 +1,8 @@
 # Normal orientation and checking it in ParaView
 
-> **Experimental — for expert users.** The orientation heuristics have not been validated
-> across datasets yet, and the automatic decision is wrong for some components by
-> construction (see below). Always inspect the result before using oriented surfaces for
-> analysis, and expect the interface to change.
+> **Beta.** The orientation heuristics have not yet been validated across many datasets,
+> and the automatic decision is wrong for some components by construction (see below).
+> Always inspect the result before using oriented surfaces for analysis.
 
 `morphometrics flip_normals` orients each connected component so its normals point
 away from the estimated inside of the organelle. Because the sign of every curvature
@@ -103,7 +102,7 @@ There are two independent ways to ask which way is out, and the command reports 
   negative, pycurv's sign for an outward normal. Purely local, so it works on open sheets
   and fragments, and needs no assumption about the component being closed. It is
   uninformative when a component's curvature cancels out.
-- **`--criterion centroid`** — flip until normals point away from the component's centre
+- **`--criterion centroid`** — flip until normals point away from the component's center
   of mass. This assumes the component is *star-shaped* (every point visible from the
   centroid). Decisive for closed blobs; meaningless for an open sheet, where the centroid
   lies on the surface and every normal is perpendicular to the radial direction.
@@ -155,15 +154,16 @@ they point", the scalar view answers "which component is that".
 
 Wherever the arrows point *into* a lumen, note that component's `component_number`.
 
-### 2. Scalar colouring — a fast first pass
+### 2. Scalar coloring — a fast first pass
 
-Colour the surface by `mean_curvature_VV` with a diverging colormap (**Coolwarm**) and
+Color the surface by `mean_curvature_VV` with a diverging colormap (**Coolwarm**) and
 rescale symmetrically about zero (**Rescale to Custom Range**, e.g. −0.05 to 0.05). After
-a successful run most of each component reads warm/positive. A component that is
-predominantly cool/negative was either excluded or is one of the ambiguous ones.
+a successful run most of each component reads cool/negative (pycurv's sign for an
+outward normal). A component that is predominantly warm/positive was either excluded or
+is one of the ambiguous ones.
 
-Colouring by `normals_flipped` (0/1) shows exactly which triangles the command changed,
-and by `component_number` shows the labelling the ids refer to.
+Coloring by `normals_flipped` (0/1) shows exactly which triangles the command changed,
+and by `component_number` shows the labeling the ids refer to.
 
 > To compare against the original, load the pre-flip `.vtp` alongside it. `curvedness_VV`
 > and `gauss_curvature_VV` should look identical in both — if they do not, something other
@@ -181,8 +181,8 @@ morphometrics manual_flip TE1_IMM.AVV_rh9_oriented.gt --labels 3,7
 This flips components 3 and 7 outright, **in either direction** — it fixes a component
 the automatic pass flipped wrongly *and* one it should have flipped but didn't. The ids
 come from the `component_number` property stored in the file, so they are exactly the
-ids reported by `flip_normals` and the ones you coloured by in ParaView; nothing is
-re-labelled and nothing can renumber underneath you.
+ids reported by `flip_normals` and the ones you colored by in ParaView; nothing is
+re-labeled and nothing can renumber underneath you.
 
 It overwrites `.gt`/`.vtp`/`.csv` in place (pass `--output-dir` to write elsewhere), so
 you can re-open the same file in ParaView and iterate. Flipping is a **toggle**: running

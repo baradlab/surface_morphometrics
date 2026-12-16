@@ -61,7 +61,6 @@ from glob import glob
 
 import click
 import numpy as np
-import yaml
 
 from .config_utils import load_config
 
@@ -328,10 +327,11 @@ def generate_patches_single(graph_file, star_file, pa_config, radius_hit,
     tomo_name, with `star_tomo_column` in the config, restricts a combined STAR
     file to the rows belonging to this tomogram.
     """
-    from pycurv import TriangleGraph, io
+    from pycurv import TriangleGraph
     from graph_tool import load_graph
+    from .graph_io import enable_numpy_bool_alias, save_graph_outputs
 
-    np.bool = bool  # pycurv/graph-tool compatibility shim (deprecated numpy alias)
+    enable_numpy_bool_alias()
 
     patch_radius = pa_config.get("patch_radius", 12)
     particle_max_distance = pa_config.get("particle_max_distance", None)
@@ -437,11 +437,8 @@ def generate_patches_single(graph_file, star_file, pa_config, radius_hit,
     # This keeps a single enriched surface per membrane and lets repeated runs with
     # different prefixes accumulate multiple patch types on it.
     base_path = os.path.splitext(graph_file)[0]
-    tg.graph.save(f"{base_path}.gt")
-    surf = tg.graph_to_triangle_poly()
-    io.save_vtp(surf, f"{base_path}.vtp")
-    from .intradistance_verticality import export_csv
-    export_csv(tg, f"{base_path}.csv")
+    save_graph_outputs(tg, gt=f"{base_path}.gt", vtp=f"{base_path}.vtp",
+                       csv=f"{base_path}.csv")
     print(f"  Updated in place ({prefix}_patch*): {base_path}.gt / .vtp / .csv")
 
 
@@ -505,9 +502,7 @@ def generate_patches_cli(configfile, graph_file, star_file, label, output_dir,
     pa_config = config.get("patch_analysis", {})
     if star_tomo_column is not None:
         pa_config = {**pa_config, "star_tomo_column": star_tomo_column}
-    work_dir = config.get("work_dir", config.get("seg_dir", "./"))
-    if not work_dir.endswith("/"):
-        work_dir += "/"
+    work_dir = config["work_dir"]  # load_config requires it and adds the trailing slash
     if output_dir is None:
         output_dir = work_dir
     elif not output_dir.endswith("/"):

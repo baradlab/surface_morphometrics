@@ -4,11 +4,622 @@ All notable changes to the Surface Morphometrics toolkit are documented here.
 This project loosely follows [Keep a Changelog](https://keepachangelog.com/) and
 [Semantic Versioning](https://semver.org/).
 
-## [2.0.0b6] — beta (unreleased)
+## [2.0.0b7] — beta (unreleased)
 
-Consistent normal orientation, so curvature signs are comparable between tomograms;
-plus mesh generation decoupled from pycurv, in preparation for extracting it into a
-standalone importable library.
+Statistics and plotting: a cross-tomogram violin command, a unified pairwise
+significance tester, and spatially-aware comparison tools that treat the tomogram
+(not the triangle) as the unit of replication. Plus consistent normal orientation
+(beta), so curvature signs are comparable between tomograms.
+
+### Added
+- `morphometrics flip_normals` (**beta** — the heuristics are not yet validated across
+  many datasets; always inspect the result before relying on it) orients each connected
+  component's normals away from the estimated inside of the organelle, so curvature
+  signs are comparable between tomograms instead of inheriting whichever direction the
+  meshing step happened to produce. Every sign-sensitive quantity is flipped to match:
+  the principal curvatures **swap as well as negate** (`kappa_1' = -kappa_2`,
+  `kappa_2' = -kappa_1`), since pycurv keeps `kappa_1` as the maximum.
+  `mean_curvature`(`_VV`), `shape_index_VV`/`_cat`, `min`/`max_curvature` and the
+  normals follow; `gauss_curvature`(`_VV`) and `curvedness_VV` are even in the normal and
+  are left alone. Orientation follows pycurv's sign convention, in which an outward
+  normal on a convex surface gives *negative* mean curvature (measured on a meshed sphere
+  of radius 24.99 nm with outward normals: `mean_curvature_VV = -0.0400 = -1/R`).
+  Triangle winding is reversed on flipped components too, and the oriented `.vtp`
+  publishes explicit normals (`n_v` as the active cell `NORMALS`, plus per-point
+  `Normals`), so ChimeraX, ParaView and Blender shade it the same way whether they read
+  stored normals or derive them from winding. Connected components are labeled as part
+  of the step, so it runs straight after `pycurv` or `accept_refinement`. Outputs
+  `<base>_oriented.gt`/`.vtp`/`.csv` with `component_number` and `normals_flipped`
+  properties. New docs: `docs/normals.md`.
+- `morphometrics manual_flip <name>_oriented.gt --labels 3,7` — the correction step after
+  inspecting an oriented surface. It works on the file you just inspected, using the
+  `component_number` stored in it, so the ids are exactly the ones reported and colored
+  in ParaView. It flips **in either direction**, edits `.gt`/`.vtp`/`.csv` in place so
+  you can iterate, and is an exact toggle: flipping twice restores every property
+  bit-for-bit.
+- `flip_normals --exclude-labels '[SURFACE:]IDS'` (repeatable) leaves named components
+  unflipped. Mainly for scripted reproducibility: once the answer for a dataset is known,
+  recorded exclusions let one `flip_normals` call reproduce the corrected result.
+  Prefer `manual_flip` interactively.
+- `flip_normals --criterion {curvature,centroid}` chooses how outward is decided:
+  negative area-weighted mean curvature (default; local, works on open sheets) or
+  normals pointing away from the component's center of mass (assumes a star-shaped
+  component). Both are always reported with a confidence, and components are flagged
+  for manual checking when curvature cancels out or the two criteria disagree. On a
+  cristae-rich IMM the two agree on 24 of 28 components, and on a closed OMM on 2 of 5;
+  where they differ it is usually a component whose shape breaks the centroid
+  assumption. The components that most often need correcting are small, disconnected
+  tubes: an isolated crista fragment is oriented by its own tube geometry and can end up
+  pointing the opposite way from cristae still attached to the IMM.
+- Named regions in `compare_batch`: a top-level `regions:` block names a class plus
+  filters once; analyses use them as `region: X` or `subsets: [A, B]` (a subset may also
+  say `{region: X}`). An analysis's filters add to a region's; regions cannot set a
+  condition. Unknown names get a suggestion, region columns are checked against the data
+  once, `features` lists each region's area coverage, and `new_study` drafts a commented
+  regions block, a region-vs-region comparison and region-restricted analyses, plus
+  commented `within:` (named after a second existing group) and `tests:` hints.
+- Choosing what `compare_batch` tests: condition analyses accept their own `reference` /
+  `pairs` (overriding `comparison:`; `reference: null` means every pair); `within:
+  <group>` compares conditions only inside each level of another group (e.g. treatment
+  within morphology), with violins grouped by level, a `within` column, and one
+  correction family across levels; `tests:` selects among `mann_whitney`, `welch`,
+  `ks_summary`, `wilcoxon`, `paired_t` and `permutation` (default all; dropping a test
+  never changes another's adjusted p).
+- `violin(separator_after=...)` accepts a list of positions.
+- Configurable significance-star cutoffs: `statistics.star_cutoffs` takes `standard`
+  (default), `legacy`, or a list of p-value thresholds (one star per threshold). Used by
+  `violin`, `compare_batch` (violins, `tests.csv` star columns, `report.txt`) and the
+  mitochondria extras; the report's header states the cutoffs in use.
+  `significance_stars`, `apply_correction`, `pairwise_tests` and `paired_tests` take a
+  `cutoffs` argument.
+- One structure for every comparison in `compare_batch`: an analysis compares named
+  `subsets:` of triangles on one feature, and each subset sets `class`, `filters` and/or
+  `condition`. Subsets that differ by condition get the unpaired tests; subsets measured
+  in the same tomograms (different classes, or one class split by filters, e.g. IBM vs
+  junction vs cristae) get the paired tests. Mixing condition with class or filters is
+  refused with an explanation. `class:` (conditions from `comparison:`) and
+  `compare: classes` remain as shorthands. Filter subsets warn when their filters overlap
+  (reporting the shared area) or when they filter on the feature being compared.
+- `morphometrics features config.yml` lists what can be compared: classes, how tomograms
+  fall into groups (reporting a broken `groups:` block instead of failing), and each
+  class's columns with a one-line meaning and how many surfaces carry them.
+- `morphometrics new_study config.yml` appends a starter study to the config: groups
+  guessed from shared tomogram-name prefixes, a `comparison:` block, one analysis ready
+  to run, and every other comparison the data supports as commented-out lines (including
+  class and filter `subsets:` examples). `--print` shows the draft without writing it.
+- `compare_batch` writes `report.txt`: each comparison in words, with both values, which
+  is higher, the per-tomogram and whole-distribution tests with adjusted p-values, and
+  caveats (fewer than 3 tomograms in a group; a p-value at its floor, and whether
+  correction then keeps it above 0.05).
+- `docs/getting_started.md`, "Your first comparison": `features`, `new_study`,
+  `compare_batch`, then the report, with the three kinds of comparison.
+- `compare_batch` analyses take `ylim: [low, high]` for the violin's y axis (the top is
+  raised if star brackets need room); `morphometrics_stats.violin` gains `ylim=`.
+- `compare_batch` can draw significance stars on its violins: `stars: mwu | ttest | none`
+  in `comparison:` (default `none`), overridable per analysis. Stars come from the
+  per-tomogram summary test (Wilcoxon / paired t for `compare: classes`) and its
+  corrected p-value; violins are drawn at the end of the run so a batch-wide correction
+  is applied first, and brackets are drawn only for the pairs the design asks for
+  (`reference` / `pairs`). The `colors:` map of `compare: classes` analyses is now
+  documented and validated.
+- Mistakes in a statistics config stop with an explanation instead of running wrongly
+  or producing empty output. Unknown settings in `comparison`, `analyses`, `statistics`
+  and `datasets` entries are errors with a did-you-mean suggestion (a misspelled
+  `filter:` used to run the analysis unfiltered). A feature, class or filter column the
+  data does not have names what each class does have and the closest match
+  (`compare_batch`, `compare`, `violin`), all problems reported at once; a missing
+  comparison group lists the defined groups, or shows a starter `groups:` block.
+  Backed by `Dataset.columns` / `MultiDataset.columns` (header-only reads) and
+  `dataset.explain_missing`.
+- `compare_batch` prints the per-tomogram summary tests for condition analyses (they
+  were only in `tests.csv`), and `compare` / `compare_batch` mark exact p-values.
+- `compare_batch` analyses with `compare: classes` compare membrane classes against each
+  other within one condition (e.g. OMM vs IMM vs ER in vehicle cells). Because every
+  tomogram contributes each class, the tests are paired: Wilcoxon signed-rank and paired
+  t on the per-tomogram summaries (`morphometrics_stats.paired_tests`), and a permutation
+  test that swaps the class labels within tomograms
+  (`spatial_stats.paired_permutation_test`; exact when 2ⁿ ≤ reps, floor 2 / 2ⁿ). The
+  pooled test shifts each tomogram's classes by their combined median first, so large
+  differences between tomograms do not hide the pairing. Supports `classes`,
+  `condition`, `reference`, `pairs`, `center`, CIs on the per-tomogram difference, and
+  multiple-comparison correction over the class pairs.
+- Multiple-comparison correction. `violin --correction`, `compare --correction` and
+  `compare_batch` (`--correction` / `comparison.correction`, plus
+  `--correction-family` / `comparison.correction_family: analysis | batch`) adjust
+  p-values with `holm` (default), `fdr_bh`, `bonferroni`, or `none`. Raw p-values are
+  kept; adjusted ones are written alongside (`*_p_adj`, `p_value_adj`,
+  `p_permutation_adj`, with `correction` and `n_comparisons`), and stars are computed
+  from the adjusted p. Backed by `morphometrics_stats.adjust_pvalues` /
+  `apply_correction` (checked against statsmodels) and a `correction=` argument to
+  `pairwise_tests`. The legacy `statistics()` output is unchanged.
+- Multi-dataset comparisons: a top-level `datasets:` block federates several separately
+  processed runs (each its own `work_dir`) into one comparison, via the new
+  `surface_morphometrics.multidataset.MultiDataset`. Units are namespaced
+  `<dataset>/<tomogram>` (so the nested permutation floor counts tomograms correctly and
+  names may repeat across runs), each dataset carries its own validated `groups:`, and every
+  tomogram gets an implicit `dataset` group. A dataset with no data is an error unless marked
+  `optional: true`. `compare`, `compare_batch` and `variogram` accept such configs.
+- `dataset.PickleDataset` serves a legacy `Experiment` pickle through the `Dataset`
+  interface (a migration path for runs whose CSVs are gone), loading script-written
+  pickles (`__main__.Experiment`) without `__main__` injection; `Dataset.from_work_dir`
+  discovers tomograms from surface CSV names when the segmentation folder has moved.
+- `morphometrics compare_batch study.yml` — runs a config `analyses:` list across the N
+  conditions of a `comparison:` block, at both the per-tomogram summary level (violins,
+  Mann-Whitney / Welch / summary KS) and the pooled-distribution level (permutation test
+  with its floor + cluster CIs), into tidy `summary.csv` / `tests.csv`. Per-analysis
+  `filters`, `statistic`, `ci_statistic`, `distribution_test`, `min_triangles`; `--only`,
+  `--conditions`, `--split-components`, fixed seed. Replaces the bespoke Drp1
+  `stats_grouped.py` driver, whose 5-way output it reproduces exactly.
+- `compare --conditions A B` picks two buckets of a group that has more.
+- `groups:` buckets accept a single glob string, and two explicit forms: `"*"` (every
+  tomogram) and the reserved word `rest` (every tomogram no other bucket in the group
+  claimed; at most one per group).
+- `compare_batch` `comparison.pairs` tests exactly the listed condition pairs -- e.g. a
+  2x2 design comparing treatment vs vehicle within each morphology.
+- `examples/mitochondria/`: the paper's `old_scripts/mitochondria_statistics.py` (974
+  lines) ported to a `compare_batch` study config plus a ~150-line extras script (areas,
+  ER-contact fractions, 2D histograms).
+- `morphometrics variogram config.yml -n F` — opt-in spatial QC of a per-triangle feature:
+  per-surface and per-class pooled semivariograms (3D distance from the CSV, or
+  `--geodesic` on the graph), fitted for correlation length, nugget, sill, structured
+  fraction, drift and N_eff, written to a `variogram_<feature>/` folder (`variogram.csv`,
+  `report.txt`, a plot per class) or, from a study's `variograms:` block, alongside it.
+  Backed by new `spatial_stats.euclidean_semivariogram`, poolable `VariogramSums`,
+  `summarize_variogram_fit`, and a `model=` choice in `fit_correlation_length`
+  (`exponential` default, `gaussian`, or `auto`): an exponential model fits a smooth
+  (neighborhood-averaged) field by zeroing the nugget, the Gaussian one recovers it.
+- `measure_thickness --noise-estimate` — split-half measurement-noise estimate: a sample of
+  triangles (`--noise-samples`, default 5000) is re-fit from two disjoint random halves of
+  its neighborhood, and var(A − B)/4 estimates the noise variance of thickness and offset
+  (plus a MAD-robust version and reliability = 1 − noise/total). Written per surface to
+  `work_dir/thickness_noise.csv` and reported by `variogram`, because the variogram nugget
+  of a neighborhood-averaged field is suppressed and is not a noise floor.
+- `morphometrics compare config.yml -n F -g GROUP` — a spatially-aware treatment
+  comparison of one feature between the conditions of a config `groups:` block, per
+  membrane class. Effect size is an area-weighted KS (or `--distribution-statistic
+  wasserstein`) between the pooled condition distributions; the p-value comes from a permutation test
+  that treats the tomogram as the unit of replication (flat, or nested at the tomogram
+  level with `--split-components`), and reports the permutation floor; per-condition means
+  come with `cluster_t_interval` CIs. Composes with `--filter` (e.g. compare cristae).
+  Writes a `compare_<feature>_<group>/` folder (see "One engine" below). New docs:
+  `docs/dataset.md`.
+- `dataset.Dataset.collect_feature` — the shared per-unit `(values, areas)` collection now
+  backing both `violin` and `compare`, so filtering, selection, and the parquet cache are
+  consistent across commands (the `violin` command now reads through it and gains the
+  cache). Directly consumable by `spatial_stats` for bespoke comparisons.
+- `morphometrics violin config.yml --feature F` — one violin per membrane class, one
+  point per tomogram, from an area-weighted mean / median / histogram-peak (mode) of
+  the feature per surface. Classes lacking the feature are skipped. `--test {mwu,ttest}`
+  annotates significance stars from paired tests between classes (see "One engine"
+  below) and writes a `violin_<feature>_<statistic>/` folder.
+- `violin --filter '[CLASS:]PROPERTY OP VALUE'` (repeatable, ANDed) keeps only triangles
+  matching a per-class comparison before summarizing — e.g. `--filter 'IMM:OMM_dist>=20'`
+  isolates cristae; a range is two filters. Mirrored by a `statistics.filters` config
+  block, recorded in the plot title and per-unit CSV. Backed by the new
+  `surface_morphometrics.surface_filters` module (structured, no `eval`, serializable).
+- `violin` unit selection, choosing which surfaces enter the analysis (distinct from
+  filtering triangles within them): `--include-tomograms` / `--exclude-tomograms` take
+  names or glob patterns (`'TF*'`, `'?E*'`), replacing hardcoded name lists and
+  filename-character hacks; `--min-triangles` / `--min-area` drop surfaces or organelles
+  too small to be reliable points. Mirrored by `statistics.{include_tomograms,
+  exclude_tomograms,min_triangles,min_area}` config keys; dropped-unit counts are
+  reported. Backed by the new `surface_morphometrics.surface_selection` module.
+- `surface_morphometrics.dataset.Dataset` — a lazy, metadata-aware index of a run's
+  surfaces, successor to `morphometrics_stats.Experiment`. Keeps the `dataset[tomo][class]`
+  access but reads each surface's CSV on demand (assembling the index only globs
+  filenames), and carries per-tomogram metadata from a config `groups:` block that maps
+  tomograms to buckets (condition, morphology, ...) by name or glob — replacing the
+  hardcoded `conditions = [...]` lists and `key[1] == "F"` filename hacks. Group
+  assignment is validated at load (every included tomogram in exactly one bucket per
+  group, or a clear error). Metadata-aware selection via
+  `dataset.surfaces(label="IMM", condition="Tg")`. Documented `statistics:` / `groups:`
+  blocks in `config_template.yml`. `Experiment` stays importable for the pickle scripts.
+- `Dataset` parquet parse-cache (opt-in via `statistics.cache` or `Dataset(cache=...)`):
+  each surface's parsed table is cached to parquet keyed by the source CSV's path/mtime/
+  size, so a later run skips the CSV parse — ~4x faster warm reads on a 400k-triangle
+  surface (79 ms vs 309 ms), parquet ~2x smaller than the CSV. The key changes when a
+  surface is re-run, so a stale cache is never used, and stale entries are pruned. Cache
+  writes degrade gracefully to a warning if pyarrow is unavailable. `Dataset.to_pickle()`
+  / `to_experiment()` export a materialized `Experiment` for older pickle-based scripts
+  (documented as a convenience snapshot, not the cache, given the numpy-version caveat).
+- `surface_morphometrics.spatial_stats` — spatially-aware distribution comparison.
+  Triangles are strongly autocorrelated, so a pooled two-sample test with n = n_triangles
+  is wildly anticonservative (Type-I ~0.9 under H0 in simulation). Provides:
+  - `permutation_test` — assumption-light default; an area-weighted KS D / Wasserstein
+    effect size with a p-value from permuting the condition label across tomograms.
+    Validated calibrated with full power.
+  - Effective sample size: `kish_neff`, `neff_from_neighbors`, a geodesic semivariogram
+    with a nested-fit correlation length, and `neff_from_correlation_length` = A/(2πℓ²).
+    Works for rough features (e.g. curvedness); reports non-identifiability for smooth
+    ones (e.g. IMM-distance), where the permutation test should be used instead.
+  - `cluster_t_interval` / `cluster_bootstrap` — confidence intervals that resample /
+    summarize whole tomograms (coverage ~0.86 / ~0.77 at nominal 0.90, vs ~0.20 for the
+    i.i.d. triangle bootstrap).
+- Golden-file characterization tests pinning `statistics()`'s CSV output (raw stats byte-for-byte; pairwise rows cell for
+  cell, numbers to 1e-12, so last-digit float noise across scipy versions passes).
+
+- One engine behind `violin`, `compare` and `compare_batch`. `violin` and `compare` now
+  build a one-off study in memory and run it through the `compare_batch` engine, so the
+  same data and settings give the same numbers in all three, and every command writes the
+  same folder: `report.txt`, `summary.csv`, `tests.csv` (only when something was tested),
+  `units.csv`, and figures.
+  - `units.csv` (new, all three commands): one row per plotted point (tomogram or
+    organelle) with its analysis, class/subset, condition, `within` level and value, for
+    re-plotting or your own statistics.
+  - `violin` gains `--class` (repeatable; default every class with the feature),
+    `--condition` (only the tomograms of one bucket of `-g`), `--unpaired`, `--correction`,
+    `--seed`, `--output`, and works on multi-dataset configs (all tomograms pooled, or one
+    `--condition`). Its report names the tomograms left out of each paired test.
+  - `compare` gains `-c/--class` and `-r/--region` (repeatable), `--reference`,
+    `--within`, `--tests`, `--stars`, `--distribution-statistic`, `--no-plots`, and any
+    number of conditions. `-g` defaults to `condition`.
+- New `compare_batch` analysis settings:
+  - `paired: false` on a `compare: classes` / `subsets:` analysis tests the subsets as
+    independent groups (Mann-Whitney / Welch / summary KS, and a permutation test across
+    units) instead of pairing them by tomogram. Use it to reproduce the pre-b7 `violin`
+    tests, or when the subsets do not come from the same tomograms.
+  - `distribution_statistic: ks | wasserstein` (in `comparison:` or per analysis) chooses
+    what the pooled-distribution permutation test measures; `tests.csv` names the column
+    after it (`ks` or `wasserstein`).
+  - `tests: none` makes an analysis plots-and-`units.csv` only.
+  - `bins` (histogram bins for `statistic: peak`, default 100) and `figsize`
+    (`[width, height]` of the violin, inches).
+- Paired tests report missing classes: when a tomogram has one class of a pair but not
+  the other (e.g. no ER segmented), it is left out of that pair; the log and report name
+  it, and `tests.csv` gains `n_only_a` / `n_only_b`. When the number of pairs limits how
+  small the Wilcoxon p can be (2 / 2^n), a note says so.
+- Organelle-level class comparisons (`violin --split-components`, or `paired: false` with
+  `--split-components`) report the intraclass correlation, design effect and effective n
+  per class (log, `summary.csv`, `report.txt`) and warn when organelles cluster by
+  tomogram (ICC ≥ 0.5 or design effect ≥ 1.5). The tests stay flat: one point per
+  organelle is the question being asked.
+- Variograms in a study: a top-level `variograms:` block (name, feature, classes or
+  region, filters, and the `variogram` command's settings) runs with `compare_batch` into
+  `<output>/variograms/<name>/`. `--only` accepts variogram names; `--no-variograms`
+  skips them. `morphometrics variogram config.yml` without `-n` runs the block. Variogram
+  rows now carry the tomogram's group columns (e.g. `condition`).
+### Changed
+- `examples/mitochondria/` uses `regions:` for the IBM / junction / crista split and
+  `within: morphology` instead of hand-built treatment × morphology buckets (the 24
+  analyses expand to exactly the previous ones). Its UF3 / TE1 exclusion is now written on
+  the datasets that hold them. (Earlier runs of the example included both tomograms,
+  because top-level exclusions were ignored by `datasets:` configs; see Fixed.)
+- `compare_batch`'s default per-tomogram summary is `median` (was `peak`), which needs no
+  histogram range and resists long tails. Analyses that set `statistic` are unchanged.
+- In `compare_batch`'s `tests.csv`, condition comparisons name their pair
+  `condition_a` / `condition_b` (as `compare` does) instead of `class_a` / `class_b`,
+  which in a condition row held conditions while `class` held the membrane class. Paired
+  rows name their pair `subset_a` / `subset_b`, with `class_a`/`class_b` and
+  `filter_a`/`filter_b` describing each side; their summary rows gain `subset`.
+- In `compare_batch`, `reference:` now limits the per-tomogram summary tests too, not
+  only the pooled test, so a 5-condition design with a reference runs 4 summary tests
+  per analysis instead of 10 and corrects over 4. `comparison.all_summary_pairs: true`
+  keeps every pair at the summary level, reproducing earlier output.
+- `pyarrow` is now a declared dependency (`pyproject.toml`, both environment files). It
+  backs the `Dataset` parquet parse-cache and was already installed everywhere as a
+  dependency of `starfile`; declaring it keeps the cache from depending on another
+  package's requirements. The cache itself stays opt-in (`statistics.cache`).
+- Factored the pairwise significance testing out of the violin command into a shared
+  `morphometrics_stats.pairwise_tests()`, and rewrote `statistics()` to delegate to it
+  (output verified byte-identical for existing callers).
+- `geodesic_semivariogram` accepts a `mask` (filtered subsets; paths still run through the
+  whole surface) and can return its poolable sums.
+- `measure_thickness` measures every membrane in `segmentation_values` when
+  `thickness_measurements.components` is omitted, as distances and refinement already
+  did (it used to measure none). An explicit empty list still measures none.
+- Docs: a README "Inputs" section (integer label volumes, the pixel size in the MRC
+  header, units, matching tomograms), a glossary for `report.txt` in getting_started, and
+  a dictionary of every `summary.csv` / `tests.csv` / `units.csv` column in dataset.md.
+  The README's patch-analysis section describes the current in-place, prefixed columns,
+  and its refinement section says pycurv runs once, at the end.
+- More docs for new users:
+  - README "Choosing parameters" (`target_area`, `octree_depth`, `radius_hit`, the two
+    averaging radii, `cores`) and "Running time" (measured per step on one tomogram).
+  - A Troubleshooting section grouped by symptom: missing files, prompts, re-running steps,
+    unexpected values.
+  - A config for the segmentation-only `example_data/`.
+  - getting_started: one-condition studies, and how many tomograms a test needs.
+  - statistics.md opens with the command-line tools and moves the Python API to a
+    second table.
+  - quantifications.md headings are the exact (case-sensitive) column names, with units,
+    `avg_normals_*`, and a corrected `average_width`: it is the whole surface's
+    thickness, not a per-component width. The never-produced `Subcompartment` entry is
+    gone, and `morphometrics features` now describes `average_width` the same way.
+  - `Install.md` (an outdated Apple Silicon workaround) is removed.
+- "Next:" hints name the config file you actually passed instead of `config.yml`, and
+  point to the online docs, since pip installs have no `docs/` folder.
+- The pipeline now hands off to the cross-tomogram statistics: the "Next:" hints after
+  `distances_orientations`, `measure_thickness` and `stats` point to `morphometrics
+  features` and the getting-started guide (not only the pickle and histograms), `compare`,
+  `violin` and `variogram` print where their report is, and the README's pipeline table,
+  Quick start and statistics section lead with `features` → `new_study` → `compare_batch`
+  (`stats` and its pickle are listed as optional, for pandas).
+- `compare` and `compare_batch` default to 5000 permutation replicates (`compare` used
+  2000). With exact enumeration of small designs this rarely changes a p-value; pass
+  `--reps 2000` to match older sampled results.
+- Internal consolidation, with no change to any output (the stats regression and the
+  pipeline CSVs are byte-identical before and after):
+  - Graph writing goes through a new `graph_io` module: `export_csv`, which
+    `intradistance_verticality` still re-exports; `save_graph_outputs` for the
+    .gt/.vtp/.csv files; and the `np.bool` shim.
+  - Segmentation and tomogram listing go through `surface_files.segmentations_in` and
+    `tomo_bases_in`. Both are sorted, so batch steps now process files in name order.
+  - The cores check is shared by `pycurv` and `curvature`, which both now use the same
+    y/N prompt.
+  - Statistics config access goes through `config_utils`: `statistics_settings`,
+    `base_filters`, `require_analysis_keys` and `config_dir`. Surface iteration goes
+    through `multidataset.iter_surfaces`, and weighted mean, variance and t-intervals
+    through `spatial_stats`.
+  - Leftover `work_dir` fallbacks after `load_config` were removed, along with the
+    `thickness_measurements` fallback in `sample_density` (`load_config` already handles
+    that legacy setting).
+
+- One density-profile normalization everywhere: profiles are averaged first, then
+  inverted, shifted and scaled (`_thickness_worker.normalize_profile`,
+  `neighborhood_profile`, `global_profile`).
+  - **Thickness:** already worked this way and is unchanged. One difference: the
+    surface average now skips linescans that left the tomogram rather than averaging
+    whatever samples they have, and the plotting copies skip them too.
+  - **Refinement:** used to normalize each profile before averaging. That covered the
+    per-triangle Gaussian offsets, the xcorr reference, the global centering fit, and
+    the before/after average profiles in the diagnostics.
+  - **Why:** normalizing each noisy linescan first (subtracting its own minimum, a
+    noise extreme, then rescaling) flattened the average: leaflet heights came out about
+    2.5× lower.
+  - **Effect on two test membranes:**
+    - Split-half precision of the offsets improves by 5–14%.
+    - Recovery of a known injected shift is unchanged.
+    - Per-triangle offsets move by a median of about 0.02 nm (about 0.01 nm after the
+      25 nm offset smoothing).
+    - The diagnostic average profiles show taller peaks.
+- Profiles are normalized per nm, so fitted peak heights no longer depend on the
+  sample spacing.
+  - **Before:** at 0.5 nm spacing, the global fit's leaflet heights sat on the fit's
+    0.04 upper bound and thickness read about 0.24 nm low.
+  - **Now:** IMM matches its 0.25 nm result to within 0.01 nm.
+  - Default runs (0.25 nm spacing) are bit-for-bit unchanged.
+  - Heights still depend on `scan_range`, which sets how much baseline the profile
+    includes.
+- One bilayer fit and one acceptance rule everywhere (`_thickness_worker.fit_bilayer`).
+  - **The rule:** a bilayer whose two leaflets are visible is accepted on R² > 0.6. A
+    locally merged one is accepted only through the global prior's recovery tier.
+  - **Fit geometry, every tier:** a fit is rejected when it rests on a bound or
+    describes leaflets the data doesn't contain:
+    - its thickness is within 0.15 nm of the 2 or 7 nm limit;
+    - its leaflet width is on the 2.2 nm upper bound (a blurred profile the model
+      can only match with ever-wider leaflets);
+    - either fitted leaflet center lies outside the fitted window.
+    A fit on the 0.8 nm lower width bound is still accepted: those read normal
+    thickness.
+  - **Effect on outputs:** this is a pure filter. On the example tomogram it rejects
+    2.9% (OMM) and 6.6% (IMM) of previously accepted triangles, mostly the thick tail
+    (rejected triangles read 4.3 / 4.9 nm). Mean thickness drops 0.04 / 0.07 nm, SD
+    0.61 → 0.51 / 0.63 → 0.54 nm, and the 99th percentile 4.9 → 4.3 / 5.8 → 5.1 nm.
+    Every kept triangle's value is unchanged. Rejections concentrate at mesh edges and
+    at normals near the missing wedge, and the share of fits with a different but
+    equally good solution falls from 0.37 / 0.57% to 0.23 / 0.35%.
+  - **Global average:** the prior and the reported `average_width` are now one fit
+    under one gate. Previously the prior had no R² or thickness check, so a surface
+    could get a prior from a poor fit while its reported width was NaN.
+  - **Minimum points:** bilayer fits need at least 7 window points (the model has 6
+    parameters). Refinement used to accept 5; those triangles now get their position
+    from the single-Gaussian fallback.
+  - **Refinement's final thickness readout** now uses the same algorithm, prior and
+    averaging radius (`thickness_measurements: average_radius`) as `measure_thickness`,
+    so the two numbers agree. Resolved and recovered triangles are reported
+    separately: the resolved count still shows whether refinement sharpened the
+    bilayer, and the summary histogram shades recovered triangles.
+  - **Refinement diagnostics** fit the average profile with this shared fit instead of
+    the old separate-width model. The convergence plot shows the leaflet width and
+    thickness, and the stats CSV has `avg_profile_width` instead of
+    `avg_profile_sigma1/2`.
+- Every worker pool goes through `parallel.run_chunks`:
+  - It uses spawned workers. `measure_thickness` used to fork on Linux, which can
+    deadlock once graph-tool/OpenMP is loaded, and spawn on macOS.
+  - The config's `cores` is respected everywhere. `measure_thickness` used every CPU.
+  - Large arrays are shared through a memory-mapped temporary file rather than
+    copied into each worker. On IMM this took plain spawn from 92 s to 72 s (fork:
+    about 60 s).
+  - Results are identical.
+
+### Removed
+- Unused code:
+  - `morphometrics_stats.scatter_regression`;
+  - `interdistance_orientation.head_to_head_distance_SURFACE`;
+  - `mrc2xyz.convert_mitochondria`;
+  - the legacy pycurv workflows in `curvature_calculation` (only `new_workflow` and
+    `extract_curvatures_after_new_workflow` remain);
+  - the unused thickness helpers `sinc`, `dual_sinc`, `gauss`, `fit_gaussian`, `func`,
+    `peak_fit` and `find_two_peaks`;
+  - `_thickness_worker.init_worker`'s never-used `raw_average` / `rolling_xcorr`
+    options;
+  - `feature_violin.collect_feature` (use `Dataset.collect_feature`);
+  - `surface_selection.describe_selection`;
+  - superseded by the shared fitter: `measure_thickness.find_mins` (now
+    `_thickness_worker.bilayer_window`), `_thickness_worker.compute_thickness_chunk`
+    and `init_local_thickness_worker`, and `refine_mesh.compute_local_thicknesses_parallel`
+    (now `measure_local_thickness`).
+
+### ⚠️ Breaking changes
+- Significance stars use the standard cutoffs by default: `*` p < 0.05, `**` p < 0.01,
+  `***` p < 0.001, `****` p < 0.0001. Earlier versions used `***` p < 0.005 and `****`
+  p < 0.001, so a p between 0.001 and 0.005 now gets `**` instead of `***`, and one
+  between 0.0001 and 0.001 gets `***` instead of `****`. p-values are unchanged. Set
+  `statistics: {star_cutoffs: legacy}` to reproduce older figures. The legacy
+  `statistics()` helper used by the published scripts keeps the old cutoffs.
+- `violin --test`, `compare` and `compare_batch` now correct for multiple comparisons
+  by default (Holm), so their stars and significance calls are stricter than in earlier
+  betas for the same data. Pass `--correction none` for the previous, uncorrected
+  behavior.
+- An empty `groups:` bucket (`[]` / `null`) is now an error instead of an implicit
+  "everything else" bucket (unreleased behavior from earlier on this branch): write `rest`
+  for the remainder or `"*"` for every tomogram.
+- `statistics()`'s pairwise CSV renames its KS columns `KStest_Stars` / `KS` / `P_KS`
+  to `KS_summary_Stars` / `KS_summary_stat` / `P_KS_summary`, to make explicit that this
+  KS compares per-tomogram summary statistics, not pooled triangle distributions. Column
+  order is unchanged, so positional readers are unaffected.
+- **Output folders replace the old file names.** `violin` no longer writes
+  `work_dir/<feature>_<statistic>_violin.{svg,png,csv}` and `…_violin_tests.csv`; it writes
+  `<config dir>/violin_<feature>_<statistic>/`. `compare` no longer writes
+  `work_dir/<feature>_<group>_compare.csv`; it writes `<config dir>/compare_<feature>_<group>/`.
+  `variogram` no longer writes `<feature>_variogram.csv` and
+  `<feature>_variogram_<class>.svg`; `--output` is now a folder (default
+  `<config dir>/variogram_<feature>/`) holding `variogram.csv`, `report.txt` and
+  `<class>_variogram.svg`. The columns are those of `compare_batch` (`summary.csv`,
+  `tests.csv`, `units.csv`): per-tomogram values are in `units.csv`, test results in
+  `tests.csv` with a `level` column. Pass `--output` to choose the folder. Update any
+  script that reads the old files.
+- **`violin --test` pairs the classes by tomogram.** Every class is measured in the same
+  tomograms, so the tests are now a Wilcoxon signed-rank (`--test mwu`) or paired t-test
+  (`--test ttest`) on the per-tomogram differences, which is usually more powerful.
+  Tomograms missing a class are left out of that pair and named. Pass `--unpaired` (or
+  `paired: false` in a study) for the earlier independent Mann-Whitney / Welch tests; with
+  `--correction none` they reproduce earlier p-values exactly.
+- **`compare` runs the full test set.** Besides the pooled permutation test it reports the
+  per-tomogram Mann-Whitney, Welch and summary-KS tests, corrected together across every
+  class and pair of the run (one correction family). `--tests permutation` keeps only the
+  pooled test. `compare` now compares every condition of the group (or `--conditions`,
+  repeatable or comma-separated: `--conditions Ctl,Drug`) instead of exactly two.
+- **`compare -s` now chooses the per-tomogram summary** (`median`, `mean`, `peak`, `std`;
+  default `median`), as in `violin` and `compare_batch`. The whole-distribution statistic
+  moved to `--distribution-statistic ks|wasserstein`. `-s ks` / `-s wasserstein` still work
+  in this beta, with a note, and will be removed in the next.
+- **`--component-column` is removed** from `compare` and `violin`. Both use
+  `component_number`, which is what the pipeline writes.
+- `violin --split-components` still tests organelles as independent units (p-values
+  unchanged), and now also reports the ICC and warns when it is high (see Added).
+
+### Fixed
+- **`refine_mesh` no longer runs out of memory smoothing large meshes** (#65, thanks
+  @neumann-alexander). Offset smoothing used to hold every triangle's neighbor list at
+  once (over 128 GB on a 960,000-triangle mesh); it now works through the triangles in
+  batches, with bit-for-bit identical results. The batch size is
+  `mesh_refinement: smoothing_batch_size` (default 128); there is no need to change it.
+- **Lopsided bilayers** (one leaflet much denser than the other, such as a Gram-negative
+  outer membrane, whose LPS leaflet is about twice as dense) now refine and measure
+  correctly. Before, about a third of triangles were centered about 2 nm off, on the
+  dense leaflet, and a surface average sitting just under the leaflet threshold was
+  called a single peak, so it gave no centering or prior at all. On two outer-membrane
+  tomograms:
+  - The surface average is gated at a quarter of the stronger leaflet's height rather
+    than half (it has far less noise than any neighborhood), so a 2:1 bilayer is fitted
+    (R² 0.99, 3.8 nm) rather than called a single peak.
+  - Per triangle, the gate becomes half the surface average's own leaflet ratio,
+    between 0.2 and 0.5. Balanced membranes keep about 0.5; these outer membranes get
+    about 0.25. Thickness is measured on 75% of triangles instead of 66% (Position_9_2).
+  - When a triangle's bilayer fit is rejected, refinement centers it by matching its
+    profile against the surface average, not with a single Gaussian, which sits on
+    the denser leaflet. Triangles centered more than 0.7 nm off: 30–33% before, 0–3%
+    now. These show as `template` in the fit-method summary.
+  - The recovery tier checks a merged triangle's center against that same template
+    match instead of a single Gaussian, which on a lopsided bilayer disagreed with
+    every correct center.
+  - A bilayer seen only through a lowered gate must also look like a membrane: leaflets
+    at most 5 nm apart, no wider than 1.6 nm, with a dip of at least 15% between them;
+    per triangle it must also agree with the template center. Without these checks,
+    the lower gate turned a single peak beside neighboring density into a bilayer in
+    31 more of 180 synthetic cases; with them, it accepts exactly the cases the old gate
+    did.
+  - Balanced membranes are essentially unchanged: refining a mitochondrial IMM and OMM
+    gives the same global fits and convergence, and final surfaces within 0.01 nm
+    (median) of the previous release, with no triangle moved more than 1 nm; the
+    ~5% of triangles that used to fall back to a single Gaussian now use the template.
+  - refine_mesh reports the surface average's leaflet height ratio and the
+    per-triangle cutoff it sets, e.g. `Average leaflet height ratio: 0.53
+    (per-triangle cutoff 0.26)`.
+  - `tests/test_unbalanced_bilayer.py` keeps an eye on this, with real profiles from
+    both tomograms (`tests/data/unbalanced_bilayer_profiles.npz`, 180 KB).
+- `measure_thickness` no longer crashes at the very end (after every surface's results
+  were already saved) when a membrane's surface-average profile does not resolve a
+  bilayer, which is common on unrefined surfaces. The summary plot now leaves out
+  unresolved surfaces, shows a class with a single surface as a point, and labels only
+  the classes it plots; `violin.csv` lists only resolved widths. The t-test runs only
+  with at least two surfaces in each of two classes.
+- `make_meshes` no longer reports success from a `.ply` left by an earlier run: the old
+  file is removed first, and a nonzero exit from the meshing step counts as a failure
+  even if it wrote a partial file.
+- `distances_orientations` now uses `distance_and_orientation_measurements: tolerance`
+  (default 0.1) for intra-surface distances. It was hard-coded to 0.001. On the example
+  OMM, 53 of 81,184 triangles (0.07%) gain a `self_dist_min` they previously missed;
+  existing values change by at most 0.01 nm.
+- `surface_verticality(..., exportcsv=True)` wrote its CSV to a name missing one
+  character of the stem (`.gt` was stripped as if it were four characters).
+- `refine_mesh --iterations`, `--damping` and `--xcorr` had no effect: the config
+  defaults (6 iterations, damping 0.9, cross-correlation on iterations 1–3) always won.
+  The command line now overrides the config, which overrides the defaults, and `--help`
+  states the real defaults (it advertised 5 / 0.6 / max-offset 5.0 / Laplacian 1 /
+  lambda 0.3). Runs that passed these flags got the defaults; rerun them if the flags
+  mattered.
+- Surfaces are paired with the tomogram whose name is the longest prefix of the
+  segmentation's name (as `validate` already reported). `sample_density` and
+  `refine_mesh` matched any name starting with the tomogram's, so with `TS_1.mrc` and
+  `TS_10.mrc` the `TS_10` surfaces were also sampled against `TS_1`'s density (the last
+  one written won). `sample_density` also no longer re-samples leftover
+  `_refined_iter*` graphs, and `refine_mesh --tomogram TS_1` no longer also selects
+  `TS_10`. Check sampling/thickness results of datasets with such names.
+- `measure_thickness` crashed (IndexError) on surfaces whose name has fewer than five
+  `_`-separated parts (e.g. `TE1_OMM`), and on longer names filled
+  `component_list.csv`'s `Component Number` (and the per-surface fit-plot name) with an
+  arbitrary part of the tomogram name. It is now the number ending the surface name, or 1.
+  `measure_thickness` also no longer picks up a label that merely ends with another
+  (`pOMM` for `OMM`), and a surface whose average profile is flat no longer raises a
+  TypeError.
+- One weighted median everywhere. `spatial_stats` used a lower median (values
+  [1, 2, 3, 4] with equal weights gave 2 instead of 2.5) for `ci_statistic: median`
+  confidence intervals and paired `center: median`, while summaries used the averaged
+  one. Those two now match the summaries; they change only when the cumulative weight
+  lands exactly on one half. The shared implementation is vectorized (faster on large
+  surfaces) and bit-identical to the previous `morphometrics_stats.weighted_median`.
+- The report's "cannot reach p < 0.05" notes used 0.05 regardless of
+  `statistics.star_cutoffs`; they now use its first cutoff. The Mann-Whitney note
+  ("fewer than 3 tomograms… cannot reach significance") was wrong for unbalanced designs
+  (2 vs 10 tomograms can reach p = 0.03); it now states the exact smallest p for the
+  group sizes.
+- `features` and `new_study` stopped with a Python traceback (or printed "Tomograms: 0")
+  when nothing was found; they now say why: a missing `seg_dir` / `work_dir`, pycurv not
+  run yet, or `radius_hit` not matching the files.
+- The full config template (`new_config --verbose`) pointed at the repository's test
+  data (`./thickness_examples/...`), so `validate` failed in a new project; it now uses
+  `./segmentations/`, `./tomograms/`, `./morphometrics/` like the simple template, explains
+  how tomograms pair with segmentations, and warns that the OMM/IMM/ER lists must follow
+  any renamed labels. The unused `exp_name` setting is gone.
+- `compare_batch` ignored `statistics.min_triangles` / `statistics.min_area`; they now
+  apply to every analysis that does not set its own, as `violin` always did.
+- In a `datasets:` config, top-level `statistics.include_tomograms` /
+  `exclude_tomograms` were silently ignored (only per-dataset lists were read). They now
+  apply to every dataset as a default, merged with each entry's own lists. The load log
+  names the dataset(s) each top-level exclude matched (`top-level exclude 'UF3' ->
+  ctrl/UF3, mut/UF3`), warns when a top-level pattern matches no tomogram in any dataset,
+  and notes a dataset left with no tomograms by the selection.
+- `compare_batch` `statistic: peak` without a `range` binned each tomogram over its own
+  min..max, so per-tomogram peaks were read off different bins; it now uses one range
+  over every tomogram, as `violin` does. Analyses that set `range` are unchanged.
+- `permutation_test` scores every split of the blocks when there are no more than
+  `reps` of them, so small designs get exact p-values; a Monte Carlo estimate could fall
+  below the design's floor (e.g. p = 0.020 with a 4-vs-4 floor of 0.029). Pass
+  `exact=False` (or `comparison.exact: false`) to reproduce earlier sampled results.
+- Filters accept spaces around the colon and the operator (`IMM:OMM_dist > 40`).
+- `pairwise_tests` reports Mann-Whitney p = 1 ("ns") when every value in both groups is
+  identical. scipy >= 1.18 returns NaN there (older versions returned 1.0), which would
+  have turned those cells into "n/a" depending on the installed scipy.
+- `permutation_test`'s `min_possible_p` (the permutation floor) was 2 / C(n, n_a) for
+  every design; that is only right for equal group sizes. For unequal sizes it is
+  1 / C(n, n_a), so the floor was overstated 2x (and `AT FLOOR` flags could trigger on
+  p-values above the true floor). p-values themselves were unaffected.
+- `statistics()` no longer crashes on >12 datasets (color list wrapped) or via a dead
+  `except e:` clause.
+- `morphometrics_stats.bootstrap` documented as deprecated for confidence intervals
+  (i.i.d. triangle resampling assumes independence and under-covers badly); points at the
+  `spatial_stats` cluster methods.
+
+## [2.0.0b6] — beta
+
+Mesh generation decoupled from pycurv (in preparation for extracting it into a
+standalone importable library), density samples outside the tomogram reported as
+missing instead of extrapolated, the batch confirmation prompt moved to
+`refine_mesh`, and thickness recovery for poorly resolved bilayers: cubic density
+sampling by default, local averaging over the full configured radius, and an opt-in
+forced bilayer prior with a per-triangle flag.
 
 ### Added
 - First test coverage for the meshing path beyond `mrc2xyz`. `tests/test_xyz2ply.py`
@@ -22,52 +633,26 @@ standalone importable library.
 - `tests/test_version.py` pins `surface_morphometrics.__version__` to `pyproject.toml`'s
   `version`. The two had drifted apart twice (fixed in 2.0.0b3, drifted again at
   2.0.0b5) because a release bumps one and forgets the other.
-- `morphometrics flip_normals` (**experimental, expert users only** — the heuristics are
-  not yet validated across datasets; always inspect the result before relying on it) —
-  orient each connected component's normals away from the
-  estimated inside of the organelle, so curvature signs are comparable between tomograms
-  instead of inheriting whichever direction the meshing step happened to produce. Every
-  sign-sensitive quantity is flipped to match: the principal curvatures **swap as well as
-  negate** (`kappa_1' = -kappa_2`, `kappa_2' = -kappa_1`), since pycurv keeps `kappa_1` as
-  the maximum — negating alone would invert that invariant. `mean_curvature`(`_VV`),
-  `shape_index_VV`/`_cat`, `min`/`max_curvature` and the normals follow; `gauss_curvature`
-  (`_VV`) and `curvedness_VV` are even in the normal and are deliberately left alone.
-  Orientation follows pycurv's sign convention, in which an outward normal on a convex
-  surface gives *negative* mean curvature — measured on a meshed sphere of radius 24.99 nm
-  whose normals all point outward, where `mean_curvature_VV = -0.0400 = -1/R`. Triangle
-  winding is reversed on flipped components as well: the `.vtp` carries no active VTK
-  `NORMALS` array, so ChimeraX, Blender and ParaView light the surface from winding order,
-  and flipping only the stored arrays would be invisible to them while leaving the file
-  self-contradictory. The oriented `.vtp` additionally publishes explicit normals, which
-  pycurv's output lacks: `n_v` becomes the active cell `NORMALS` attribute and a matching
-  per-point `Normals` array is written for smooth-shading renderers, so a viewer gets the
-  same orientation whether it reads stored normals or derives them from winding.
-  Connected components are labelled as part of the step, so it runs straight after
-  `pycurv` or `accept_refinement`. Outputs `<base>_oriented.gt`/`.vtp`/`.csv` with
-  `component_number` and `normals_flipped` properties. New docs: `docs/normals.md`.
-- `morphometrics manual_flip <name>_oriented.gt --labels 3,7` — the correction step, run
-  after inspecting an oriented surface. Since you cannot know which components the
-  automatic rule got wrong until you have looked at the result, this operates on the file
-  you just inspected, using the `component_number` stored in it, so the ids are exactly
-  the ones reported and coloured in ParaView. It flips **in either direction** (unlike
-  `--exclude-labels`, which can only suppress an automatic flip and requires re-running
-  from the original graph), edits `.gt`/`.vtp`/`.csv` in place so you can iterate, and is
-  an exact toggle — flipping twice restores every property bit-for-bit.
-- `flip_normals --exclude-labels '[SURFACE:]IDS'` (repeatable) leaves named components
-  unflipped at orientation time. Now mainly for scripted reproducibility: once the answer
-  for a dataset is known, recorded exclusions let one `flip_normals` call reproduce the
-  corrected result from scratch. Prefer `manual_flip` interactively.
-- `flip_normals --criterion {curvature,centroid}` chooses how outward is decided: positive
-  area-weighted mean curvature (default; local, works on open sheets) or normals pointing
-  away from the component's centre of mass (assumes a star-shaped component). Both are
-  always reported, along with a confidence, and components are flagged for manual checking
-  when curvature cancels out or when the two criteria disagree — their failure modes are
-  independent, so disagreement localizes exactly the components worth inspecting. On a real
-  cristae-rich IMM the two agree on 24 of 28 components, and on a closed OMM on 2 of 5;
-  where they differ it is usually a component whose shape breaks the centroid assumption.
-  The components that actually need correcting are the small, disconnected, tubular ones: a crista still attached to the IMM is part of that component and inherits
-  its (correct) orientation, while an isolated crista fragment is oriented by its own tube
-  geometry and ends up pointing the opposite way.
+- `thickness_measurements: force_bilayer_prior` (default `false`; also
+  `measure_thickness --force_bilayer_prior`). The prior-recovery tier that measures
+  locally merged triangles only switches on when the whole-surface average profile
+  resolves two leaflets. On data where the average itself is a single flat-topped peak
+  (e.g. OMM at ~1 nm/px) recovery never ran, and most triangles came back NaN. With
+  the option on, that average is fitted as a bilayer anyway (accepted only if it passes
+  the recovery checks: R², a separation clear of the floor, comparable leaflet
+  amplitudes) and used as the prior. On four OMM test surfaces at 9.98 Å/px this took
+  the measured fraction from 14–44% to 82–87%. Recovered values are lower-confidence
+  (0.3–0.4 nm thinner than the few strict fits on those surfaces, and dependent on
+  `average_radius`; in a synthetic blur test the strict survivors read thick and the
+  recovered values were closer to the unblurred truth), so they are flagged rather
+  than mixed in silently.
+- Per-triangle `forced_bilayer_prior` column (1/0) in the surface graph/.vtp/.csv:
+  1 where the thickness relies on a forced prior. Together with `bilayer_resolution`
+  it identifies low-confidence regions.
+- When the surface average does not resolve a bilayer, `measure_thickness` now says so
+  and suggests sampling a less-binned tomogram (or the new option).
+- `density_sampling: interpolation` (`cubic` default, or `linear`), used by both
+  `sample_density` and `refine_mesh`. See Changed.
 
 ### Changed
 - `vtk` is now a declared dependency in `pyproject.toml` (`vtk>=9`). It was always
@@ -85,6 +670,36 @@ standalone importable library.
 - Dropped the pymeshlab 2022.2.post3 `PercentageValue` compatibility shim, whose only
   user was the removed `ultrafine` branch. This also removes an undeclared dependency on
   `importlib_metadata`; `environment.yml` already requires pymeshlab >= 2023.12.
+- The batch "are you sure?" prompt moved from `distances_orientations` to `refine_mesh`.
+  Refining every tomogram is the slowest step in the pipeline (hours per tomogram), so
+  `morphometrics refine_mesh config.yml` with no `--tomogram` now asks before starting
+  (`-f/--force` skips it); `distances_orientations` (~15 minutes on the tutorial data) no
+  longer prompts. Its `-f/--force` is kept as a hidden no-op that prints a deprecation
+  note, so existing scripts keep working; it will be removed in 2.0.
+- `refine_mesh` output says "final round of refinement" rather than "accepted surface"
+  (nothing is accepted until `accept_refinement`), and the "not curvature-ready" warning
+  now appears only on intermediate rounds, not on the final round that pycurv runs on
+  immediately afterwards.
+- **Density is now sampled with a cubic B-spline by default** (previously always
+  trilinear). Linear interpolation blurs most at points halfway between voxels, and at
+  ~1 nm/px that extra, position-dependent blur is enough to merge a bilayer's leaflets.
+  On four 9.98 Å/px OMM surfaces cubic sampling raised the strictly measured fraction
+  from 14–49% to 25–58%, with medians 0.05–0.27 nm lower; on a well-resolved example
+  surface thickness was unchanged (median 2.92 → 2.90 nm) while triangles with clearly
+  resolved leaflets rose from 54% to 67%. Spline coefficients are computed only for
+  the block of the tomogram the surface spans, so memory and run time are comparable
+  to linear. Samples outside the tomogram are still NaN. **Thickness values change
+  slightly: don't pool measurements made with and without it**; set
+  `interpolation: linear` to reproduce earlier results.
+- **Local averaging now uses the full configured radius on finely meshed surfaces.**
+  `measure_thickness` and `refine_mesh` gathered neighbors with a k=500 nearest
+  query, so once a ball of `average_radius` held more than 500 triangles only the
+  nearest 500 were kept and the effective radius silently shrank (e.g. ~8 nm instead
+  of 12 nm at ~0.4 nm² per triangle; far below 25 nm for refinement). Neighborhoods
+  are now drawn from a reproducibly, uniformly thinned surface so they span the whole
+  radius at the same cost (`_thickness_worker.radius_neighbors`). Surfaces whose
+  neighborhoods never exceeded 500 triangles are unaffected; on denser meshes
+  refinement centering and thickness now average over the radius you configured.
 
 ### Removed
 - `surface_generation.ultrafine`, superseded by isotropic remeshing (`isotropic_remesh` /
@@ -308,6 +923,7 @@ how the toolkit is invoked.
 - README reorganized (Installation / Quick start / Pipeline / Analysis &
   visualization / Reference / Upgrading) with a table of contents.
 
+[2.0.0b7]: https://github.com/baradlab/surface_morphometrics/releases
 [2.0.0b6]: https://github.com/baradlab/surface_morphometrics/releases
 [2.0.0b5]: https://github.com/baradlab/surface_morphometrics/releases
 [2.0.0b4]: https://github.com/baradlab/surface_morphometrics/releases
