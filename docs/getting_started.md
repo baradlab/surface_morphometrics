@@ -36,15 +36,19 @@ Those names are what you write as `class:` and `feature:` below.
 (nothing above it changes):
 
 - **`groups:`** — your conditions, guessed from shared tomogram-name prefixes
-  (`ctrl_ts_001`, `drug_ts_002` → `ctrl`, `drug`). Rename the buckets and check them with
-  `morphometrics features`. If the names show no pattern, every tomogram goes in one
+  (`ctrl_ts_001`, `drug_ts_002` → `ctrl`, `drug`). The prefix is the text before the
+  first `_`, `-` or `.`; a guess is made only when there are 2 to 6 prefixes, each shared
+  by at least 2 tomograms. Rename the buckets and check them with
+  `morphometrics features`. If the names show no such pattern, every tomogram goes in one
   bucket and you list each condition's names or globs yourself.
 - **`comparison:`** — which group to compare, and the multiple-comparison correction,
   with the optional settings commented out: `reference`, `stars`, `within` (named after
   your second group if you have one) and `tests`.
 - **`regions:`** (commented) — if one class has a distance to another, two named regions
-  that split it near and far, e.g. `IMM_near_OMM` and `IMM_far_from_OMM`. Uncomment them
-  and adjust the distances to use them.
+  that split it near and far, e.g. `IMM_near_OMM` (`OMM_dist < 20` nm) and
+  `IMM_far_from_OMM` (`OMM_dist > 40` nm, leaving a gap so the two do not blur into each
+  other). These cutoffs are only a starting point: uncomment the regions and set the
+  distances that mean something for your membranes.
 - **`analyses:`** — one analysis ready to run, plus every other comparison your data
   supports, commented out: class against class, the two regions against each other, every
   class × column, and every column restricted to a region. Delete the `# ` in front of the
@@ -163,6 +167,33 @@ says a p-value is at its floor, more tomograms is the only way to a stronger res
 
 Every column of `summary.csv`, `tests.csv` and `units.csv` is listed in
 [dataset.md](dataset.md#what-the-columns-mean).
+
+## One condition, or only a few tomograms
+
+**No conditions to compare.** If every tomogram is the same condition and you want to
+compare membranes or regions (OMM vs IMM, cristae vs boundary membrane), `compare_batch`
+still needs a `groups:` block. Put every tomogram in one bucket:
+
+```yaml
+groups:
+  condition:
+    All: ["*"]
+```
+
+and write analyses with `subsets:` (section 3). For a quick look at one feature across
+every membrane, `morphometrics violin config.yml -n <feature>` needs no groups at all.
+
+**How many tomograms a test needs.** The tomogram is the unit of replication, so the
+number of tomograms, not triangles, sets the smallest p-value a design can produce:
+
+| Design | Smallest possible two-sided p |
+|---|---|
+| Paired (classes or regions in the same tomograms), *n* tomograms | 1 tomogram: 1; 5: 0.0625; **6: 0.031** |
+| Two conditions, *n* vs *n* tomograms | 3 vs 3: 0.1; **4 vs 4: 0.029** |
+
+With fewer, the report still gives every value and effect size and says the p-value is at
+its floor; treat the result as description, not a test. A single tomogram can be
+described (values, histograms, `units.csv`) but not tested.
 
 ## Settings worth knowing on day one
 

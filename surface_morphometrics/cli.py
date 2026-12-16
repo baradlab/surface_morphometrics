@@ -15,6 +15,7 @@ __license__ = "GPLv3"
 import importlib
 import importlib.metadata
 import os
+import sys
 
 import click
 
@@ -89,6 +90,9 @@ _SECTIONS = [
 ]
 
 # Printed after a subcommand finishes successfully, to point at the next step.
+# "config.yml" is replaced by the config file the user actually passed, and {docs} by
+# the online docs (pip installs do not include the docs/ folder).
+DOCS_URL = "https://github.com/baradlab/surface_morphometrics/blob/main/docs/"
 _NEXT_HINTS = {
     "new_config": "Edit the generated config.yml, then run:  morphometrics make_meshes config.yml",
     "fetch_example": "Next:  cd into the example folder, then run:  morphometrics make_meshes config.yml",
@@ -97,10 +101,10 @@ _NEXT_HINTS = {
     "pycurv": "Next:  morphometrics distances_orientations config.yml   (or first refine: morphometrics refine_mesh config.yml)",
     "refine_mesh": "Next:  inspect the convergence plots, then commit one iteration:  morphometrics accept_refinement config.yml <step>",
     "accept_refinement": "Next:  morphometrics distances_orientations config.yml   (re-run morphometrics pycurv first if you accepted a lightweight iteration)",
-    "distances_orientations": "Next:  for thickness, morphometrics sample_density config.yml then morphometrics measure_thickness config.yml;  otherwise compare your data:  morphometrics features config.yml   (guide: docs/getting_started.md)",
+    "distances_orientations": "Next:  for thickness, morphometrics sample_density config.yml then morphometrics measure_thickness config.yml;  otherwise compare your data:  morphometrics features config.yml   (guide: {docs}getting_started.md)",
     "sample_density": "Next:  morphometrics measure_thickness config.yml",
-    "measure_thickness": "Next:  compare your data:  morphometrics features config.yml, then morphometrics new_study config.yml   (guide: docs/getting_started.md;  quick plots: morphometrics histogram / hist2d)",
-    "stats": "Next:  analyze the pickle in pandas, or plot with  morphometrics histogram / hist2d.  For cross-tomogram statistics (no pickle needed):  morphometrics features config.yml   (guide: docs/getting_started.md)",
+    "measure_thickness": "Next:  compare your data:  morphometrics features config.yml, then morphometrics new_study config.yml   (guide: {docs}getting_started.md;  quick plots: morphometrics histogram / hist2d)",
+    "stats": "Next:  analyze the pickle in pandas, or plot with  morphometrics histogram / hist2d.  For cross-tomogram statistics (no pickle needed):  morphometrics features config.yml   (guide: {docs}getting_started.md)",
     "generate_patches": "Next:  summarize per patch with  morphometrics patch_statistics config.yml  (or split files with  morphometrics extract_patches config.yml --by <prefix>_patch_number)",
     "label_components": "Next:  summarize per component with  morphometrics patch_statistics config.yml --pattern '*_components.csv'",
     "features": "Next:  morphometrics new_study config.yml   (drafts a study from these names)",
@@ -108,7 +112,7 @@ _NEXT_HINTS = {
     "compare_batch": "Next:  read report.txt in the output folder (summary.csv / tests.csv hold every number; units.csv the per-tomogram values)",
     "compare": "Next:  read report.txt in compare_<feature>_<group>/ next to the config (or your --output); to run many features at once:  morphometrics new_study config.yml",
     "violin": "Next:  read report.txt in violin_<feature>_<statistic>/ next to the config (or your --output); units.csv holds every plotted point",
-    "variogram": "Next:  read report.txt in the output folder (variogram.csv holds every fit; see docs/statistics.md for how to read nugget, sill and correlation length)",
+    "variogram": "Next:  read report.txt in the output folder (variogram.csv holds every fit; see {docs}statistics.md for how to read nugget, sill and correlation length)",
     "patch_statistics": "Next:  plot the per-region table with  morphometrics histogram / hist2d, or analyze patch_statistics.csv in pandas",
 }
 
@@ -267,7 +271,15 @@ def _print_next_step(result, **kwargs):
     hint = _NEXT_HINTS.get(ctx.invoked_subcommand)
     if hint:
         click.echo("\n" + "─" * 70)
-        click.echo(hint)
+        click.echo(_fill_hint(hint, sys.argv[2:]))
+
+
+def _fill_hint(hint, args):
+    """The hint with the user's own config file name and the online docs URL."""
+    configs = [a for a in args if a.endswith((".yml", ".yaml"))]
+    if configs:
+        hint = hint.replace("config.yml", configs[0])
+    return hint.replace("{docs}", DOCS_URL)
 
 
 # Entry point referenced by pyproject [project.scripts].

@@ -372,6 +372,50 @@ def write_noise_table(rows, path):
     return path
 
 
+def write_width_summary(widths, components, output_dir):
+    """Print and plot the surface-average bilayer width of every surface, per class,
+    and write violin.svg / violin.csv. Surfaces whose average profile did not resolve
+    a bilayer (NaN width) are counted but left out; a class with a single surface is
+    shown as a point, since a violin needs at least two values."""
+    # Print summary statistics: one surface-average width per surface. A surface whose
+    # average profile did not resolve a bilayer has a NaN width and is left out.
+    finite = {c: [w for w in widths[c] if np.isfinite(w)] for c in components}
+    shown = [c for c in components if finite[c]]
+    for component in shown:
+        print(f"{component} - mean: {np.mean(finite[component]):.3f}, "
+              f"stdev: {np.std(finite[component]):.3f} ({len(finite[component])} surfaces)")
+    for component in components:
+        unresolved = len(widths[component]) - len(finite[component])
+        if unresolved:
+            print(f"{component}: {unresolved} surface(s) without a resolved average bilayer")
+
+    # Statistical test (only meaningful with at least 2 surfaces in each of two classes)
+    tested = [c for c in shown if len(finite[c]) >= 2]
+    if len(tested) >= 2:
+        res = stats.ttest_ind(finite[tested[0]], finite[tested[1]])
+        print(f"Student's T Test ({tested[0]} vs {tested[1]}) pval: {res.pvalue}, df: {res.df}")
+
+    # Violin plot of the per-surface widths (points alone where a class has one surface)
+    if shown:
+        fig4, ax4 = plt.subplots()
+        positions = list(range(1, len(shown) + 1))
+        many = [(pos, finite[c]) for pos, c in zip(positions, shown) if len(finite[c]) >= 2]
+        if many:
+            ax4.violinplot([vals for _, vals in many], positions=[pos for pos, _ in many],
+                           showmedians=True)
+        for pos, c in zip(positions, shown):
+            ax4.scatter([pos] * len(finite[c]), finite[c], color="k", s=12, zorder=3)
+        ax4.set_xticks(positions)
+        ax4.set_xticklabels(shown)
+        ax4.set_ylabel("Surface-average thickness (nm)")
+        fig4.savefig(os.path.join(output_dir, "violin.svg"))
+
+        with open(os.path.join(output_dir, "violin.csv"), "w") as violin:
+            for component in shown:
+                vstring = ",".join([str(i) for i in finite[component]])
+                violin.write(f"{component},{vstring}\n")
+
+
 def run_measure_thickness(config, output_dir=None, noise_samples=0, noise_seed=0):
     """
     Main function to run thickness plotting and analysis.
@@ -517,32 +561,7 @@ def run_measure_thickness(config, output_dir=None, noise_samples=0, noise_seed=0
             fig.clear()
             plt.close()
 
-    # Print summary statistics
-    thicknesses = []
-    for component in components:
-        if widths[component]:
-            thicknesses.append(widths[component])
-            print(f"{component} - mean: {np.mean(widths[component]):.3f}, "
-                  f"stdev: {np.std(widths[component]):.3f}")
-
-    # Statistical tests (if we have at least 2 components with data)
-    if len(thicknesses) >= 2:
-        res = stats.ttest_ind(thicknesses[0], thicknesses[1])
-        print(f"Student's T Test pval: {res.pvalue}, df: {res.df}")
-
-    # Generate violin plot
-    if thicknesses:
-        fig4, ax4 = plt.subplots()
-        ax4.violinplot(thicknesses, showmedians=True)
-        ax4.set_xticks(range(1, len(components)+1))
-        ax4.set_xticklabels(components)
-        fig4.savefig(os.path.join(output_dir, "violin.svg"))
-
-        with open(os.path.join(output_dir, "violin.csv"), "w") as violin:
-            for component in components:
-                if widths[component]:
-                    vstring = ",".join([str(i) for i in widths[component]])
-                    violin.write(f"{component},{vstring}\n")
+    write_width_summary(widths, components, output_dir)
 
     # Generate histogram
     thickness_data = [thickness_measurements[c] for c in components if thickness_measurements[c]]

@@ -1592,7 +1592,7 @@ def _missing_group_message(ds, group):
         return (f"no group `{group}` is defined: the config has no `groups:` block. Add one "
                 "that assigns each tomogram to a condition, e.g.\n"
                 "  groups:\n    condition:\n      Control: [\"ctrl_*\"]\n"
-                "      Treated: [\"drug_*\"]\n(see docs/dataset.md, \"Grouping\").")
+                "      Treated: [\"drug_*\"]\n(see https://github.com/baradlab/surface_morphometrics/blob/main/docs/dataset.md#grouping-metadata-for-comparisons).")
     return (f"no group `{group}` is defined for these tomograms. Defined groups: "
             f"{', '.join(defined)}.{did_you_mean(group, defined)} Set `comparison.group` "
             "to the one to compare (it defaults to `condition`).")

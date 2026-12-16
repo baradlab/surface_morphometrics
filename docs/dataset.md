@@ -41,6 +41,12 @@ morphometrics compare config.yml -n curvedness_VV -g condition
 morphometrics compare_batch study.yml
 ```
 
+`config.yml` is a pipeline config. `study.yml`, used throughout this page, is any config
+that holds a study: either that same pipeline config with `groups:` and `analyses:` added
+(what `morphometrics new_study` does), or a separate file whose `datasets:` block points
+at one or more pipeline runs ([Multi-dataset comparisons](#multi-dataset-comparisons)).
+Every command here accepts either kind.
+
 ```yaml
 # config.yml — all optional
 statistics:
