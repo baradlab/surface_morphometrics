@@ -36,7 +36,7 @@ def test_merged_average_needs_force():
     assert params is None and forced is False            # default: strict, no prior
     params, forced = mt._global_bilayer_prior(merged, X, force=True)
     assert forced is True and params is not None
-    c1, w, c2, _ = params
+    c1, w, c2, _ = params[:4]
     assert abs(0.5 * (c1 + c2)) < 0.3                     # centered
     assert tw.MIN_THICKNESS < c2 - c1 <= tw.MAX_THICKNESS
 
@@ -46,7 +46,7 @@ def test_resolved_average_is_not_forced():
     p_default, f_default = mt._global_bilayer_prior(resolved, X)
     p_forced, f_forced = mt._global_bilayer_prior(resolved, X, force=True)
     assert f_default is False and f_forced is False
-    assert np.allclose(p_default, p_forced)
+    assert np.allclose(p_default[:4], p_forced[:4])
 
 
 def test_force_refuses_a_genuine_single_peak():

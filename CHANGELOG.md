@@ -434,6 +434,40 @@ significance tester, and spatially-aware comparison tools that treat the tomogra
   unchanged), and now also reports the ICC and warns when it is high (see Added).
 
 ### Fixed
+- **Lopsided bilayers** (one leaflet much denser than the other, such as a Gram-negative
+  outer membrane, whose LPS leaflet is about twice as dense) now refine and measure
+  correctly. Before, about a third of triangles were centered about 2 nm off, on the
+  dense leaflet, and a surface average sitting just under the leaflet threshold was
+  called a single peak, so it gave no centering or prior at all. On two outer-membrane
+  tomograms:
+  - The surface average is gated at a quarter of the stronger leaflet's height rather
+    than half (it has far less noise than any neighborhood), so a 2:1 bilayer is fitted
+    (R² 0.99, 3.8 nm) rather than called a single peak.
+  - Per triangle, the gate becomes half the surface average's own leaflet ratio,
+    between 0.2 and 0.5. Balanced membranes keep about 0.5; these outer membranes get
+    about 0.25. Thickness is measured on 75% of triangles instead of 66% (Position_9_2).
+  - When a triangle's bilayer fit is rejected, refinement centers it by matching its
+    profile against the surface average, not with a single Gaussian, which sits on
+    the denser leaflet. Triangles centered more than 0.7 nm off: 30–33% before, 0–3%
+    now. These show as `template` in the fit-method summary.
+  - The recovery tier checks a merged triangle's center against that same template
+    match instead of a single Gaussian, which on a lopsided bilayer disagreed with
+    every correct center.
+  - A bilayer seen only through a lowered gate must also look like a membrane: leaflets
+    at most 5 nm apart, no wider than 1.6 nm, with a dip of at least 15% between them;
+    per triangle it must also agree with the template center. Without these checks,
+    the lower gate turned a single peak beside neighboring density into a bilayer in
+    31 more of 180 synthetic cases; with them, it accepts exactly the cases the old gate
+    did.
+  - Balanced membranes are essentially unchanged: refining a mitochondrial IMM and OMM
+    gives the same global fits and convergence, and final surfaces within 0.01 nm
+    (median) of the previous release, with no triangle moved more than 1 nm; the
+    ~5% of triangles that used to fall back to a single Gaussian now use the template.
+  - refine_mesh reports the surface average's leaflet height ratio and the
+    per-triangle cutoff it sets, e.g. `Average leaflet height ratio: 0.53
+    (per-triangle cutoff 0.26)`.
+  - `tests/test_unbalanced_bilayer.py` keeps an eye on this, with real profiles from
+    both tomograms (`tests/data/unbalanced_bilayer_profiles.npz`, 180 KB).
 - `make_meshes` no longer reports success from a `.ply` left by an earlier run: the old
   file is removed first, and a nonzero exit from the meshing step counts as a failure
   even if it wrote a partial file.
