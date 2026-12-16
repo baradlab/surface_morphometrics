@@ -1,9 +1,12 @@
 """`refine_mesh` command-line options override the config, which overrides the
 package defaults (before 2.0.0b7 the merged defaults silently beat -n / -d / --xcorr)."""
+import pytest
 import yaml
 from click.testing import CliRunner
 
-from surface_morphometrics.refine_mesh import refine_mesh_cli
+# refine_mesh imports pycurv at module load (conda-only; absent in pip CI).
+pytest.importorskip("pycurv")
+from surface_morphometrics.refine_mesh import refine_mesh_cli  # noqa: E402
 
 
 def _settings(tmp_path, *args, refinement=None):

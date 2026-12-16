@@ -372,6 +372,13 @@ Two config keys were also renamed: `data_dir` → `seg_dir`, and `max_triangles`
 ## Dependencies
 Numpy, Scipy, Pandas, mrcfile, Click, Matplotlib, starfile, Pymeshlab, and [PyCurv](https://github.com/kalemaria/pycurv) (which pulls in Pyto and graph-tool). The conda environment files install everything; see [Installation](#installation).
 
+### Running the tests
+```bash
+pip install -e .[test]
+pytest -q
+```
+GitHub CI installs with pip, so it has no pycurv, graph-tool or pymeshlab. Tests that need them are skipped there, and the run ends with a **"pycurv not installed"** warning. A green CI run therefore does not cover the pycurv-touching steps (`pycurv`, `refine_mesh`, `accept_refinement`, `distances_orientations`, `flip_normals`): if you change any of them, run the suite locally in the conda environment, where every test runs.
+
 ---
 
 ## Citation
