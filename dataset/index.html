@@ -1,0 +1,2414 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Quantification of membrane surfaces segmented from cryo-ET: meshing, curvature, distances, thickness, and tomogram-level statistics.">
+      
+      
+        <meta name="author" content="baradlab">
+      
+      
+        <link rel="canonical" href="https://baradlab.com/surface_morphometrics/dataset/">
+      
+      
+        <link rel="prev" href="../statistics/">
+      
+      
+        <link rel="next" href="../patches/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Datasets & study configs - Surface Morphometrics</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#datasets-filtering-and-grouped-comparisons" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="Surface Morphometrics" class="md-header__button md-logo" aria-label="Surface Morphometrics" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 16.5c0 .38-.21.71-.53.88l-7.9 4.44c-.16.12-.36.18-.57.18s-.41-.06-.57-.18l-7.9-4.44A.99.99 0 0 1 3 16.5v-9c0-.38.21-.71.53-.88l7.9-4.44c.16-.12.36-.18.57-.18s.41.06.57.18l7.9 4.44c.32.17.53.5.53.88zM12 4.15 6.04 7.5 12 10.85l5.96-3.35zM5 15.91l6 3.38v-6.71L5 9.21zm14 0v-6.7l-6 3.37v6.71z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Surface Morphometrics
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Datasets & study configs
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="blue" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/baradlab/surface_morphometrics" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    baradlab/surface_morphometrics
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Surface Morphometrics" class="md-nav__button md-logo" aria-label="Surface Morphometrics" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 16.5c0 .38-.21.71-.53.88l-7.9 4.44c-.16.12-.36.18-.57.18s-.41-.06-.57-.18l-7.9-4.44A.99.99 0 0 1 3 16.5v-9c0-.38.21-.71.53-.88l7.9-4.44c.16-.12.36-.18.57-.18s.41.06.57.18l7.9 4.44c.32.17.53.5.53.88zM12 4.15 6.04 7.5 12 10.85l5.96-3.35zM5 15.91l6 3.38v-6.71L5 9.21zm14 0v-6.7l-6 3.37v6.71z"/></svg>
+
+    </a>
+    Surface Morphometrics
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/baradlab/surface_morphometrics" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    baradlab/surface_morphometrics
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running the pipeline
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Running the pipeline
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../pipeline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The pipeline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../normals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Normal orientation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quantifications/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Measurements
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analysis
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Analysis
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting_started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Your first comparison
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../statistics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Statistics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Datasets & study configs
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Datasets & study configs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#tldr" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TL;DR
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#filtering-choosing-triangles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Filtering: choosing triangles
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#selection-choosing-tomograms-and-surfaces" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Selection: choosing tomograms and surfaces
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#grouping-metadata-for-comparisons" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Grouping: metadata for comparisons
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#morphometrics-compare-a-spatially-aware-treatment-comparison" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        morphometrics compare: a spatially-aware treatment comparison
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#morphometrics-violin-one-feature-across-membrane-classes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        morphometrics violin: one feature across membrane classes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#multi-dataset-comparisons" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Multi-dataset comparisons
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#morphometrics-compare_batch-many-analyses-n-conditions-one-config" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        morphometrics compare_batch: many analyses, N conditions, one config
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="morphometrics compare_batch: many analyses, N conditions, one config">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#comparing-subsets-conditions-classes-or-filters-subsets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Comparing subsets: conditions, classes, or filters (subsets:)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#named-regions-define-a-part-of-a-membrane-once-regions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Named regions: define a part of a membrane once (regions:)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#choosing-which-comparisons-and-tests-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choosing which comparisons and tests run
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#output-one-folder-per-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Output: one folder per run
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Output: one folder per run">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-the-columns-mean" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the columns mean
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#variograms-in-a-study-variograms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Variograms in a study (variograms:)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-dataset-object-python-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Dataset object (Python API)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The Dataset object (Python API)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#feeding-the-statistics-tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Feeding the statistics tools
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#caching" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Caching
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#compatibility-with-older-scripts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compatibility with older scripts
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../patches/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Patches & components
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../export/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Exporting surfaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/baradlab/surface_morphometrics/tree/main/examples" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Worked examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Courses
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Courses
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://baradlab.com/morphometrics_2hr/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Surface Morphometrics in 2 Hours
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://baradlab.com/michigan_tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CryoET Segmentation & Modeling (Michigan)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/baradlab/surface_morphometrics/blob/main/CHANGELOG.md" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#tldr" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TL;DR
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#filtering-choosing-triangles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Filtering: choosing triangles
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#selection-choosing-tomograms-and-surfaces" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Selection: choosing tomograms and surfaces
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#grouping-metadata-for-comparisons" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Grouping: metadata for comparisons
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#morphometrics-compare-a-spatially-aware-treatment-comparison" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        morphometrics compare: a spatially-aware treatment comparison
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#morphometrics-violin-one-feature-across-membrane-classes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        morphometrics violin: one feature across membrane classes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#multi-dataset-comparisons" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Multi-dataset comparisons
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#morphometrics-compare_batch-many-analyses-n-conditions-one-config" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        morphometrics compare_batch: many analyses, N conditions, one config
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="morphometrics compare_batch: many analyses, N conditions, one config">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#comparing-subsets-conditions-classes-or-filters-subsets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Comparing subsets: conditions, classes, or filters (subsets:)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#named-regions-define-a-part-of-a-membrane-once-regions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Named regions: define a part of a membrane once (regions:)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#choosing-which-comparisons-and-tests-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choosing which comparisons and tests run
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#output-one-folder-per-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Output: one folder per run
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Output: one folder per run">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-the-columns-mean" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the columns mean
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#variograms-in-a-study-variograms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Variograms in a study (variograms:)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-dataset-object-python-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Dataset object (Python API)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The Dataset object (Python API)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#feeding-the-statistics-tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Feeding the statistics tools
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#caching" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Caching
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#compatibility-with-older-scripts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compatibility with older scripts
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="datasets-filtering-and-grouped-comparisons">Datasets, filtering, and grouped comparisons<a class="headerlink" href="#datasets-filtering-and-grouped-comparisons" title="Permanent link">&para;</a></h1>
+<blockquote>
+<p><strong>New to the statistics tools?</strong> Start with <a href="../getting_started/">Your first comparison</a>:
+four commands from quantified surfaces to a written report. This page is the reference.</p>
+</blockquote>
+<p>How to select and group surfaces for analysis, and how to run comparisons more complex
+than a single violin plot. This is the layer between the raw per-surface CSVs the
+pipeline writes and the statistics described in <a href="../statistics/">statistics.md</a>.</p>
+<p>Three capabilities, each usable on its own and composable:</p>
+<ul>
+<li><strong>Filtering</strong> — keep only the triangles you care about (e.g. cristae) before summarizing.</li>
+<li><strong>Selection</strong> — choose which tomograms and surfaces enter an analysis.</li>
+<li><strong>Grouping</strong> — attach metadata (condition, morphology, …) to tomograms so a treatment
+  comparison flows from the config instead of hand-coded lists.</li>
+</ul>
+<p>They are available as config settings (the <code>statistics:</code> block and each analysis, for
+<code>compare_batch</code> and the commands below), as command-line flags on <code>violin</code> (<code>--filter</code>,
+<code>--include/--exclude-tomograms</code>, <code>--min-triangles</code>, <code>--min-area</code>) and <code>compare</code>
+(<code>--filter</code>), across several runs at once via a <code>datasets:</code> block, and, for anything bespoke, through the
+<code>Dataset</code> object in Python. <code>violin</code> and <code>compare</code> are quick, single-feature front ends
+to the <code>compare_batch</code> engine: each builds a one-off study and runs it, so the same data
+and settings give the same numbers in all three, and each writes the same kind of
+output folder (see <a href="#output-one-folder-per-run">Output</a>).</p>
+<hr />
+<h2 id="tldr">TL;DR<a class="headerlink" href="#tldr" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="c1"># Isolate cristae (IMM far from the OMM junction) and compare their curvedness spread</span>
+morphometrics<span class="w"> </span>violin<span class="w"> </span>config.yml<span class="w"> </span>-n<span class="w"> </span>curvedness_VV<span class="w"> </span>--statistic<span class="w"> </span>std<span class="w"> </span>--filter<span class="w"> </span><span class="s1">'IMM:OMM_dist&gt;=20'</span>
+
+<span class="c1"># Drop known-bad tomograms and tiny surfaces</span>
+morphometrics<span class="w"> </span>violin<span class="w"> </span>config.yml<span class="w"> </span>-n<span class="w"> </span>thickness<span class="w"> </span>--exclude-tomograms<span class="w"> </span>UF3<span class="w"> </span>--exclude-tomograms<span class="w"> </span>TE1<span class="w"> </span>--min-triangles<span class="w"> </span><span class="m">500</span>
+
+<span class="c1"># Treatment comparison between the conditions defined in the config `groups:` block</span>
+morphometrics<span class="w"> </span>compare<span class="w"> </span>config.yml<span class="w"> </span>-n<span class="w"> </span>curvedness_VV<span class="w"> </span>-g<span class="w"> </span>condition
+
+<span class="c1"># A whole study: many analyses x N conditions, possibly across several runs</span>
+morphometrics<span class="w"> </span>compare_batch<span class="w"> </span>study.yml
+</code></pre></div>
+<p><code>config.yml</code> is a pipeline config. <code>study.yml</code>, used throughout this page, is any config
+that holds a study: either that same pipeline config with <code>groups:</code> and <code>analyses:</code> added
+(what <code>morphometrics new_study</code> does), or a separate file whose <code>datasets:</code> block points
+at one or more pipeline runs (<a href="#multi-dataset-comparisons">Multi-dataset comparisons</a>).
+Every command here accepts either kind.</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># config.yml — all optional</span>
+<span class="nt">statistics</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">filters</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">IMM</span><span class="p p-Indicator">:</span><span class="nv">OMM_dist&gt;=20</span><span class="p p-Indicator">]</span><span class="w">      </span><span class="c1"># triangle filters, ANDed</span>
+<span class="w">  </span><span class="nt">exclude_tomograms</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">UF3</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">TE1</span><span class="p p-Indicator">]</span><span class="w">    </span><span class="c1"># names or globs</span>
+<span class="w">  </span><span class="nt">min_triangles</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">500</span>
+<span class="w">  </span><span class="nt">cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">                      </span><span class="c1"># parquet parse-cache for faster re-runs</span>
+<span class="nt">groups</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">condition</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">Tg</span><span class="p">:</span><span class="w">      </span><span class="p p-Indicator">[</span><span class="nv">TF*</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">UF*</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">Vehicle</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">TE*</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">UE*</span><span class="p p-Indicator">]</span>
+</code></pre></div>
+<hr />
+<h2 id="filtering-choosing-triangles">Filtering: choosing triangles<a class="headerlink" href="#filtering-choosing-triangles" title="Permanent link">&para;</a></h2>
+<p>A <strong>filter</strong> keeps only triangles whose per-triangle property satisfies a comparison,
+applied to a surface <em>before</em> its feature is area-weighted-summarized. The canonical use
+is isolating a subcompartment — e.g. mitochondrial cristae are the IMM triangles far from
+the OMM contact site, so <code>IMM:OMM_dist&gt;=20</code> selects them.</p>
+<p><strong>Syntax</strong>: <code>[CLASS:]PROPERTY OP VALUE</code>, with <code>OP</code> one of <code>&gt;= &lt;= == != &gt; &lt;</code>. Spaces around
+the colon and the operator are ignored (<code>IMM:OMM_dist &gt; 20</code> works).</p>
+<table>
+<thead>
+<tr>
+<th>Filter</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>OMM_dist&gt;=20</code></td>
+<td>every class that has an <code>OMM_dist</code> column, triangles ≥ 20 nm</td>
+</tr>
+<tr>
+<td><code>IMM:OMM_dist&lt;12</code></td>
+<td>only the IMM class</td>
+</tr>
+<tr>
+<td><code>IMM:OMM_dist&gt;=5</code> <strong>and</strong> <code>IMM:OMM_dist&lt;=20</code></td>
+<td>a range — pass two filters</td>
+</tr>
+</tbody>
+</table>
+<p>Filters are <strong>ANDed</strong>, a <strong>range is two filters</strong>, and a filter scoped to a class
+(<code>IMM:…</code>) leaves other classes untouched. Parsing is structured (a regex + a fixed
+operator table), never <code>eval</code>, so a filter string is safe to store in a config file.
+Semantics: a filter whose property is absent from a surface drops that whole surface, and
+<code>NaN</code> never satisfies a comparison. A surface left with no triangles is dropped as a unit.</p>
+<p>On the command line, <code>--filter</code> is repeatable and merged with <code>statistics.filters</code>:</p>
+<div class="highlight"><pre><span></span><code>morphometrics<span class="w"> </span>violin<span class="w"> </span>config.yml<span class="w"> </span>-n<span class="w"> </span>curvedness_VV<span class="w"> </span>--filter<span class="w"> </span><span class="s1">'IMM:OMM_dist&gt;=5'</span><span class="w"> </span>--filter<span class="w"> </span><span class="s1">'IMM:OMM_dist&lt;=20'</span>
+</code></pre></div>
+<p>The active filter is recorded in the plot title and the per-unit CSV, so a figure is
+self-documenting.</p>
+<blockquote>
+<p>Filtering here is <strong>inline</strong> — no files are written. If you instead want a persistent
+filtered surface to run the rest of the pipeline on, use <code>morphometrics extract_patches</code>,
+which materializes a new surface file.</p>
+</blockquote>
+<hr />
+<h2 id="selection-choosing-tomograms-and-surfaces">Selection: choosing tomograms and surfaces<a class="headerlink" href="#selection-choosing-tomograms-and-surfaces" title="Permanent link">&para;</a></h2>
+<p>Distinct from filtering <em>within</em> a surface, selection chooses <em>which units</em> enter the
+analysis at all.</p>
+<ul>
+<li><code>--include-tomograms</code> / <code>--exclude-tomograms</code> (<code>violin</code>) take names or shell globs (<code>TF*</code>, <code>?E*</code>,
+  <code>UF3</code>); <strong>exclude wins over include</strong>. This replaces the hardcoded <code>if key in [...]</code>
+  and <code>key[1] == "F"</code> lists that recur in older analysis scripts.</li>
+<li><code>--min-triangles</code> / <code>--min-area</code> (<code>violin</code>) drop a surface or organelle that, after
+  filtering, is too small to be a reliable data point.</li>
+</ul>
+<p>All four are mirrored by <code>statistics.{include_tomograms, exclude_tomograms, min_triangles,
+min_area}</code> config keys, which every command (<code>compare</code> and <code>compare_batch</code> included)
+reads; command-line values override the config. An analysis's own <code>min_triangles</code> /
+<code>min_area</code> override both. The number of
+tomograms excluded and surfaces dropped is reported so a filter's effect is visible.</p>
+<hr />
+<h2 id="grouping-metadata-for-comparisons">Grouping: metadata for comparisons<a class="headerlink" href="#grouping-metadata-for-comparisons" title="Permanent link">&para;</a></h2>
+<p>A <code>groups:</code> config block maps each tomogram to a <strong>bucket</strong> per group, by name or glob:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">groups</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">condition</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">Tg</span><span class="p">:</span><span class="w">      </span><span class="p p-Indicator">[</span><span class="nv">TF*</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">UF*</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">Vehicle</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">TE*</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">UE*</span><span class="p p-Indicator">]</span>
+<span class="w">  </span><span class="nt">morphology</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">fragmented</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"?F*"</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">elongated</span><span class="p">:</span><span class="w">  </span><span class="p p-Indicator">[</span><span class="s">"?E*"</span><span class="p p-Indicator">]</span>
+</code></pre></div>
+<p>A bucket is a list of names/globs, a single glob, or one of two explicit forms:</p>
+<table>
+<thead>
+<tr>
+<th>Bucket spec</th>
+<th>Means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>"*"</code></td>
+<td>every tomogram (an ordinary glob — e.g. a dataset that is all one condition)</td>
+</tr>
+<tr>
+<td><code>rest</code></td>
+<td>every tomogram <strong>no other bucket in this group claimed</strong> — at most one per group</td>
+</tr>
+</tbody>
+</table>
+<div class="highlight"><pre><span></span><code><span class="nt">groups</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">drp1</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">Positive</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">ts_002</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">ts_017</span><span class="p p-Indicator">]</span><span class="w">     </span><span class="c1"># enumerate only the interesting set...</span>
+<span class="w">    </span><span class="nt">Negative</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">rest</span><span class="w">                 </span><span class="c1"># ...everything else lands here</span>
+</code></pre></div>
+<p>An empty or missing bucket (<code>[]</code>, <code>null</code>) is an <strong>error</strong>, not a catch-all: read literally
+it would match nothing, and treating it as "the rest" would quietly sweep every leftover
+tomogram into it. (<code>"*"</code> next to another bucket is also an error — every tomogram would
+match two buckets; that is what <code>rest</code> is for. A tomogram literally named <code>rest</code> can still
+be listed as <code>[rest]</code>.)</p>
+<p>Every included tomogram must land in <strong>exactly one bucket per group</strong> — this is validated
+when the dataset loads, and a tomogram that matches zero buckets (unassigned) or more than
+one (ambiguous) is a clear error listing the offenders, not a silent mistake. Exclude
+tomograms you do not want assigned via <code>statistics.exclude_tomograms</code>.</p>
+<p>Grouping (metadata) and selection (membership) are orthogonal: selection decides which
+tomograms exist; grouping labels the ones that do.</p>
+<hr />
+<h2 id="morphometrics-compare-a-spatially-aware-treatment-comparison"><code>morphometrics compare</code>: a spatially-aware treatment comparison<a class="headerlink" href="#morphometrics-compare-a-spatially-aware-treatment-comparison" title="Permanent link">&para;</a></h2>
+<p>The command form of "is this feature different between conditions?", done correctly. It
+compares one feature between the buckets of a group, <strong>per membrane class</strong>:</p>
+<div class="highlight"><pre><span></span><code>morphometrics<span class="w"> </span>compare<span class="w"> </span>config.yml<span class="w"> </span>-n<span class="w"> </span>curvedness_VV<span class="w"> </span>-g<span class="w"> </span>condition
+</code></pre></div>
+<div class="highlight"><pre><span></span><code>=== curvedness_VV on IMM [IMM.curvedness_VV] ===
+  units: Tg=3, Vehicle=3
+  Tg vs Vehicle (per-tomogram median): 0.06 vs 0.0402, Mann-Whitney p=0.1
+  Tg vs Vehicle (pooled): KS=0.673  p=0.1000 (floor 0.1, exact)  &lt;-- AT FLOOR: needs more tomograms
+      mean Tg: 0.0603 [0.0563, 0.0644]
+      mean Vehicle: 0.0404 [0.0371, 0.0438]
+</code></pre></div>
+<p>It is a one-off <code>compare_batch</code> study with one analysis per class that carries the
+feature (or the classes / regions named with <code>--class</code> / <code>--region</code>), so everything in
+<a href="#morphometrics-compare_batch-many-analyses-n-conditions-one-config">the batch runner</a>
+applies. What it
+reports, and why (see <a href="../statistics/">statistics.md</a> for the full rationale):</p>
+<ul>
+<li><strong>Per-tomogram summary tests</strong> (Mann-Whitney, Welch, KS on one value per tomogram;
+  <code>--statistic</code> chooses the summary, <code>median</code> by default), drawn as one violin per class.</li>
+<li><strong>A whole-distribution test</strong>: an area-weighted KS distance between the two <em>pooled</em>
+  condition distributions (or <code>--distribution-statistic wasserstein</code>, in the feature's
+  own units). It uses every triangle, so it is sensitive to differences anywhere in the
+  distribution, not just the mean.</li>
+<li><strong>The p-value treats the tomogram as the unit of replication</strong>, via a permutation test
+  that shuffles the condition label across tomograms. This is the one thing that makes the
+  comparison honest: a pooled test with <em>n = triangles</em> would report <code>p &lt; 10⁻³⁰⁰</code> for
+  almost any pair of conditions, because neighbouring triangles are not independent.</li>
+<li><strong>Small designs get exact p-values.</strong> When the number of ways to split the tomograms
+  between the two conditions is no larger than <code>--reps</code> (70 for 4 vs 4, 1,365 for 4 vs 11),
+  every split is scored, so the p-value is exact and reproducible (<code>exact</code> column).
+  Larger designs sample <code>--reps</code> random splits (5000 by default). In <code>compare_batch</code>,
+  <code>comparison.exact: false</code> always samples, which reproduces results from before 2.0.0b7.</li>
+<li><strong>The <code>floor</code></strong> is the smallest p-value the permutation could ever return given the
+  number of tomograms (<code>1 / C(n_a+n_b, n_a)</code>, doubled when n_a = n_b). With 3 vs 3 tomograms it is 0.1 — so even
+  perfectly separated conditions cannot beat p ≈ 0.1. The command flags when p is at the
+  floor: the fix is <em>more tomograms</em>, not more triangles.</li>
+<li><strong>Per-condition means</strong> come with <code>cluster_t_interval</code> confidence intervals over the
+  per-tomogram means, so you see the direction and magnitude, not only significance.</li>
+<li><strong>Multiple comparisons</strong> are corrected across every class and pair of the run
+  (<code>--correction</code>, Holm by default).</li>
+</ul>
+<p>With <code>--split-components</code>, each organelle is a unit (more power for the effect size), but
+the condition is permuted at the <strong>tomogram</strong> level (nested), so the p-value floor is
+still set by the number of tomograms — organelles within a tomogram are not independent
+replicates. <code>--filter</code> composes, so comparing <em>cristae</em> curvature between conditions is:</p>
+<div class="highlight"><pre><span></span><code>morphometrics<span class="w"> </span>compare<span class="w"> </span>config.yml<span class="w"> </span>-n<span class="w"> </span>curvedness_VV<span class="w"> </span>-g<span class="w"> </span>condition<span class="w"> </span>--filter<span class="w"> </span><span class="s1">'IMM:OMM_dist&gt;=20'</span>
+</code></pre></div>
+<p>A group with more than two buckets compares every pair; <code>--reference Control</code> compares
+each against one, <code>--conditions Control,Drug</code> (or <code>--conditions Control --conditions
+Drug</code>) picks some, and <code>--within morphology</code> compares conditions only inside each level
+of another group. <code>--tests permutation</code> runs only the whole-distribution test.</p>
+<p>Results go to <code>compare_&lt;feature&gt;_&lt;group&gt;/</code> next to the config (<code>--output</code> to change it).</p>
+<h2 id="morphometrics-violin-one-feature-across-membrane-classes"><code>morphometrics violin</code>: one feature across membrane classes<a class="headerlink" href="#morphometrics-violin-one-feature-across-membrane-classes" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code>morphometrics<span class="w"> </span>violin<span class="w"> </span>config.yml<span class="w"> </span>-n<span class="w"> </span>IMM_dist<span class="w">                     </span><span class="c1"># plot only</span>
+morphometrics<span class="w"> </span>violin<span class="w"> </span>config.yml<span class="w"> </span>-n<span class="w"> </span>IMM_dist<span class="w"> </span>--test<span class="w"> </span>mwu<span class="w">          </span><span class="c1"># paired tests + stars</span>
+morphometrics<span class="w"> </span>violin<span class="w"> </span>study.yml<span class="w"> </span>-n<span class="w"> </span>curvedness_VV<span class="w"> </span>--condition<span class="w"> </span>Control<span class="w"> </span>--test<span class="w"> </span>mwu
+</code></pre></div>
+<p>One violin per class carrying the feature, one point per tomogram (the area-weighted
+summary chosen with <code>--statistic</code>). It is a one-off <code>compare: classes</code> study:</p>
+<ul>
+<li><strong>Tests are paired by tomogram</strong> (Wilcoxon signed-rank, paired t, and a paired
+  permutation test), because every class is measured in the same tomograms. Each pair
+  uses the tomograms that have both classes; the ones left out (e.g. tomograms without
+  ER) are listed in the log and the report, and a note says when a pair has too few
+  tomograms to reach significance. <code>--test mwu</code> draws Wilcoxon stars, <code>--test ttest</code>
+  paired-t stars. <code>--unpaired</code> tests the classes as independent groups instead
+  (Mann-Whitney / Welch, as before 2.0.0b7).</li>
+<li><strong><code>--split-components</code></strong> plots one point per organelle and tests organelles as
+  independent groups. Each class's intraclass correlation (ICC) is reported with its
+  design effect and effective number of organelles; a warning says when organelles
+  cluster by tomogram strongly enough that the stars overstate significance.</li>
+<li><strong>Multi-dataset configs</strong> work: <code>--condition X</code> (a bucket of <code>-g</code>, <code>condition</code> by
+  default) uses one group's tomograms; without it every tomogram is pooled.</li>
+<li>Without <code>--test</code> it only plots (and writes the per-tomogram values). A plain
+  single-run violin ignores a <code>groups:</code> block, so a mislabeled one does not stop it.</li>
+</ul>
+<p>Results go to <code>violin_&lt;feature&gt;_&lt;statistic&gt;/</code> next to the config.</p>
+<hr />
+<h2 id="multi-dataset-comparisons">Multi-dataset comparisons<a class="headerlink" href="#multi-dataset-comparisons" title="Permanent link">&para;</a></h2>
+<p>Real studies often span several independently processed runs — a control dataset, a
+treatment dataset, a mutant segmented months later — each with its own <code>work_dir</code>. A
+<strong><code>datasets:</code></strong> block federates them into one comparison. Every analysis command
+(<code>compare</code>, <code>violin</code>, <code>compare_batch</code>, <code>variogram</code>) accepts such a config in place of the usual
+<code>seg_dir</code>/<code>work_dir</code>:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># study.yml</span>
+<span class="nt">classes</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">OMM</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">IMM</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">ER</span><span class="p p-Indicator">]</span><span class="w">          </span><span class="c1"># (or segmentation_values:) -- needed to parse CSV names</span>
+<span class="nt">statistics</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">cache</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span><span class="w">                    </span><span class="c1"># parquet cache under each work_dir</span>
+<span class="w">  </span><span class="nt">exclude_tomograms</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">ts_bad</span><span class="p p-Indicator">]</span><span class="w">    </span><span class="c1"># every dataset; merged with each entry's own list</span>
+<span class="nt">datasets</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">control</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">work_dir</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/data/control/morphometrics/</span>
+<span class="w">    </span><span class="nt">groups</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">condition</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">Control</span><span class="p">:</span><span class="w"> </span><span class="s">"*"</span><span class="p p-Indicator">}}</span><span class="w">        </span><span class="c1"># "*" = every tomogram of this dataset</span>
+<span class="w">  </span><span class="nt">drug</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">work_dir</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/data/drug/morphometrics/</span>
+<span class="w">    </span><span class="nt">exclude_tomograms</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">bad_ts_*</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">groups</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">condition</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">Drug</span><span class="p">:</span><span class="w"> </span><span class="s">"*"</span><span class="p p-Indicator">}}</span>
+<span class="w">  </span><span class="nt">mutant</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">work_dir</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">/data/mutant/morphometrics/</span><span class="w">      </span><span class="c1"># used if it holds surface CSVs...</span>
+<span class="w">    </span><span class="nt">pickle</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">../mutant.pkl</span><span class="w">                      </span><span class="c1"># ...otherwise this legacy Experiment pickle</span>
+<span class="w">    </span><span class="nt">groups</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">condition</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">Mutant positive</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">ts_002</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">ts_017</span><span class="p p-Indicator">]</span><span class="w">      </span><span class="c1"># name-split within one dataset</span>
+<span class="w">        </span><span class="nt">Mutant negative</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">rest</span><span class="w">                  </span><span class="c1"># every tomogram not listed above</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code>morphometrics<span class="w"> </span>compare<span class="w"> </span>study.yml<span class="w"> </span>-n<span class="w"> </span>curvedness_VV<span class="w"> </span>-g<span class="w"> </span>condition<span class="w"> </span>--conditions<span class="w"> </span>Control,Drug
+morphometrics<span class="w"> </span>compare<span class="w"> </span>study.yml<span class="w"> </span>-n<span class="w"> </span>IMM_dist<span class="w"> </span>-g<span class="w"> </span>dataset<span class="w">     </span><span class="c1"># whole datasets, no groups needed</span>
+</code></pre></div>
+<p>How it behaves:</p>
+<ul>
+<li><strong>Backends.</strong> Each entry loads from its per-surface CSVs when <code>work_dir</code> has them,
+  otherwise from a legacy <code>Experiment</code> <code>pickle</code>. Tomograms are discovered from the CSV names
+  (or from <code>seg_dir/*.mrc</code> when the entry gives a <code>seg_dir</code>), so runs whose segmentation
+  folder has moved still load. Relative paths resolve against the config file's folder.</li>
+<li><strong>A dataset with no data is an error</strong>, naming the path that was tried — a silently
+  dropped dataset would quietly change a comparison. Mark an entry <code>optional: true</code> to skip
+  it instead.</li>
+<li><strong>Identity.</strong> Units are namespaced <code>&lt;dataset&gt;/&lt;tomogram&gt;</code>, so two runs may both contain a
+  <code>ts_001</code> without being confused, and the nested permutation's floor counts tomograms
+  correctly.</li>
+<li><strong>Metadata.</strong> Each entry's <code>groups:</code> is merged over any top-level <code>groups:</code> and validated
+  per dataset (every tomogram in exactly one bucket). Every tomogram also carries an
+  implicit <strong><code>dataset</code></strong> group whose value is its dataset name.</li>
+<li><strong>Selection.</strong> Top-level <code>statistics.include_tomograms</code> / <code>exclude_tomograms</code> apply to
+  every dataset as a default, merged with that entry's own <code>include_tomograms</code> /
+  <code>exclude_tomograms</code> (exclude still wins over include). Names are matched within each
+  dataset, so a top-level <code>exclude_tomograms: [ts_005]</code> drops <code>ts_005</code> from <em>every</em>
+  dataset that has one; to drop it from only one, put it on that entry. The load log says
+  which dataset(s) each top-level exclude matched, warns about a top-level pattern that
+  matches no tomogram anywhere (usually a typo), and notes any dataset the selection
+  leaves empty. A top-level <code>include_tomograms</code> likewise restricts every dataset; an
+  entry's own include patterns are added to it, not substituted for it.</li>
+<li>Entry keys: <code>work_dir</code>, <code>seg_dir</code>, <code>pickle</code>, <code>groups</code>, <code>include_tomograms</code>,
+  <code>exclude_tomograms</code>, <code>classes</code>, <code>radius_hit</code>, <code>optional</code>.</li>
+</ul>
+<p>In Python, <code>MultiDataset</code> has the same collection interface as <code>Dataset</code>
+(<code>labels</code>, <code>metadata(stratum)</code>, <code>collect_feature</code>), so the <code>spatial_stats</code> recipe below
+works unchanged on it:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">surface_morphometrics.multidataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_for_analysis</span>
+<span class="n">ds</span> <span class="o">=</span> <span class="n">load_for_analysis</span><span class="p">(</span><span class="n">load_config</span><span class="p">(</span><span class="s2">"study.yml"</span><span class="p">),</span> <span class="s2">"study.yml"</span><span class="p">)</span>   <span class="c1"># Dataset or MultiDataset</span>
+<span class="n">records</span><span class="p">,</span> <span class="n">diag</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">collect_feature</span><span class="p">(</span><span class="s2">"curvedness_VV"</span><span class="p">)</span>              <span class="c1"># strata: "control/ts_001"</span>
+</code></pre></div>
+<hr />
+<h2 id="morphometrics-compare_batch-many-analyses-n-conditions-one-config"><code>morphometrics compare_batch</code>: many analyses, N conditions, one config<a class="headerlink" href="#morphometrics-compare_batch-many-analyses-n-conditions-one-config" title="Permanent link">&para;</a></h2>
+<p><code>compare</code> answers one question. A study usually asks a dozen — the same conditions
+compared on distances, on the curvature of several subcompartments, on verticality, on
+spread. <code>compare_batch</code> reads the whole specification from the config and runs each
+analysis at <strong>both</strong> levels:</p>
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Unit</th>
+<th>Output</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>per-unit summary</td>
+<td>one area-weighted summary (peak / median / mean / std) per tomogram</td>
+<td>violin per condition; pairwise Mann-Whitney, Welch t, summary KS</td>
+</tr>
+<tr>
+<td>pooled distribution</td>
+<td>every triangle, p-value permuted over tomograms</td>
+<td>area-weighted KS + permutation p (with its floor) + per-condition cluster CIs</td>
+</tr>
+</tbody>
+</table>
+<div class="highlight"><pre><span></span><code><span class="nt">comparison</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">group</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">condition</span><span class="w">                 </span><span class="c1"># which groups: block's buckets are compared</span>
+<span class="w">  </span><span class="nt">conditions</span><span class="p">:</span><span class="w">                      </span><span class="c1"># report/plot order; bare names or dicts</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="nv">Control</span><span class="p p-Indicator">,</span><span class="nt"> short</span><span class="p">:</span><span class="w"> </span><span class="nv">Ctrl</span><span class="p p-Indicator">,</span><span class="nt"> color</span><span class="p">:</span><span class="w"> </span><span class="s">"#D55E00"</span><span class="p p-Indicator">}</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="nv">Drug</span><span class="p p-Indicator">,</span><span class="nt"> short</span><span class="p">:</span><span class="w"> </span><span class="nv">Drug</span><span class="p p-Indicator">,</span><span class="nt"> color</span><span class="p">:</span><span class="w"> </span><span class="s">"#0072B2"</span><span class="p p-Indicator">}</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Mutant negative</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Mutant positive</span>
+<span class="w">  </span><span class="nt">reference</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Control</span><span class="w">               </span><span class="c1"># optional: test each condition vs this one only (both levels)</span>
+<span class="w">  </span><span class="c1"># within: morphology             # optional: compare only inside each level of this group</span>
+<span class="w">  </span><span class="c1"># tests: [mann_whitney, permutation]   # optional: run only these tests (default: all)</span>
+<span class="w">  </span><span class="nt">correction</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">holm</span><span class="w">                 </span><span class="c1"># optional: holm (default) | fdr_bh | bonferroni | none</span>
+<span class="w">  </span><span class="nt">correction_family</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">analysis</span><span class="w">      </span><span class="c1"># optional: analysis (default) | batch</span>
+<span class="w">  </span><span class="nt">stars</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">mwu</span><span class="w">                       </span><span class="c1"># optional: mwu | ttest | none (default) -- see below</span>
+<span class="w">  </span><span class="c1"># pairs: [[Veh-E, Tg-E], [Veh-F, Tg-F]]   # optional: exactly these pairs (overrides reference)</span>
+<span class="w">  </span><span class="nt">separator_after</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span><span class="w">               </span><span class="c1"># optional: dashed line after this violin</span>
+<span class="w">  </span><span class="nt">reps</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5000</span><span class="w">                       </span><span class="c1"># permutation replicates (default 5000)</span>
+<span class="w">  </span><span class="nt">seed</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0</span>
+<span class="w">  </span><span class="nt">output</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">compare_batch</span><span class="w">            </span><span class="c1"># relative to the config file</span>
+<span class="nt">analyses</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="nv">imm_omm_distance</span><span class="p p-Indicator">,</span><span class="nt"> class</span><span class="p">:</span><span class="w"> </span><span class="nv">OMM</span><span class="p p-Indicator">,</span><span class="nt"> feature</span><span class="p">:</span><span class="w"> </span><span class="nv">IMM_dist</span><span class="p p-Indicator">,</span><span class="nt"> statistic</span><span class="p">:</span><span class="w"> </span><span class="nv">peak</span><span class="p p-Indicator">,</span>
+<span class="nt">     range</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">5</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">25</span><span class="p p-Indicator">],</span><span class="nt"> filters</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"OMM:IMM_dist&lt;40"</span><span class="p p-Indicator">],</span><span class="nt"> ci_statistic</span><span class="p">:</span><span class="w"> </span><span class="nv">median</span><span class="p p-Indicator">,</span>
+<span class="nt">     title</span><span class="p">:</span><span class="w"> </span><span class="s">"OMM-IMM</span><span class="nv"> </span><span class="s">distance"</span><span class="p p-Indicator">,</span><span class="nt"> xlabel</span><span class="p">:</span><span class="w"> </span><span class="s">"Distance</span><span class="nv"> </span><span class="s">(nm)"</span><span class="p p-Indicator">}</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="nv">crista_curvedness</span><span class="p p-Indicator">,</span><span class="nt"> class</span><span class="p">:</span><span class="w"> </span><span class="nv">IMM</span><span class="p p-Indicator">,</span><span class="nt"> feature</span><span class="p">:</span><span class="w"> </span><span class="nv">curvedness_VV</span><span class="p p-Indicator">,</span><span class="nt"> statistic</span><span class="p">:</span><span class="w"> </span><span class="nv">peak</span><span class="p p-Indicator">,</span>
+<span class="nt">     range</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">0</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">0.1</span><span class="p p-Indicator">],</span><span class="nt"> filters</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"IMM:OMM_dist&gt;40"</span><span class="p p-Indicator">]}</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="nv">crista_curvedness_spread</span><span class="p p-Indicator">,</span><span class="nt"> class</span><span class="p">:</span><span class="w"> </span><span class="nv">IMM</span><span class="p p-Indicator">,</span><span class="nt"> feature</span><span class="p">:</span><span class="w"> </span><span class="nv">curvedness_VV</span><span class="p p-Indicator">,</span><span class="nt"> statistic</span><span class="p">:</span><span class="w"> </span><span class="nv">std</span><span class="p p-Indicator">,</span>
+<span class="nt">     filters</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"IMM:OMM_dist&gt;40"</span><span class="p p-Indicator">]}</span><span class="w">            </span><span class="c1"># spread: summary level only (see below)</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code>morphometrics<span class="w"> </span>compare_batch<span class="w"> </span>study.yml
+morphometrics<span class="w"> </span>compare_batch<span class="w"> </span>study.yml<span class="w"> </span>--only<span class="w"> </span>crista_curvedness<span class="w"> </span>--split-components
+morphometrics<span class="w"> </span>compare_batch<span class="w"> </span>study.yml<span class="w"> </span>--conditions<span class="w"> </span>Control<span class="w"> </span>--conditions<span class="w"> </span>Drug<span class="w">   </span><span class="c1"># a 2-way</span>
+</code></pre></div>
+<p>Notes on the analysis fields:</p>
+<ul>
+<li><code>statistic</code> is the per-unit summary for the violin and summary-level tests: <code>median</code>
+  (the default), <code>mean</code>, <code>peak</code> (the histogram mode) or <code>std</code> (spread); <code>range</code> is the
+  histogram range (and the binning range for <code>peak</code>). Without a <code>range</code>, <code>peak</code> bins
+  every tomogram over one range spanning all of them, so the peaks are comparable.</li>
+<li><code>ci_statistic: median</code> makes the confidence intervals robust to a few tomograms with a
+  long tail (a mean is dragged by them).</li>
+<li><code>distribution_test: false</code> skips the pooled test. It defaults to false for
+  <code>statistic: std</code>: the pooled distribution does not depend on the summary statistic, so a
+  spread analysis would only repeat the location analysis's pooled row under another name.</li>
+<li><code>min_triangles</code> / <code>min_area</code> drop tiny units, as for <code>violin</code>; without them an
+  analysis uses <code>statistics.min_triangles</code> / <code>min_area</code>.</li>
+<li><code>bins</code> (default 100) is the histogram bin count for <code>statistic: peak</code>; <code>figsize:
+  [width, height]</code> sets the violin's size in inches.</li>
+<li><code>statistics.filters</code> (top level) applies to every analysis, e.g. a data-quality cut.</li>
+<li><code>stars</code> (here or in <code>comparison:</code>) draws significance brackets on the violin; see below.</li>
+<li><code>ylim: [low, high]</code> fixes the violin's y axis, e.g. to put related figures on one scale
+  (<code>range</code> is the histogram's x axis). With stars, the top is raised if the brackets
+  need more room, so they are never cut off.</li>
+</ul>
+<p><strong><code>reference:</code> and <code>pairs:</code> choose the comparisons at both levels.</strong> With a reference,
+each condition is tested against it only, in the summary tests and the pooled test alike,
+so fewer tests run and each loses less to the multiple-comparison correction (a 5-way
+with a reference is 4 tests per level, not 10). <code>pairs:</code> lists the comparisons exactly.
+<code>all_summary_pairs: true</code> in <code>comparison:</code> keeps every pair at the summary level, which
+reproduces results from before 2.0.0b7.</p>
+<p><strong>Significance stars on the violins.</strong> <code>stars: mwu</code> (or <code>ttest</code>) in <code>comparison:</code> annotates
+every violin; an analysis can override it with its own <code>stars:</code>. The default is <code>none</code>,
+so figures stay unannotated unless asked.</p>
+<ul>
+<li>Stars come from the <strong>per-tomogram summary test</strong>, the test that matches what the
+  violin shows: Mann-Whitney (<code>mwu</code>) or Welch's t (<code>ttest</code>) for condition analyses, and
+  their paired forms, Wilcoxon signed-rank or the paired t-test, for <code>compare: classes</code>.</li>
+<li>They use the <strong>corrected</strong> p-value, the same one written to <code>tests.csv</code>. Violins are
+  drawn at the end of the run, so <code>correction_family: batch</code> is applied before drawing.</li>
+<li>Brackets are drawn for the comparisons tested (<code>reference:</code> or <code>pairs:</code>, else every
+  pair), each labeled with stars or <code>ns</code>.</li>
+<li>Cutoffs: by default <code>*</code> p &lt; 0.05, <code>**</code> p &lt; 0.01, <code>***</code> p &lt; 0.001, <code>****</code> p &lt; 0.0001.
+  Change them with <code>statistics.star_cutoffs</code> (<code>legacy</code> for the pre-2.0.0b7 cutoffs, or a
+  list of thresholds; see <a href="../statistics/#6-what-the-stars-mean">statistics.md</a>); state
+  them in the figure legend.</li>
+</ul>
+<h3 id="comparing-subsets-conditions-classes-or-filters-subsets">Comparing subsets: conditions, classes, or filters (<code>subsets:</code>)<a class="headerlink" href="#comparing-subsets-conditions-classes-or-filters-subsets" title="Permanent link">&para;</a></h3>
+<p>Every analysis compares named <strong>subsets</strong> of triangles on one feature. The three common
+comparisons differ only in what defines each subset:</p>
+<table>
+<thead>
+<tr>
+<th>You compare</th>
+<th>Subsets differ by</th>
+<th>Same tomograms?</th>
+<th>Tests</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>one class under different conditions (Control vs Drug)</td>
+<td><code>condition</code></td>
+<td>no</td>
+<td>unpaired: Mann-Whitney / Welch; permutation across tomograms</td>
+</tr>
+<tr>
+<td>different classes (OMM vs IMM)</td>
+<td><code>class</code></td>
+<td>yes</td>
+<td>paired: Wilcoxon / paired t; labels swapped within tomograms</td>
+</tr>
+<tr>
+<td>one class split by filters (IBM vs cristae)</td>
+<td><code>filters</code></td>
+<td>yes</td>
+<td>paired, as for classes</td>
+</tr>
+</tbody>
+</table>
+<div class="highlight"><pre><span></span><code><span class="nt">analyses</span><span class="p">:</span>
+<span class="w">  </span><span class="c1"># Subcompartments of the IMM, compared within the vehicle cells (paired)</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">imm_subcompartment_curvature</span>
+<span class="w">    </span><span class="nt">feature</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">curvedness_VV</span>
+<span class="w">    </span><span class="nt">class</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">IMM</span><span class="w">                   </span><span class="c1"># shared by every subset (a subset can set its own)</span>
+<span class="w">    </span><span class="nt">condition</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Vehicle</span><span class="w">           </span><span class="c1"># shared; omit to use all tomograms</span>
+<span class="w">    </span><span class="nt">subsets</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">IBM</span><span class="p">:</span><span class="w">      </span><span class="p p-Indicator">{</span><span class="nt">filters</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"IMM:OMM_dist&lt;19"</span><span class="p p-Indicator">]}</span>
+<span class="w">      </span><span class="nt">Junction</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">filters</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"IMM:OMM_dist&gt;19"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"IMM:OMM_dist&lt;40"</span><span class="p p-Indicator">]}</span>
+<span class="w">      </span><span class="nt">Crista</span><span class="p">:</span><span class="w">   </span><span class="p p-Indicator">{</span><span class="nt">filters</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"IMM:OMM_dist&gt;40"</span><span class="p p-Indicator">]}</span>
+<span class="w">    </span><span class="nt">reference</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">IBM</span><span class="w">               </span><span class="c1"># optional: test each subset vs this one only</span>
+<span class="w">    </span><span class="c1"># pairs: [[IBM, Crista]]     # optional: exactly these pairs</span>
+<span class="w">    </span><span class="c1"># colors: {Crista: "#009E73"}</span>
+
+<span class="w">  </span><span class="c1"># Membrane classes, compared within the vehicle cells (paired)</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">membrane_curvedness</span>
+<span class="w">    </span><span class="nt">feature</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">curvedness_VV</span>
+<span class="w">    </span><span class="nt">condition</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Vehicle</span>
+<span class="w">    </span><span class="nt">subsets</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">OMM</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">class</span><span class="p">:</span><span class="w"> </span><span class="nv">OMM</span><span class="p p-Indicator">}</span>
+<span class="w">      </span><span class="nt">IMM</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">class</span><span class="p">:</span><span class="w"> </span><span class="nv">IMM</span><span class="p p-Indicator">}</span>
+<span class="w">      </span><span class="nt">ER</span><span class="p">:</span><span class="w">  </span><span class="p p-Indicator">{</span><span class="nt">class</span><span class="p">:</span><span class="w"> </span><span class="nv">ER</span><span class="p p-Indicator">}</span>
+
+<span class="w">  </span><span class="c1"># The same cristae under two conditions, with your own names (unpaired)</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">crista_curvedness</span>
+<span class="w">    </span><span class="nt">feature</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">curvedness_VV</span>
+<span class="w">    </span><span class="nt">class</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">IMM</span>
+<span class="w">    </span><span class="nt">filters</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"IMM:OMM_dist&gt;40"</span><span class="p p-Indicator">]</span><span class="w">  </span><span class="c1"># shared by every subset</span>
+<span class="w">    </span><span class="nt">subsets</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">Before</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">condition</span><span class="p">:</span><span class="w"> </span><span class="nv">Vehicle</span><span class="p p-Indicator">}</span>
+<span class="w">      </span><span class="nt">After</span><span class="p">:</span><span class="w">  </span><span class="p p-Indicator">{</span><span class="nt">condition</span><span class="p">:</span><span class="w"> </span><span class="nv">Tg</span><span class="p p-Indicator">}</span>
+</code></pre></div>
+<p>A subset takes <code>class</code>, <code>filters</code> and <code>condition</code>; whatever it leaves out comes from the
+analysis, and analysis-level <code>filters</code> apply to every subset. Pairing is decided for you:</p>
+<ul>
+<li>Subsets that differ only by <strong>condition</strong> are independent tomograms, so they get the
+  unpaired tests (the same engine as an ordinary condition analysis).</li>
+<li>Subsets that differ by <strong>class or filters</strong> are measured in the same tomograms, so
+  they get the paired tests.</li>
+<li>Subsets that differ in condition <strong>and</strong> class or filters are refused: compare one
+  thing at a time.</li>
+</ul>
+<p>Two shorthands write common subset lists for you, and stay valid:</p>
+<ul>
+<li><code>class: IMM</code> with no <code>subsets:</code> compares that class across the conditions of
+  <code>comparison:</code> (the usual condition analysis).</li>
+<li><code>compare: classes</code> with <code>classes: [OMM, IMM, ER]</code> is the class subsets above; a class
+  that lacks the feature is dropped with a note instead of stopping the run.</li>
+</ul>
+<p>Why paired: tomograms differ from one another (cell state, thickness, defocus), and both
+subsets of a tomogram share that variation. A paired test holds it fixed, so a difference
+that is small next to the spread between tomograms is still detectable; treating the
+subsets as independent groups would count that spread as noise.</p>
+<p>Details of the paired tests:</p>
+<ul>
+<li>Only tomograms that have <strong>both</strong> subsets of a pair enter its test (<code>n_pairs</code>). The
+  log names the tomograms left out (e.g. those without ER), and <code>tests.csv</code> counts them
+  (<code>n_only_a</code>, <code>n_only_b</code>). A note says when a pair has too few tomograms for its
+  Wilcoxon test to reach p &lt; 0.05 after correction (the smallest possible p is 2 / 2ⁿ).</li>
+<li>The pooled test first shifts both subsets of each tomogram by their combined median
+  (<code>center</code>), so the effect size describes the within-tomogram difference (column <code>ks</code>;
+  the plain pooled KS is kept as <code>ks_uncentered</code>). Without the shift, large differences
+  between tomograms make the pooled KS ignore the pairing.</li>
+<li>With n tomograms the smallest attainable p is 2 / 2ⁿ (0.125 for 4, 0.0039 for 9);
+  when 2ⁿ ≤ <code>reps</code> every label swap is enumerated and the p-value is exact (<code>exact</code>).
+  After correction over k comparisons the floor rises about k-fold, so with few
+  tomograms a perfectly consistent difference may still not reach p &lt; 0.05; the report
+  says so when it happens.</li>
+<li>Each pooled row reports per-subset CIs and a CI on the per-tomogram difference
+  (<code>diff</code>, <code>diff_ci_low</code>, <code>diff_ci_high</code>, using <code>ci_statistic</code>).</li>
+<li>Organelles of different subsets are not paired, so <code>--split-components</code> does not
+  apply. <code>--conditions</code> skips paired analyses whose <code>condition</code> is not listed.</li>
+<li><strong><code>paired: false</code></strong> tests the subsets as independent groups instead (Mann-Whitney /
+  Welch / KS on per-unit summaries, and a permutation of the unit labels). Use it to
+  reproduce an earlier unpaired analysis. With <code>--split-components</code> the unit is then the
+  organelle, and <code>summary.csv</code> reports each subset's ICC, design effect and effective
+  number of organelles (see <a href="../statistics/">statistics.md</a>); the run warns when the
+  organelles cluster by tomogram.</li>
+<li><strong>Filter subsets get two warnings.</strong> If two subsets of one class share triangles
+  (overlapping filters such as <code>OMM_dist&lt;40</code> and <code>OMM_dist&gt;19</code>), the run reports how much
+  area they share, since shared triangles blur the comparison. If the subsets are defined
+  by filters on the very feature being compared (comparing <code>OMM_dist</code> between
+  <code>OMM_dist&lt;19</code> and <code>OMM_dist&gt;40</code>), they differ by construction and the run says so.</li>
+<li>Rows go into <code>summary.csv</code> (one per subset, with <code>subset</code>, <code>class</code> and <code>filter</code>) and
+  <code>tests.csv</code> (levels <code>per_tomogram_paired_summary</code> and
+  <code>pooled_distribution_paired_permutation</code>; <code>subset_a</code>/<code>subset_b</code> name the pair and
+  <code>class_a</code>/<code>class_b</code>, <code>filter_a</code>/<code>filter_b</code> describe each side). Condition comparisons
+  name their pair <code>condition_a</code>/<code>condition_b</code>.</li>
+</ul>
+<h3 id="named-regions-define-a-part-of-a-membrane-once-regions">Named regions: define a part of a membrane once (<code>regions:</code>)<a class="headerlink" href="#named-regions-define-a-part-of-a-membrane-once-regions" title="Permanent link">&para;</a></h3>
+<p>A study usually compares the same subcompartments on many features (curvature, spacing,
+verticality, angle to the OMM). Define each one once, at the top level, and use it by name:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">regions</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">IBM</span><span class="p">:</span><span class="w">      </span><span class="p p-Indicator">{</span><span class="nt">class</span><span class="p">:</span><span class="w"> </span><span class="nv">IMM</span><span class="p p-Indicator">,</span><span class="nt"> filters</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"IMM:OMM_dist&lt;19"</span><span class="p p-Indicator">]}</span>
+<span class="w">  </span><span class="nt">Junction</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">class</span><span class="p">:</span><span class="w"> </span><span class="nv">IMM</span><span class="p p-Indicator">,</span><span class="nt"> filters</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"IMM:OMM_dist&gt;19"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"IMM:OMM_dist&lt;40"</span><span class="p p-Indicator">]}</span>
+<span class="w">  </span><span class="nt">Crista</span><span class="p">:</span><span class="w">   </span><span class="p p-Indicator">{</span><span class="nt">class</span><span class="p">:</span><span class="w"> </span><span class="nv">IMM</span><span class="p p-Indicator">,</span><span class="nt"> filters</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"IMM:OMM_dist&gt;40"</span><span class="p p-Indicator">]}</span>
+
+<span class="nt">analyses</span><span class="p">:</span>
+<span class="w">  </span><span class="c1"># Regions against each other, within one condition (paired)</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="nv">imm_regions</span><span class="p p-Indicator">,</span><span class="nt"> feature</span><span class="p">:</span><span class="w"> </span><span class="nv">curvedness_VV</span><span class="p p-Indicator">,</span><span class="nt"> condition</span><span class="p">:</span><span class="w"> </span><span class="nv">Vehicle</span><span class="p p-Indicator">,</span>
+<span class="nt">     subsets</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">IBM</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">Junction</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">Crista</span><span class="p p-Indicator">]}</span>
+
+<span class="w">  </span><span class="c1"># One region across conditions (unpaired)</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="nv">crista_curvature</span><span class="p p-Indicator">,</span><span class="nt"> feature</span><span class="p">:</span><span class="w"> </span><span class="nv">curvedness_VV</span><span class="p p-Indicator">,</span><span class="nt"> region</span><span class="p">:</span><span class="w"> </span><span class="nv">Crista</span><span class="p p-Indicator">}</span>
+
+<span class="w">  </span><span class="c1"># A region plus an extra filter for this analysis only</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="nv">crista_spacing</span><span class="p p-Indicator">,</span><span class="nt"> feature</span><span class="p">:</span><span class="w"> </span><span class="nv">self_dist_min</span><span class="p p-Indicator">,</span><span class="nt"> region</span><span class="p">:</span><span class="w"> </span><span class="nv">Crista</span><span class="p p-Indicator">,</span>
+<span class="nt">     filters</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"IMM:self_id_min!=-1"</span><span class="p p-Indicator">]}</span>
+
+<span class="w">  </span><span class="c1"># Named and inline subsets together</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">crista_vs_omm</span>
+<span class="w">    </span><span class="nt">feature</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">curvedness_VV</span>
+<span class="w">    </span><span class="nt">condition</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Vehicle</span>
+<span class="w">    </span><span class="nt">subsets</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">Crista</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">region</span><span class="p">:</span><span class="w"> </span><span class="nv">Crista</span><span class="p p-Indicator">}</span>
+<span class="w">      </span><span class="nt">OMM</span><span class="p">:</span><span class="w">    </span><span class="p p-Indicator">{</span><span class="nt">class</span><span class="p">:</span><span class="w"> </span><span class="nv">OMM</span><span class="p p-Indicator">}</span>
+</code></pre></div>
+<ul>
+<li>A region is a <code>class</code> plus optional <code>filters</code>. It cannot set a condition: a region says
+  <em>where on the membrane</em>; which cells to compare is chosen per analysis, from <code>groups:</code>.</li>
+<li><code>region: X</code> on an analysis stands in for its <code>class</code> and <code>filters</code>. <code>subsets: [A, B]</code>
+  (a list of names) compares regions; in the mapping form a subset may say <code>{region: X}</code>.</li>
+<li>An analysis's or subset's own <code>filters</code> <strong>add to</strong> the region's; they never replace them.
+  For a different definition, define another region.</li>
+<li>The region's name is what appears in <code>summary.csv</code>, <code>tests.csv</code>, the violins and the
+  report; its filters stay in the <code>filter</code> columns.</li>
+<li>An unknown region name stops the run with the closest defined name. A region's class
+  and filter columns are checked against the data once, and a problem names the region.</li>
+<li><code>morphometrics features</code> lists each region with the share of its class's area it
+  holds, so a region that selects nothing shows up before any analysis runs.</li>
+</ul>
+<h3 id="choosing-which-comparisons-and-tests-run">Choosing which comparisons and tests run<a class="headerlink" href="#choosing-which-comparisons-and-tests-run" title="Permanent link">&para;</a></h3>
+<p>By default every pair of conditions is compared, with every test. Three settings narrow
+the comparisons; each works in <code>comparison:</code> (for every analysis) and on an analysis
+(for that one only):</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Compares</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>reference: X</code></td>
+<td>each condition (or subset) against X only</td>
+</tr>
+<tr>
+<td><code>pairs: [[A, B], [C, D]]</code></td>
+<td>exactly these pairs</td>
+</tr>
+<tr>
+<td><code>within: &lt;group&gt;</code></td>
+<td>conditions only among tomograms that share a level of another group</td>
+</tr>
+<tr>
+<td><em>(none)</em></td>
+<td>every pair</td>
+</tr>
+</tbody>
+</table>
+<p>An analysis's own setting wins: analysis <code>pairs</code> &gt; analysis <code>reference</code> &gt; comparison
+<code>pairs</code> &gt; comparison <code>reference</code> &gt; every pair. <code>reference: null</code> on an analysis means
+every pair for that analysis even when the comparison block sets one.</p>
+<p><strong><code>within:</code></strong> handles designs such as treatment × morphology, where treatment should be
+compared only among cells of the same morphology:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">groups</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">condition</span><span class="p">:</span><span class="w">  </span><span class="p p-Indicator">{</span><span class="nt">Vehicle</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"U*"</span><span class="p p-Indicator">],</span><span class="nt"> Tg</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"T*"</span><span class="p p-Indicator">]}</span>
+<span class="w">  </span><span class="nt">morphology</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">elongated</span><span class="p">:</span><span class="w"> </span><span class="nv">rest</span><span class="p p-Indicator">,</span><span class="nt"> fragmented</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"?F*"</span><span class="p p-Indicator">]}</span>
+
+<span class="nt">comparison</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">group</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">condition</span>
+<span class="w">  </span><span class="nt">reference</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Vehicle</span>
+<span class="w">  </span><span class="nt">within</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">morphology</span><span class="w">      </span><span class="c1"># Tg vs Vehicle among elongated cells, then among fragmented</span>
+</code></pre></div>
+<ul>
+<li>Each condition × level gets its own violin, grouped by level with a dashed line between
+  groups; significance brackets join conditions within a level only.</li>
+<li><code>reference</code> / <code>pairs</code> apply inside each level. A level where fewer than two conditions
+  have tomograms is skipped, with a note.</li>
+<li>Rows in <code>summary.csv</code> and <code>tests.csv</code> gain a <code>within</code> column (<code>morphology=fragmented</code>),
+  and the report has one block per level.</li>
+<li>All of an analysis's tests across levels are <strong>one correction family</strong>: splitting by
+  morphology does not reduce the correction.</li>
+<li><code>within</code> does not apply to paired (class / region) analyses, which already look inside
+  one condition (choose it with <code>condition:</code>).</li>
+</ul>
+<p>This replaces building one combined bucket per cell of the design (<code>Veh elongated</code>,
+<code>Tg elongated</code>, ...) in every dataset and listing the pairs by hand; it gives the same
+numbers. The worked example in <a href="https://github.com/baradlab/surface_morphometrics/tree/main/examples/barad_medina_2023"><code>examples/barad_medina_2023/</code></a> ports
+the paper's 974-line <code>mitochondria_statistics.py</code> this way, with named regions for the
+subcompartments: a study config for every feature comparison, plus a short script for
+per-tomogram quantities (surface areas, contact-site fractions) and 2D histograms.</p>
+<p><strong><code>tests:</code></strong> chooses the statistical tests, in <code>comparison:</code> or per analysis:</p>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Level</th>
+<th>Applies to</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mann_whitney</code> (alias <code>mwu</code>)</td>
+<td>per-tomogram summary</td>
+<td>condition comparisons</td>
+</tr>
+<tr>
+<td><code>welch</code></td>
+<td>per-tomogram summary</td>
+<td>condition comparisons</td>
+</tr>
+<tr>
+<td><code>ks_summary</code> (alias <code>ks</code>)</td>
+<td>per-tomogram summary</td>
+<td>condition comparisons</td>
+</tr>
+<tr>
+<td><code>wilcoxon</code></td>
+<td>per-tomogram summary</td>
+<td>paired subsets</td>
+</tr>
+<tr>
+<td><code>paired_t</code></td>
+<td>per-tomogram summary</td>
+<td>paired subsets</td>
+</tr>
+<tr>
+<td><code>permutation</code></td>
+<td>whole distribution</td>
+<td>both (unpaired or paired form chosen automatically)</td>
+</tr>
+</tbody>
+</table>
+<p><code>ttest</code> is an alias for <code>welch</code> and <code>paired_t</code>. The default is every test. A test that
+does not apply to an analysis is ignored for it, so one list can serve condition and
+paired analyses; an analysis left with no applicable test is an error. Each test's
+p-values are corrected on their own, so leaving one out never changes another's adjusted
+p. <code>stars:</code> must name a test that runs. <code>distribution_test: false</code> is shorthand for
+leaving out <code>permutation</code>. <code>tests: none</code> runs no tests at all: the analysis writes its
+summaries, per-tomogram values and violin only.</p>
+<p><strong><code>distribution_statistic:</code></strong> (in <code>comparison:</code> or per analysis) chooses what the
+whole-distribution permutation test measures: <code>ks</code> (default, the area-weighted KS
+distance, 0 to 1) or <code>wasserstein</code> (the area-weighted earth mover's distance, in the
+feature's own units, e.g. nm for a distance). The <code>tests.csv</code> column is named after it.</p>
+<p>p-values are adjusted for multiple comparisons, by default with Holm over the pairs
+tested within each analysis; stars use the adjusted p and the raw p is kept. See
+<a href="../statistics/#7-multiple-comparisons-adjust-within-a-stated-family">statistics.md</a> for
+choosing a method and family.</p>
+<p><strong>Mistakes are caught before anything runs.</strong> A misspelled setting (<code>filter:</code> for
+<code>filters:</code>), a feature or class the data does not have, a filter on a column the class
+lacks, or a comparison group that is not defined each stop the run with a message that
+names what is available and the closest match, for example:</p>
+<div class="highlight"><pre><span></span><code>Error: fix these settings first:
+  unknown setting `filter` in analysis `crista_curv`. Did you mean `filters`?
+Error: these analyses would find no data:
+  analysis `a`: no column `curvedness` on IMM. Did you mean `curvedness_VV`?
+</code></pre></div>
+<h3 id="output-one-folder-per-run">Output: one folder per run<a class="headerlink" href="#output-one-folder-per-run" title="Permanent link">&para;</a></h3>
+<p><code>compare_batch</code>, <code>compare</code> and <code>violin</code> all write the same files into one folder next to
+the config (<code>--output</code> to change it): <code>comparison.output</code> or <code>compare_batch/</code> for a
+study, <code>compare_&lt;feature&gt;_&lt;group&gt;/</code> for <code>compare</code>, <code>violin_&lt;feature&gt;_&lt;statistic&gt;/</code> for
+<code>violin</code>.</p>
+<ul>
+<li><code>report.txt</code> — every comparison in words: the two values and which is higher, the
+  per-tomogram test and the whole-distribution test with their adjusted p-values, and
+  the main caveat (too few tomograms, a p-value at its floor). Start here.</li>
+<li><code>summary.csv</code> — one row per analysis × condition (or subset).</li>
+<li><code>tests.csv</code> — one row per test, with a <code>level</code> column; every number in the report.
+  Absent when no test ran.</li>
+<li><code>units.csv</code> — one row per plotted point: the analysis, the unit (tomogram, or
+  organelle), its tomogram, class, filter, condition, subset, <code>within</code> level and the
+  summary value. Re-plot or re-analyze from this.</li>
+<li><code>&lt;name&gt;_violin.svg</code> / <code>&lt;name&gt;_hist.svg</code> figures (<code>--no-plots</code> to skip them).</li>
+<li><code>variograms/&lt;name&gt;/</code> for each entry of a <code>variograms:</code> block (below).</li>
+</ul>
+<p>Runs are reproducible: the permutation seed is fixed.</p>
+<h4 id="what-the-columns-mean">What the columns mean<a class="headerlink" href="#what-the-columns-mean" title="Permanent link">&para;</a></h4>
+<p>Every row names its <code>analysis</code>, <code>class</code>, <code>feature</code>, <code>filter</code>, and (when they apply)
+<code>condition</code>, <code>subset</code> and <code>within</code> level. "Summary" below means each unit's area-weighted
+<code>statistic</code> (median by default).</p>
+<p><strong><code>units.csv</code></strong> — one row per plotted point.</p>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>unit</code></td>
+<td>the tomogram, or <code>&lt;tomogram&gt;#c&lt;component&gt;</code> with <code>--split-components</code></td>
+</tr>
+<tr>
+<td><code>tomogram</code></td>
+<td>the tomogram the unit belongs to</td>
+</tr>
+<tr>
+<td><code>statistic</code>, <code>value</code></td>
+<td>the summary used and its value for this unit</td>
+</tr>
+</tbody>
+</table>
+<p><strong><code>summary.csv</code></strong> — one row per analysis × condition (or subset).</p>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>n_tomograms</code> / <code>n_organelles</code></td>
+<td>number of units</td>
+</tr>
+<tr>
+<td><code>mean</code>, <code>sd</code></td>
+<td>mean and standard deviation of the units' summaries (not of triangles)</td>
+</tr>
+<tr>
+<td><code>icc</code>, <code>design_effect</code>, <code>n_effective</code></td>
+<td>organelle-level analyses only: intraclass correlation, the variance inflation it implies (1 + (m − 1)·ICC), and the number of independent points it is worth</td>
+</tr>
+</tbody>
+</table>
+<p><strong><code>tests.csv</code></strong> — one row per test. The <code>level</code> column says which kind:</p>
+<table>
+<thead>
+<tr>
+<th><code>level</code></th>
+<th>What was compared</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>per_tomogram_summary</code></td>
+<td>per-tomogram summaries between two conditions (or unpaired subsets)</td>
+</tr>
+<tr>
+<td><code>per_organelle_summary</code></td>
+<td>the same, one point per organelle</td>
+</tr>
+<tr>
+<td><code>per_tomogram_paired_summary</code></td>
+<td>per-tomogram summaries of two subsets of the same tomograms</td>
+</tr>
+<tr>
+<td><code>pooled_distribution_permutation</code></td>
+<td>whole pooled distributions, tomograms shuffled between conditions</td>
+</tr>
+<tr>
+<td><code>pooled_distribution_paired_permutation</code></td>
+<td>whole distributions of two subsets, labels swapped within each tomogram</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Columns</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>condition_a</code> / <code>condition_b</code>, <code>subset_a</code> / <code>subset_b</code>, <code>class_a</code> / <code>class_b</code>, <code>filter_a</code> / <code>filter_b</code></td>
+<td>the two sides of the comparison</td>
+</tr>
+<tr>
+<td><code>n_a</code>, <code>n_b</code>; <code>n_pairs</code>; <code>n_only_a</code>, <code>n_only_b</code></td>
+<td>units per side; tomograms with both subsets; tomograms left out of a paired test because they have only one side</td>
+</tr>
+<tr>
+<td><code>mean_a</code>, <code>mean_b</code></td>
+<td>summary rows: mean of the units' summaries. Pooled rows: the pooled (<code>ci_statistic</code>) estimate over tomograms</td>
+</tr>
+<tr>
+<td><code>ci95_a</code>, <code>ci95_b</code></td>
+<td>summary rows: 1.96 × standard error of the units' summaries</td>
+</tr>
+<tr>
+<td><code>mean_diff</code></td>
+<td>paired rows: mean per-tomogram difference (a − b)</td>
+</tr>
+<tr>
+<td><code>mwu_U</code>, <code>mwu_p</code></td>
+<td>Mann-Whitney U and p</td>
+</tr>
+<tr>
+<td><code>ttest_t</code>, <code>ttest_p</code></td>
+<td>Welch t and p</td>
+</tr>
+<tr>
+<td><code>ks_stat</code>, <code>ks_p</code></td>
+<td>KS test on the per-unit summaries (not on triangles)</td>
+</tr>
+<tr>
+<td><code>wilcoxon_W</code>, <code>wilcoxon_p</code>; <code>ttest_rel_t</code>, <code>ttest_rel_p</code></td>
+<td>paired tests</td>
+</tr>
+<tr>
+<td><code>ks</code> or <code>wasserstein</code></td>
+<td>pooled rows: the whole-distribution statistic (named after <code>distribution_statistic</code>)</td>
+</tr>
+<tr>
+<td><code>ks_uncentered</code>, <code>center</code></td>
+<td>paired pooled rows: the statistic before each tomogram was shifted by its <code>center</code> (median or mean), and that setting</td>
+</tr>
+<tr>
+<td><code>p_permutation</code></td>
+<td>permutation p-value of the pooled statistic</td>
+</tr>
+<tr>
+<td><code>p_floor</code>, <code>at_floor</code>, <code>exact</code></td>
+<td>smallest p the design allows; whether p is at it; whether every shuffle was tried</td>
+</tr>
+<tr>
+<td><code>n_units_a</code>, <code>n_units_b</code>, <code>n_tomograms_a</code>, <code>n_tomograms_b</code></td>
+<td>pooled rows: units and tomograms per side</td>
+</tr>
+<tr>
+<td><code>ci_statistic</code>, <code>ci_a_low</code>, <code>ci_a_high</code>, <code>ci_b_low</code>, <code>ci_b_high</code></td>
+<td>90% cluster confidence interval per side, over tomograms</td>
+</tr>
+<tr>
+<td><code>diff</code>, <code>diff_ci_low</code>, <code>diff_ci_high</code></td>
+<td>paired pooled rows: mean per-tomogram difference with its 90% interval</td>
+</tr>
+<tr>
+<td><code>*_p_adj</code></td>
+<td>the p-value after multiple-comparison correction</td>
+</tr>
+<tr>
+<td><code>*_stars</code></td>
+<td>stars for that test, from its adjusted p (the violins draw those of the test chosen with <code>stars:</code>)</td>
+</tr>
+<tr>
+<td><code>correction</code>, <code>n_comparisons</code></td>
+<td>the correction applied and how many tests it covered</td>
+</tr>
+</tbody>
+</table>
+<h3 id="variograms-in-a-study-variograms">Variograms in a study (<code>variograms:</code>)<a class="headerlink" href="#variograms-in-a-study-variograms" title="Permanent link">&para;</a></h3>
+<p>Spatial QC (<code>morphometrics variogram</code>, see <a href="../statistics/">statistics.md</a>) can live in
+the same study config, next to the analyses:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">variograms</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="nv">thickness_qc</span><span class="p p-Indicator">,</span><span class="nt"> feature</span><span class="p">:</span><span class="w"> </span><span class="nv">thickness</span><span class="p p-Indicator">,</span><span class="nt"> classes</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">OMM</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">IMM</span><span class="p p-Indicator">],</span><span class="nt"> max_h</span><span class="p">:</span><span class="w"> </span><span class="nv">60</span><span class="p p-Indicator">}</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="nv">crista_curvature</span><span class="p p-Indicator">,</span><span class="nt"> feature</span><span class="p">:</span><span class="w"> </span><span class="nv">curvedness_VV</span><span class="p p-Indicator">,</span><span class="nt"> region</span><span class="p">:</span><span class="w"> </span><span class="nv">Crista</span><span class="p p-Indicator">,</span><span class="nt"> geodesic</span><span class="p">:</span><span class="w"> </span><span class="nv">true</span><span class="p p-Indicator">}</span>
+</code></pre></div>
+<p>An entry takes <code>feature</code> (required), <code>name</code> (default: the feature), <code>classes</code> or a
+<code>region</code>, <code>filters</code>, and the command's settings (<code>max_h</code>, <code>bins</code>, <code>seeds</code>, <code>min_pairs</code>,
+<code>min_triangles</code>, <code>geodesic</code>, <code>classical</code>, <code>model</code>, <code>seed</code>). <code>compare_batch</code> runs them
+after the analyses (<code>--no-variograms</code> to skip, <code>--only &lt;name&gt;</code> for one), and
+<code>morphometrics variogram study.yml</code> with no <code>--feature</code> runs only them. Each writes
+<code>variograms/&lt;name&gt;/</code> in the study's output folder: <code>variogram.csv</code> (one row per surface,
+with that tomogram's groups, plus a pooled row per class), <code>report.txt</code>, and a figure
+per class.</p>
+<hr />
+<h2 id="the-dataset-object-python-api">The <code>Dataset</code> object (Python API)<a class="headerlink" href="#the-dataset-object-python-api" title="Permanent link">&para;</a></h2>
+<p>For analyses the commands do not cover, <code>Dataset</code> is the programmatic entry point. It is
+the successor to <code>morphometrics_stats.Experiment</code>: same <code>dataset[tomogram][class]</code> access,
+but <strong>lazy</strong> (assembling it only globs filenames; each CSV is read on first use and
+cached), <strong>metadata-aware</strong> (the <code>groups:</code> block), and it feeds the <code>spatial_stats</code> tools
+directly.</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">surface_morphometrics.config_utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">load_config</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">surface_morphometrics.dataset</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dataset</span>
+
+<span class="n">config</span> <span class="o">=</span> <span class="n">load_config</span><span class="p">(</span><span class="s2">"config.yml"</span><span class="p">,</span> <span class="n">require</span><span class="o">=</span><span class="p">(</span><span class="s2">"seg_dir"</span><span class="p">,</span> <span class="s2">"work_dir"</span><span class="p">,</span> <span class="s2">"segmentation_values"</span><span class="p">))</span>
+<span class="n">ds</span> <span class="o">=</span> <span class="n">Dataset</span><span class="o">.</span><span class="n">from_config</span><span class="p">(</span><span class="n">config</span><span class="p">)</span>          <span class="c1"># applies selection, reads groups, validates them</span>
+
+<span class="n">ds</span><span class="o">.</span><span class="n">tomograms</span><span class="p">()</span>                            <span class="c1"># -&gt; ['TE1', 'TF1', 'UF3', ...]</span>
+<span class="n">ds</span><span class="o">.</span><span class="n">metadata</span><span class="p">(</span><span class="s2">"TF1"</span><span class="p">)</span>                        <span class="c1"># -&gt; {'condition': 'Tg', 'morphology': 'fragmented'}</span>
+<span class="n">df</span> <span class="o">=</span> <span class="n">ds</span><span class="p">[</span><span class="s2">"TF1"</span><span class="p">][</span><span class="s2">"IMM"</span><span class="p">]</span>                      <span class="c1"># a surface's per-triangle DataFrame (lazy, cached)</span>
+
+<span class="c1"># Every IMM surface of the Tg tomograms</span>
+<span class="k">for</span> <span class="n">surf</span> <span class="ow">in</span> <span class="n">ds</span><span class="o">.</span><span class="n">surfaces</span><span class="p">(</span><span class="n">label</span><span class="o">=</span><span class="s2">"IMM"</span><span class="p">,</span> <span class="n">condition</span><span class="o">=</span><span class="s2">"Tg"</span><span class="p">):</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">surf</span><span class="o">.</span><span class="n">tomo</span><span class="p">,</span> <span class="n">surf</span><span class="o">.</span><span class="n">metadata</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">surf</span><span class="o">.</span><span class="n">load</span><span class="p">()))</span>
+</code></pre></div>
+<h3 id="feeding-the-statistics-tools">Feeding the statistics tools<a class="headerlink" href="#feeding-the-statistics-tools" title="Permanent link">&para;</a></h3>
+<p><code>Dataset.collect_feature</code> returns per-unit <code>(values, areas)</code> arrays with all the filtering
+and selection applied — exactly what the <code>spatial_stats</code> functions consume. This is how to
+build a comparison the <code>compare</code> command does not express (a custom effect size, a
+three-way design reduced to pairs, a non-standard unit, etc.):</p>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">surface_morphometrics</span><span class="w"> </span><span class="kn">import</span> <span class="n">surface_filters</span> <span class="k">as</span> <span class="n">sf</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">surface_morphometrics.spatial_stats</span><span class="w"> </span><span class="kn">import</span> <span class="n">permutation_test</span><span class="p">,</span> <span class="n">cluster_t_interval</span>
+
+<span class="c1"># Cristae only, per tomogram</span>
+<span class="n">clauses</span> <span class="o">=</span> <span class="n">sf</span><span class="o">.</span><span class="n">parse_filters</span><span class="p">([</span><span class="s2">"IMM:OMM_dist&gt;=20"</span><span class="p">])</span>
+<span class="n">records</span><span class="p">,</span> <span class="n">diag</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">collect_feature</span><span class="p">(</span><span class="s2">"curvedness_VV"</span><span class="p">,</span> <span class="n">filters</span><span class="o">=</span><span class="n">clauses</span><span class="p">)</span>
+<span class="c1">#   records: list of (label, unit, stratum, values, areas)</span>
+
+<span class="c1"># Keep the IMM class, tag each unit with its condition, run the permutation test</span>
+<span class="n">imm</span> <span class="o">=</span> <span class="p">[(</span><span class="n">unit</span><span class="p">,</span> <span class="n">stratum</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="n">a</span><span class="p">)</span> <span class="k">for</span> <span class="p">(</span><span class="n">label</span><span class="p">,</span> <span class="n">unit</span><span class="p">,</span> <span class="n">stratum</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="n">a</span><span class="p">)</span> <span class="ow">in</span> <span class="n">records</span> <span class="k">if</span> <span class="n">label</span> <span class="o">==</span> <span class="s2">"IMM"</span><span class="p">]</span>
+<span class="n">values</span>     <span class="o">=</span> <span class="p">[</span><span class="n">v</span> <span class="k">for</span> <span class="n">_u</span><span class="p">,</span> <span class="n">_s</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="n">_a</span> <span class="ow">in</span> <span class="n">imm</span><span class="p">]</span>
+<span class="n">areas</span>      <span class="o">=</span> <span class="p">[</span><span class="n">a</span> <span class="k">for</span> <span class="n">_u</span><span class="p">,</span> <span class="n">_s</span><span class="p">,</span> <span class="n">_v</span><span class="p">,</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">imm</span><span class="p">]</span>
+<span class="n">conditions</span> <span class="o">=</span> <span class="p">[</span><span class="n">ds</span><span class="o">.</span><span class="n">metadata</span><span class="p">(</span><span class="n">stratum</span><span class="p">)[</span><span class="s2">"condition"</span><span class="p">]</span> <span class="k">for</span> <span class="n">_u</span><span class="p">,</span> <span class="n">stratum</span><span class="p">,</span> <span class="n">_v</span><span class="p">,</span> <span class="n">_a</span> <span class="ow">in</span> <span class="n">imm</span><span class="p">]</span>
+
+<span class="n">result</span> <span class="o">=</span> <span class="n">permutation_test</span><span class="p">(</span><span class="n">values</span><span class="p">,</span> <span class="n">conditions</span><span class="p">,</span> <span class="n">statistic</span><span class="o">=</span><span class="s2">"wasserstein"</span><span class="p">,</span>
+                          <span class="n">unit_weights</span><span class="o">=</span><span class="n">areas</span><span class="p">,</span> <span class="n">reps</span><span class="o">=</span><span class="mi">5000</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="p">[</span><span class="s2">"observed"</span><span class="p">],</span> <span class="n">result</span><span class="p">[</span><span class="s2">"p_value"</span><span class="p">],</span> <span class="n">result</span><span class="p">[</span><span class="s2">"min_possible_p"</span><span class="p">])</span>
+</code></pre></div>
+<p>Because <code>records</code> carry the <code>stratum</code> (tomogram), nested designs are a one-line change —
+pass <code>strata=[stratum for …]</code> to <code>permutation_test</code> when the unit is the organelle but the
+condition is assigned per tomogram. See <a href="../statistics/#library-map">statistics.md</a> for the
+full menu (<code>estimate_neff</code>, <code>intraclass_correlation</code>, <code>cluster_bootstrap</code>, …).</p>
+<h3 id="caching">Caching<a class="headerlink" href="#caching" title="Permanent link">&para;</a></h3>
+<p>Reading a large run's CSVs repeatedly is the slow part of iterating on an analysis. Set
+<code>statistics.cache: true</code> (or <code>Dataset.from_config(config, cache=True)</code>) to cache each
+parsed surface to <strong>parquet</strong>, keyed by the source CSV's path/mtime/size. A later run
+reads the parquet instead of re-parsing the CSV — roughly <strong>4× faster</strong> on a
+400k-triangle surface, with parquet files about half the size. The key changes whenever a
+surface is re-run, so a stale cache is never used. Parquet support comes from <code>pyarrow</code>, a
+regular dependency; if a cache write ever fails (e.g. an unwritable folder) the cache turns
+itself off with a note and analysis continues from the CSVs.</p>
+<h3 id="compatibility-with-older-scripts">Compatibility with older scripts<a class="headerlink" href="#compatibility-with-older-scripts" title="Permanent link">&para;</a></h3>
+<p><code>Dataset.to_experiment()</code> / <code>to_pickle()</code> materialize a classic <code>Experiment</code> for the
+pickle-based scripts in <code>old_scripts/</code>. Treat this as a convenience snapshot, not a
+cache: pickles of numpy-backed objects do not load across a numpy major-version change
+(the reason the cache is parquet, not pickle). Prefer rebuilding the <code>Dataset</code> from the
+config.</p>
+<p>Going the other way, <code>PickleDataset.from_pickle("old.pkl", groups=...)</code> serves an existing
+<code>Experiment</code> pickle through the <code>Dataset</code> interface (filtering, grouping, collection all
+work), for datasets whose CSVs no longer exist. It loads pickles written from a script
+(whose classes are recorded as <code>__main__.Experiment</code>) without any <code>__main__</code> injection.
+It is a migration path: regenerate the per-surface CSVs while the pickle still loads.</p>
+<p>A different backend needs only <code>exists(tomo, label)</code> and <code>load(tomo, label)</code> overridden on
+a <code>Dataset</code> subclass; everything else comes from the base class.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; 2026 baradlab
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.sections", "navigation.top", "search.highlight", "search.suggest", "content.code.copy", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

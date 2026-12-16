@@ -1,0 +1,1455 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Quantification of membrane surfaces segmented from cryo-ET: meshing, curvature, distances, thickness, and tomogram-level statistics.">
+      
+      
+        <meta name="author" content="baradlab">
+      
+      
+        <link rel="canonical" href="https://baradlab.com/surface_morphometrics/getting_started/">
+      
+      
+        <link rel="prev" href="../troubleshooting/">
+      
+      
+        <link rel="next" href="../statistics/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Your first comparison - Surface Morphometrics</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#your-first-comparison" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="Surface Morphometrics" class="md-header__button md-logo" aria-label="Surface Morphometrics" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 16.5c0 .38-.21.71-.53.88l-7.9 4.44c-.16.12-.36.18-.57.18s-.41-.06-.57-.18l-7.9-4.44A.99.99 0 0 1 3 16.5v-9c0-.38.21-.71.53-.88l7.9-4.44c.16-.12.36-.18.57-.18s.41.06.57.18l7.9 4.44c.32.17.53.5.53.88zM12 4.15 6.04 7.5 12 10.85l5.96-3.35zM5 15.91l6 3.38v-6.71L5 9.21zm14 0v-6.7l-6 3.37v6.71z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Surface Morphometrics
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Your first comparison
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="blue" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/baradlab/surface_morphometrics" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    baradlab/surface_morphometrics
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Surface Morphometrics" class="md-nav__button md-logo" aria-label="Surface Morphometrics" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 16.5c0 .38-.21.71-.53.88l-7.9 4.44c-.16.12-.36.18-.57.18s-.41-.06-.57-.18l-7.9-4.44A.99.99 0 0 1 3 16.5v-9c0-.38.21-.71.53-.88l7.9-4.44c.16-.12.36-.18.57-.18s.41.06.57.18l7.9 4.44c.32.17.53.5.53.88zM12 4.15 6.04 7.5 12 10.85l5.96-3.35zM5 15.91l6 3.38v-6.71L5 9.21zm14 0v-6.7l-6 3.37v6.71z"/></svg>
+
+    </a>
+    Surface Morphometrics
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/baradlab/surface_morphometrics" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    baradlab/surface_morphometrics
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running the pipeline
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Running the pipeline
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../pipeline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The pipeline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../normals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Normal orientation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quantifications/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Measurements
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analysis
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Analysis
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Your first comparison
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Your first comparison
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-see-what-you-can-compare" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. See what you can compare
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-draft-a-study" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Draft a study
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-the-three-kinds-of-comparison" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. The three kinds of comparison
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-run-it-and-read-the-report" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Run it and read the report
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. Run it and read the report">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#reading-the-report-the-words-it-uses" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading the report: the words it uses
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#one-condition-or-only-a-few-tomograms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One condition, or only a few tomograms
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#settings-worth-knowing-on-day-one" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Settings worth knowing on day one
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../statistics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Statistics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../dataset/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Datasets & study configs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../patches/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Patches & components
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../export/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Exporting surfaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/baradlab/surface_morphometrics/tree/main/examples" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Worked examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Courses
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Courses
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://baradlab.com/morphometrics_2hr/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Surface Morphometrics in 2 Hours
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://baradlab.com/michigan_tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CryoET Segmentation & Modeling (Michigan)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/baradlab/surface_morphometrics/blob/main/CHANGELOG.md" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-see-what-you-can-compare" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. See what you can compare
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-draft-a-study" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Draft a study
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-the-three-kinds-of-comparison" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. The three kinds of comparison
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-run-it-and-read-the-report" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Run it and read the report
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. Run it and read the report">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#reading-the-report-the-words-it-uses" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading the report: the words it uses
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#one-condition-or-only-a-few-tomograms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One condition, or only a few tomograms
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#settings-worth-knowing-on-day-one" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Settings worth knowing on day one
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="your-first-comparison">Your first comparison<a class="headerlink" href="#your-first-comparison" title="Permanent link">&para;</a></h1>
+<p>From quantified surfaces to a written result in four commands. You need a pipeline run
+that has finished at least <code>pycurv</code> (and <code>distances_orientations</code> or <code>measure_thickness</code>
+if you want those measurements), and its <code>config.yml</code>.</p>
+<blockquote>
+<p><strong>Comparing signed curvature?</strong> <code>mean_curvature_VV</code>, <code>shape_index_VV</code>, <code>kappa_1</code>/<code>kappa_2</code>
+and the thickness <code>offset</code> change sign with the direction of the surface normals, which
+pycurv leaves arbitrary. Run <code>morphometrics flip_normals config.yml</code> (and check the
+result; see <a href="../normals/">normals.md</a>) before comparing them between tomograms.
+<code>curvedness_VV</code>, distances and thickness do not depend on it.</p>
+</blockquote>
+<div class="highlight"><pre><span></span><code>morphometrics<span class="w"> </span>features<span class="w"> </span>config.yml<span class="w">        </span><span class="c1"># 1. what can I compare?</span>
+morphometrics<span class="w"> </span>new_study<span class="w"> </span>config.yml<span class="w">       </span><span class="c1"># 2. draft a study into config.yml</span>
+morphometrics<span class="w"> </span>compare_batch<span class="w"> </span>config.yml<span class="w">   </span><span class="c1"># 3. run it (edit the draft first)</span>
+cat<span class="w"> </span>compare_batch/report.txt<span class="w">             </span><span class="c1"># 4. read the results in words</span>
+</code></pre></div>
+<h2 id="1-see-what-you-can-compare">1. See what you can compare<a class="headerlink" href="#1-see-what-you-can-compare" title="Permanent link">&para;</a></h2>
+<p><code>morphometrics features config.yml</code> lists, from your own data:</p>
+<ul>
+<li>the membrane <strong>classes</strong> (the <code>segmentation_values</code> names) and how many surfaces each has;</li>
+<li>how your tomograms fall into <strong>groups</strong> (conditions), if the config defines any;</li>
+<li>for each class, the <strong>columns</strong> you can compare, each with its meaning and how many
+  surfaces carry it.</li>
+</ul>
+<div class="highlight"><pre><span></span><code>Classes:   IMM (8 surfaces), OMM (8 surfaces), ER (8 surfaces)
+Columns (number of surfaces with each):
+  IMM:
+    curvedness_VV            8/8   curvature magnitude (1/nm); the preferred curvature measure
+    OMM_dist                 8/8   distance to the nearest OMM (nm)
+</code></pre></div>
+<p>Those names are what you write as <code>class:</code> and <code>feature:</code> below.</p>
+<h2 id="2-draft-a-study">2. Draft a study<a class="headerlink" href="#2-draft-a-study" title="Permanent link">&para;</a></h2>
+<p><code>morphometrics new_study config.yml</code> appends a starter block to the end of your config
+(nothing above it changes):</p>
+<ul>
+<li><strong><code>groups:</code></strong> — your conditions, guessed from shared tomogram-name prefixes
+  (<code>ctrl_ts_001</code>, <code>drug_ts_002</code> → <code>ctrl</code>, <code>drug</code>). The prefix is the text before the
+  first <code>_</code>, <code>-</code> or <code>.</code>; a guess is made only when there are 2 to 6 prefixes, each shared
+  by at least 2 tomograms. Rename the buckets and check them with
+  <code>morphometrics features</code>. If the names show no such pattern, every tomogram goes in one
+  bucket and you list each condition's names or globs yourself.</li>
+<li><strong><code>comparison:</code></strong> — which group to compare, and the multiple-comparison correction,
+  with the optional settings commented out: <code>reference</code>, <code>stars</code>, <code>within</code> (named after
+  your second group if you have one) and <code>tests</code>.</li>
+<li><strong><code>regions:</code></strong> (commented) — if one class has a distance to another, two named regions
+  that split it near and far, e.g. <code>IMM_near_OMM</code> (<code>OMM_dist &lt; 20</code> nm) and
+  <code>IMM_far_from_OMM</code> (<code>OMM_dist &gt; 40</code> nm, leaving a gap so the two do not blur into each
+  other). These cutoffs are only a starting point: uncomment the regions and set the
+  distances that mean something for your membranes.</li>
+<li><strong><code>analyses:</code></strong> — one analysis ready to run, plus every other comparison your data
+  supports, commented out: class against class, the two regions against each other, every
+  class × column, and every column restricted to a region. Delete the <code>#</code> in front of the
+  ones you want.</li>
+</ul>
+<p>Use <code>--print</code> to see the draft without changing the file.</p>
+<h2 id="3-the-three-kinds-of-comparison">3. The three kinds of comparison<a class="headerlink" href="#3-the-three-kinds-of-comparison" title="Permanent link">&para;</a></h2>
+<p>Every analysis compares named subsets of triangles on one feature. What changes is how
+the subsets differ:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">analyses</span><span class="p">:</span>
+<span class="w">  </span><span class="c1"># One class under different conditions: the usual treatment comparison</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">imm_curvature</span>
+<span class="w">    </span><span class="nt">class</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">IMM</span>
+<span class="w">    </span><span class="nt">feature</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">curvedness_VV</span>
+
+<span class="w">  </span><span class="c1"># Different classes in the same cells</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">membrane_curvature</span>
+<span class="w">    </span><span class="nt">feature</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">curvedness_VV</span>
+<span class="w">    </span><span class="nt">subsets</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">OMM</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">class</span><span class="p">:</span><span class="w"> </span><span class="nv">OMM</span><span class="p p-Indicator">}</span>
+<span class="w">      </span><span class="nt">IMM</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">class</span><span class="p">:</span><span class="w"> </span><span class="nv">IMM</span><span class="p p-Indicator">}</span>
+
+<span class="w">  </span><span class="c1"># One class split into regions (here: IMM near vs far from the OMM)</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">imm_regions</span>
+<span class="w">    </span><span class="nt">feature</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">curvedness_VV</span>
+<span class="w">    </span><span class="nt">subsets</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">Boundary</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">Cristae</span><span class="p p-Indicator">]</span>
+
+<span class="nt">regions</span><span class="p">:</span><span class="w">      </span><span class="c1"># top level, next to analyses: -- define each region once</span>
+<span class="w">  </span><span class="nt">Boundary</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">class</span><span class="p">:</span><span class="w"> </span><span class="nv">IMM</span><span class="p p-Indicator">,</span><span class="nt"> filters</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"IMM:OMM_dist&lt;19"</span><span class="p p-Indicator">]}</span>
+<span class="w">  </span><span class="nt">Cristae</span><span class="p">:</span><span class="w">  </span><span class="p p-Indicator">{</span><span class="nt">class</span><span class="p">:</span><span class="w"> </span><span class="nv">IMM</span><span class="p p-Indicator">,</span><span class="nt"> filters</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"IMM:OMM_dist&gt;40"</span><span class="p p-Indicator">]}</span>
+</code></pre></div>
+<p>A region is a class plus filters, named once and used anywhere: <code>subsets: [Boundary,
+Cristae]</code> compares them, and <code>region: Cristae</code> in an analysis compares the cristae across
+conditions. An analysis's own <code>filters:</code> add to a region's. See
+<a href="../dataset/#named-regions-define-a-part-of-a-membrane-once-regions">dataset.md</a>.</p>
+<p>The first compares independent groups of tomograms. The other two compare subsets
+measured in the same tomograms, so they use paired tests, which hold the
+tomogram-to-tomogram variation fixed. You do not choose this: it follows from what the
+subsets differ by.</p>
+<p><strong>Comparing only within a group.</strong> If your design has a second factor, such as
+morphology, and treatment should be compared only among cells of the same morphology,
+define both groups and add <code>within: morphology</code> to <code>comparison:</code>. Each analysis then
+compares the conditions among elongated cells, then among fragmented cells, and corrects
+over both. To test only against a control, add <code>reference: &lt;control&gt;</code>; to choose the
+statistical tests, add <code>tests:</code>. See
+<a href="../dataset/#choosing-which-comparisons-and-tests-run">dataset.md</a>.</p>
+<h2 id="4-run-it-and-read-the-report">4. Run it and read the report<a class="headerlink" href="#4-run-it-and-read-the-report" title="Permanent link">&para;</a></h2>
+<p><code>morphometrics compare_batch config.yml</code> checks the whole study before running. A
+misspelled setting, a class or column your data does not have, or an undefined group
+stops it with a message saying what to type. Then it writes, to <code>compare_batch/</code>:</p>
+<ul>
+<li><strong><code>report.txt</code></strong> — one short paragraph per comparison:</li>
+</ul>
+<div class="highlight"><pre><span></span><code>imm_curvature: curvedness_VV on IMM -- per-tomogram median
+  ctrl vs drug: 0.0401 vs 0.05022 (drug higher; 4 vs 4 tomograms)
+    Per-tomogram medians: Mann-Whitney p = 0.0286 (Holm-adjusted over 1) *
+    Whole distributions: KS = 0.38, p = 0.0286 (exact; Holm-adjusted over 1) *
+      Before correction, p = 0.0286 is the smallest possible with 4 vs 4 tomograms:
+      every tomogram agrees, and only more tomograms can give a smaller p.
+</code></pre></div>
+<ul>
+<li><code>summary.csv</code> and <code>tests.csv</code> with every number, <code>units.csv</code> with the value of every
+  tomogram (the dots on the violins), and a violin and histogram per analysis.</li>
+</ul>
+<p>For a quick look at one feature, <code>morphometrics violin</code> (classes side by side) and
+<code>morphometrics compare</code> (conditions side by side) run the same engine on a one-off study
+and write the same files.</p>
+<p>Each comparison is tested two ways. <strong>Per-tomogram summaries</strong> use one value per tomogram
+(the dots on the violin). <strong>Whole distributions</strong> use every triangle, but take the p-value
+from shuffling whole tomograms, because triangles of one membrane are not independent.
+Either way, the number of tomograms sets how small a p-value can be. When the report
+says a p-value is at its floor, more tomograms is the only way to a stronger result.</p>
+<h3 id="reading-the-report-the-words-it-uses">Reading the report: the words it uses<a class="headerlink" href="#reading-the-report-the-words-it-uses" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong><code>0.0401 vs 0.05022</code></strong> — the average, over tomograms, of each tomogram's summary (here
+  its area-weighted median). The number of tomograms follows.</li>
+<li><strong>Area-weighted</strong> — every triangle counts in proportion to its area, so a finely meshed
+  patch does not outvote a coarse one.</li>
+<li><strong>Unit of replication</strong> — what counts as one independent observation. Here it is the
+  tomogram (or, with <code>--split-components</code>, the organelle), never the triangle: triangles
+  of one membrane are neighbors and move together.</li>
+<li><strong>Mann-Whitney / Welch</strong> — tests on the per-tomogram values between conditions (ranks,
+  or means). <strong>Wilcoxon / paired t</strong> are their paired versions, used when two classes or
+  regions come from the same tomograms; a tomogram missing one of them is left out of that
+  pair, and the report says so.</li>
+<li><strong>KS</strong> (Kolmogorov-Smirnov distance) — how far apart two whole distributions are, from 0
+  (identical) to 1 (no overlap). <strong>Wasserstein</strong> (with <code>distribution_statistic:
+  wasserstein</code>) is the same idea in the feature's own units: how far, on average, one
+  distribution must shift to match the other.</li>
+<li><strong>Exact</strong> — every possible way of shuffling the tomograms between the groups was tried,
+  so the p-value has no sampling error. Otherwise <code>reps</code> random shuffles are used.</li>
+<li><strong>Floor</strong> — the smallest p-value the design can produce (all tomograms of one group on
+  the same side). With 4 vs 4 tomograms it is 0.029; no effect size can beat it.</li>
+<li><strong>Holm-adjusted over N</strong> — the p-value after correcting for the N comparisons run
+  together (see <code>correction</code> in <a href="../dataset/">dataset.md</a>); the stars use this adjusted
+  value. <code>fdr_bh</code> is a less strict alternative for large screens.</li>
+<li><strong>Stars</strong> — <code>*</code> p &lt; 0.05, <code>**</code> &lt; 0.01, <code>***</code> &lt; 0.001, <code>****</code> &lt; 0.0001 by default
+  (<code>statistics.star_cutoffs</code> changes them; the report's header line states the ones used).</li>
+<li><strong>Confidence intervals</strong> in <code>[low, high]</code> are 90% intervals computed over tomograms.</li>
+<li><strong>ICC</strong> (with <code>--split-components</code>) — how much of the variation between organelles is
+  really variation between tomograms. Near 0, organelles behave as independent points;
+  near 1, organelles from one tomogram are alike, and the effective number of points is
+  closer to the number of tomograms. The report warns when it is high.</li>
+</ul>
+<p>Every column of <code>summary.csv</code>, <code>tests.csv</code> and <code>units.csv</code> is listed in
+<a href="../dataset/#what-the-columns-mean">dataset.md</a>.</p>
+<h2 id="one-condition-or-only-a-few-tomograms">One condition, or only a few tomograms<a class="headerlink" href="#one-condition-or-only-a-few-tomograms" title="Permanent link">&para;</a></h2>
+<p><strong>No conditions to compare.</strong> If every tomogram is the same condition and you want to
+compare membranes or regions (OMM vs IMM, cristae vs boundary membrane), <code>compare_batch</code>
+still needs a <code>groups:</code> block. Put every tomogram in one bucket:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">groups</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">condition</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">All</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"*"</span><span class="p p-Indicator">]</span>
+</code></pre></div>
+<p>and write analyses with <code>subsets:</code> (section 3). For a quick look at one feature across
+every membrane, <code>morphometrics violin config.yml -n &lt;feature&gt;</code> needs no groups at all.</p>
+<p><strong>How many tomograms a test needs.</strong> The tomogram is the unit of replication, so the
+number of tomograms, not triangles, sets the smallest p-value a design can produce:</p>
+<table>
+<thead>
+<tr>
+<th>Design</th>
+<th>Smallest possible two-sided p</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Paired (classes or regions in the same tomograms), <em>n</em> tomograms</td>
+<td>1 tomogram: 1; 5: 0.0625; <strong>6: 0.031</strong></td>
+</tr>
+<tr>
+<td>Two conditions, <em>n</em> vs <em>n</em> tomograms</td>
+<td>3 vs 3: 0.1; <strong>4 vs 4: 0.029</strong></td>
+</tr>
+</tbody>
+</table>
+<p>With fewer, the report still gives every value and effect size and says the p-value is at
+its floor; treat the result as description, not a test. A single tomogram can be
+described (values, histograms, <code>units.csv</code>) but not tested.</p>
+<h2 id="settings-worth-knowing-on-day-one">Settings worth knowing on day one<a class="headerlink" href="#settings-worth-knowing-on-day-one" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Where</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>class</code>, <code>feature</code></td>
+<td>analysis</td>
+<td>what to measure (names from <code>features</code>)</td>
+</tr>
+<tr>
+<td><code>filters</code></td>
+<td>analysis or subset</td>
+<td>keep only some triangles, e.g. <code>["IMM:OMM_dist&gt;40"]</code></td>
+</tr>
+<tr>
+<td><code>subsets</code></td>
+<td>analysis</td>
+<td>compare classes or regions instead of conditions</td>
+</tr>
+<tr>
+<td><code>reference</code></td>
+<td><code>comparison:</code> or analysis</td>
+<td>test everything against one condition or subset only</td>
+</tr>
+<tr>
+<td><code>within</code></td>
+<td><code>comparison:</code> or analysis</td>
+<td>compare conditions only inside each level of another group (e.g. morphology)</td>
+</tr>
+<tr>
+<td><code>regions</code></td>
+<td>top level</td>
+<td>name parts of a membrane once; use them as <code>region:</code> or in <code>subsets:</code></td>
+</tr>
+<tr>
+<td><code>tests</code></td>
+<td><code>comparison:</code> or analysis</td>
+<td>run only some statistical tests</td>
+</tr>
+<tr>
+<td><code>stars: mwu</code></td>
+<td><code>comparison:</code></td>
+<td>significance stars on the violins</td>
+</tr>
+<tr>
+<td><code>star_cutoffs</code></td>
+<td><code>statistics:</code></td>
+<td>the p-value cutoffs for the stars (default <code>standard</code>: <code>*</code> &lt; 0.05 … <code>****</code> &lt; 0.0001)</td>
+</tr>
+<tr>
+<td><code>statistic</code></td>
+<td>analysis</td>
+<td>the per-tomogram summary: <code>median</code> (default), <code>mean</code>, <code>peak</code>, <code>std</code></td>
+</tr>
+<tr>
+<td><code>distribution_statistic</code></td>
+<td><code>comparison:</code> or analysis</td>
+<td>what the whole-distribution test measures: <code>ks</code> (default) or <code>wasserstein</code></td>
+</tr>
+<tr>
+<td><code>paired: false</code></td>
+<td>analysis with <code>subsets:</code></td>
+<td>test classes or regions as independent groups instead of pairing them by tomogram</td>
+</tr>
+<tr>
+<td><code>variograms</code></td>
+<td>top level</td>
+<td>spatial-correlation QC run with the study (<a href="../dataset/#variograms-in-a-study-variograms">dataset.md</a>)</td>
+</tr>
+</tbody>
+</table>
+<p>Everything else (several datasets at once, custom pairs, colors, corrections, the
+statistical reasoning) is in <a href="../dataset/">dataset.md</a> and <a href="../statistics/">statistics.md</a>.</p>
+<p>For complete, real studies, see the <a href="https://github.com/baradlab/surface_morphometrics/tree/main/examples">worked examples</a>:</p>
+<ul>
+<li><a href="https://github.com/baradlab/surface_morphometrics/tree/main/examples/barad_medina_2023"><code>barad_medina_2023</code></a>: treatment within morphology, with
+  named regions.</li>
+<li><a href="https://github.com/baradlab/surface_morphometrics/tree/main/examples/vilas_2026"><code>vilas_2026</code></a>: five conditions drawn from four separately
+  processed datasets.</li>
+</ul>
+<p>Each one sits next to the script it replaces.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; 2026 baradlab
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.sections", "navigation.top", "search.highlight", "search.suggest", "content.code.copy", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

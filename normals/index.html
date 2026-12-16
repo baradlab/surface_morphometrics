@@ -1,0 +1,1523 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Quantification of membrane surfaces segmented from cryo-ET: meshing, curvature, distances, thickness, and tomogram-level statistics.">
+      
+      
+        <meta name="author" content="baradlab">
+      
+      
+        <link rel="canonical" href="https://baradlab.com/surface_morphometrics/normals/">
+      
+      
+        <link rel="prev" href="../pipeline/">
+      
+      
+        <link rel="next" href="../quantifications/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Normal orientation - Surface Morphometrics</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#normal-orientation-and-checking-it-in-paraview" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="Surface Morphometrics" class="md-header__button md-logo" aria-label="Surface Morphometrics" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 16.5c0 .38-.21.71-.53.88l-7.9 4.44c-.16.12-.36.18-.57.18s-.41-.06-.57-.18l-7.9-4.44A.99.99 0 0 1 3 16.5v-9c0-.38.21-.71.53-.88l7.9-4.44c.16-.12.36-.18.57-.18s.41.06.57.18l7.9 4.44c.32.17.53.5.53.88zM12 4.15 6.04 7.5 12 10.85l5.96-3.35zM5 15.91l6 3.38v-6.71L5 9.21zm14 0v-6.7l-6 3.37v6.71z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Surface Morphometrics
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Normal orientation
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="blue" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/baradlab/surface_morphometrics" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    baradlab/surface_morphometrics
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Surface Morphometrics" class="md-nav__button md-logo" aria-label="Surface Morphometrics" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 16.5c0 .38-.21.71-.53.88l-7.9 4.44c-.16.12-.36.18-.57.18s-.41-.06-.57-.18l-7.9-4.44A.99.99 0 0 1 3 16.5v-9c0-.38.21-.71.53-.88l7.9-4.44c.16-.12.36-.18.57-.18s.41.06.57.18l7.9 4.44c.32.17.53.5.53.88zM12 4.15 6.04 7.5 12 10.85l5.96-3.35zM5 15.91l6 3.38v-6.71L5 9.21zm14 0v-6.7l-6 3.37v6.71z"/></svg>
+
+    </a>
+    Surface Morphometrics
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/baradlab/surface_morphometrics" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    baradlab/surface_morphometrics
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running the pipeline
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Running the pipeline
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../pipeline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The pipeline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Normal orientation
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Normal orientation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#what-gets-flipped" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What gets flipped
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pycurvs-sign-convention" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pycurv's sign convention
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-heuristic-and-where-it-fails" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The heuristic, and where it fails
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#two-criteria-and-why-disagreement-is-the-useful-signal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Two criteria, and why disagreement is the useful signal
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#checking-normal-direction-in-paraview" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Checking normal direction in ParaView
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Checking normal direction in ParaView">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-glyphs-see-the-actual-direction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Glyphs — see the actual direction
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-scalar-coloring-a-fast-first-pass" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Scalar coloring — a fast first pass
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#correcting-components-manual_flip" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Correcting components: manual_flip
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Correcting components: manual_flip">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#-exclude-labels-and-when-to-use-it-instead" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        --exclude-labels, and when to use it instead
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#doing-this-from-a-gui" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Doing this from a GUI
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quantifications/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Measurements
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analysis
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Analysis
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting_started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Your first comparison
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../statistics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Statistics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../dataset/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Datasets & study configs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../patches/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Patches & components
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../export/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Exporting surfaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/baradlab/surface_morphometrics/tree/main/examples" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Worked examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Courses
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Courses
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://baradlab.com/morphometrics_2hr/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Surface Morphometrics in 2 Hours
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://baradlab.com/michigan_tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CryoET Segmentation & Modeling (Michigan)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/baradlab/surface_morphometrics/blob/main/CHANGELOG.md" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#what-gets-flipped" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What gets flipped
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pycurvs-sign-convention" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        pycurv's sign convention
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-heuristic-and-where-it-fails" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The heuristic, and where it fails
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#two-criteria-and-why-disagreement-is-the-useful-signal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Two criteria, and why disagreement is the useful signal
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#checking-normal-direction-in-paraview" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Checking normal direction in ParaView
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Checking normal direction in ParaView">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-glyphs-see-the-actual-direction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Glyphs — see the actual direction
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-scalar-coloring-a-fast-first-pass" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Scalar coloring — a fast first pass
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#correcting-components-manual_flip" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Correcting components: manual_flip
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Correcting components: manual_flip">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#-exclude-labels-and-when-to-use-it-instead" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        --exclude-labels, and when to use it instead
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#doing-this-from-a-gui" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Doing this from a GUI
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="normal-orientation-and-checking-it-in-paraview">Normal orientation and checking it in ParaView<a class="headerlink" href="#normal-orientation-and-checking-it-in-paraview" title="Permanent link">&para;</a></h1>
+<blockquote>
+<p><strong>Beta.</strong> The orientation heuristics have not yet been validated across many datasets,
+and the automatic decision is wrong for some components by construction (see below).
+Always inspect the result before using oriented surfaces for analysis.</p>
+</blockquote>
+<p><code>morphometrics flip_normals</code> orients each connected component so its normals point
+away from the estimated inside of the organelle. Because the sign of every curvature
+measurement follows the normal, this is what makes curvature comparable <strong>between</strong>
+tomograms: without it, whether a bulge reads as positively or negatively curved is an
+accident of how the mesh happened to be generated.</p>
+<p>Because you cannot know which components the automatic rule gets wrong until you have
+looked at the result, the workflow is <strong>orient → inspect → correct</strong>:</p>
+<div class="highlight"><pre><span></span><code>morphometrics<span class="w"> </span>flip_normals<span class="w"> </span>config.yml<span class="w"> </span>--dry-run<span class="w">                   </span><span class="c1"># (preview: what would flip)</span>
+morphometrics<span class="w"> </span>flip_normals<span class="w"> </span>config.yml<span class="w">                             </span><span class="c1"># 1. orient everything</span>
+<span class="c1"># 2. inspect morphometrics/TE1_IMM.AVV_rh9.vtp in ParaView (below)</span>
+morphometrics<span class="w"> </span>manual_flip<span class="w"> </span>morphometrics/TE1_IMM.AVV_rh9.gt<span class="w"> </span>--labels<span class="w"> </span><span class="m">3</span>,7<span class="w">   </span><span class="c1"># 3. correct</span>
+</code></pre></div>
+<p>(<code>manual_flip</code> and <code>--graph</code> take a path to the file, here inside a <code>work_dir</code> called
+<code>morphometrics/</code>.)</p>
+<p><strong>Where it fits in the pipeline:</strong> after <code>pycurv</code> (or after <code>accept_refinement</code>, if you
+refine), and before <code>distances_orientations</code>, <code>sample_density</code> and <code>measure_thickness</code>.
+It labels connected components itself, so it does not need <code>label_components</code> first
+(components smaller than <code>patch_analysis: min_component_size</code>, or <code>--min-size</code>, are
+pooled as id 0).</p>
+<p><strong>It works in place.</strong> <code>flip_normals</code> and <code>manual_flip</code> update the pipeline's own
+<code>&lt;name&gt;.AVV_rh&lt;N&gt;.gt</code> / <code>.vtp</code> / <code>.csv</code>, so every later step and every statistics command
+uses the oriented surface with nothing else to configure. The first time a surface is
+changed, its original files are copied to <code>&lt;work_dir&gt;/unoriented_backup/</code>; copy them back
+to undo. Three per-triangle properties are added:</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>component_number</code></td>
+<td>the connected piece the triangle belongs to (1 = largest)</td>
+</tr>
+<tr>
+<td><code>normals_flipped</code></td>
+<td>1 where the normal now points the opposite way from pycurv's original</td>
+</tr>
+<tr>
+<td><code>orientation_locked</code></td>
+<td>1 on components you set by hand with <code>manual_flip</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Re-running is safe.</strong> <code>flip_normals</code> decides from the surface as it is now: components
+that already point outward are left alone, so a second run changes nothing, and running
+it after <code>distances_orientations</code> or <code>measure_thickness</code> keeps every column those steps
+added (sign-sensitive ones, such as the bilayer <code>offset</code>, are flipped with the normal).
+Components you set with <code>manual_flip</code> are never overridden. If density was already
+sampled, re-run <code>sample_density</code> and <code>measure_thickness</code> afterwards (the command reminds
+you), because the density profiles were sampled along the old normals.</p>
+<p><strong>Redo it after re-meshing.</strong> Re-running <code>pycurv</code> or <code>accept_refinement</code> writes a fresh,
+unoriented surface, so run <code>flip_normals</code> (and any <code>manual_flip</code> corrections) again; the
+component ids may also change.</p>
+<h2 id="what-gets-flipped">What gets flipped<a class="headerlink" href="#what-gets-flipped" title="Permanent link">&para;</a></h2>
+<p>Flipping a normal is not just negating it — everything that depends on the surface
+having a chosen side has to move with it. The principal curvatures <strong>swap as well as
+negate</strong>, because pycurv keeps <code>kappa_1</code> as the maximum and <code>kappa_2</code> as the minimum:</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Under a flip</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kappa_1</code>, <code>kappa_2</code></td>
+<td>swap and negate: κ1′ = −κ2, κ2′ = −κ1</td>
+</tr>
+<tr>
+<td><code>min_curvature</code>, <code>max_curvature</code></td>
+<td>swap and negate</td>
+</tr>
+<tr>
+<td><code>mean_curvature_VV</code>, <code>mean_curvature</code></td>
+<td>negate</td>
+</tr>
+<tr>
+<td><code>shape_index_VV</code>, <code>shape_index_cat</code></td>
+<td>negate</td>
+</tr>
+<tr>
+<td><code>n_v</code>, <code>normal</code>, <code>avg_normals</code></td>
+<td>negate</td>
+</tr>
+<tr>
+<td><code>offset</code> (bilayer midpoint along the normal, from <code>measure_thickness</code>)</td>
+<td>negate</td>
+</tr>
+<tr>
+<td><code>t_1</code>, <code>t_2</code></td>
+<td>swap (each stays paired with its curvature)</td>
+</tr>
+<tr>
+<td><code>gauss_curvature_VV</code>, <code>gauss_curvature</code></td>
+<td><strong>unchanged</strong> — a product of two negated values</td>
+</tr>
+<tr>
+<td><code>curvedness_VV</code></td>
+<td><strong>unchanged</strong> — depends only on magnitudes</td>
+</tr>
+<tr>
+<td><code>area</code>, <code>xyz</code>, <code>thickness</code>, distances, <code>verticality</code>, relative orientation</td>
+<td>unchanged</td>
+</tr>
+<tr>
+<td>triangle winding (vertex order)</td>
+<td><strong>reversed</strong> — see below</td>
+</tr>
+</tbody>
+</table>
+<p>The swap is what preserves <code>kappa_1 &gt;= kappa_2</code>; negating alone would invert that
+invariant everywhere. Gaussian curvature and curvedness are even in the normal and must
+<em>not</em> be negated.</p>
+<p><strong>Winding is reversed too, and this is what renderers actually see.</strong> The <code>.vtp</code> carries
+no active VTK <code>NORMALS</code> array (<code>GetCellData().GetNormals()</code> is <code>None</code>), so ChimeraX,
+Blender and ParaView all light the surface from triangle winding order — the stored
+<code>n_v</code>/<code>normal</code> arrays are just data to them. Flipping the arrays alone would be invisible
+in ChimeraX and would leave the file self-contradictory, with the geometry saying one
+thing and the properties another. Reversing each flipped triangle's corner order keeps
+them consistent: on a test sphere, stored normals and winding-derived normals agree for
+100% of triangles both before and after a flip.</p>
+<p>The oriented <code>.vtp</code> also publishes explicit normals, which pycurv's own output does not.
+<code>n_v</code> is designated the active VTK cell-<code>NORMALS</code> attribute, and a matching per-point
+<code>Normals</code> array — the unit-length mean of each point's incident triangle normals — is
+added for smooth-shading renderers. Between that and the reversed winding, a viewer gets
+the same answer however it decides which way a face points. Verified through a write and
+re-read: both attributes survive the XML round-trip and follow a flip.</p>
+<blockquote>
+<p>If you open these in ChimeraX through a custom VTP reader rather than a VTK-based
+loader, that reader has to look at the <code>Normals</code> arrays for this to take effect.</p>
+</blockquote>
+<h2 id="pycurvs-sign-convention">pycurv's sign convention<a class="headerlink" href="#pycurvs-sign-convention" title="Permanent link">&para;</a></h2>
+<p><strong>An outward normal on a convex surface gives NEGATIVE mean curvature.</strong> This is measured,
+not assumed: a meshed sphere of radius 24.99 nm whose normals all point outward
+(<code>n · radial = +1.000</code> at every triangle) reports <code>mean_curvature_VV = -0.0400</code>, exactly
+−1/R, with <code>kappa_1 = kappa_2 = −1/R</code>.</p>
+<p>So "orient outward" means driving area-weighted <code>mean_curvature_VV</code> <strong>negative</strong>. Getting
+this backwards points every normal into the organelle instead of out of it — most visibly
+on tubes, where the normals end up in the lumen.</p>
+<h2 id="the-heuristic-and-where-it-fails">The heuristic, and where it fails<a class="headerlink" href="#the-heuristic-and-where-it-fails" title="Permanent link">&para;</a></h2>
+<p>Each component is flipped so its <strong>area-weighted mean <code>mean_curvature_VV</code> is negative</strong>,
+i.e. its normals point outward. For a closed-ish compartment — OMM, the IMM boundary, an
+ER sheet — that correctly puts the normals on the outside.</p>
+<p>It is wrong for <strong>disconnected tubular cristae</strong>, and the distinction matters: a crista
+still attached to the IMM is part of that component and simply inherits the parent's
+orientation, which is correct. An isolated crista fragment becomes its own component and
+is oriented by its own tube geometry, which points it the <em>opposite</em> way from the
+connected ones. So the components to watch are the small, disconnected, tubular ones —
+not cristae in general.</p>
+<p>The command cannot tell these apart from geometry alone, which is why you inspect the
+result before relying on it.</p>
+<h2 id="two-criteria-and-why-disagreement-is-the-useful-signal">Two criteria, and why disagreement is the useful signal<a class="headerlink" href="#two-criteria-and-why-disagreement-is-the-useful-signal" title="Permanent link">&para;</a></h2>
+<p>There are two independent ways to ask which way is out, and the command reports both:</p>
+<ul>
+<li><strong><code>--criterion curvature</code></strong> (default) — flip until area-weighted <code>mean_curvature_VV</code> is
+  negative, pycurv's sign for an outward normal. Purely local, so it works on open sheets
+  and fragments, and needs no assumption about the component being closed. It is
+  uninformative when a component's curvature cancels out.</li>
+<li><strong><code>--criterion centroid</code></strong> — flip until normals point away from the component's center
+  of mass. This assumes the component is <em>star-shaped</em> (every point visible from the
+  centroid). Decisive for closed blobs; meaningless for an open sheet, where the centroid
+  lies on the surface and every normal is perpendicular to the radial direction.</li>
+</ul>
+<p>The two mostly <strong>agree</strong>: on a real cristae-rich IMM they agree on 24 of 28 components,
+and on a closed OMM on 2 of 5. Where they differ it is usually a component whose shape
+breaks the centroid assumption — an open sheet or a folded lamella — so the disagreement
+points at a genuinely ambiguous case rather than a bug in either rule.</p>
+<p>Because their failure modes are independent, <strong>disagreement is a better flag than either
+confidence alone</strong>. Each component is reported with both, plus a <code>confidence</code> — the ratio
+of net mean curvature to curvedness, i.e. how much of the available curvature signal
+actually points one way:</p>
+<div class="highlight"><pre><span></span><code>  id  triangles     mean_H   conf  centroid   decision
+   1      39526   +0.00179   0.27    +0.360   -&gt; kept
+   2      22154   +0.00048   0.09    +0.168   -&gt; kept
+   3      21769   -0.00370   0.59    +0.757 ? -&gt; FLIP
+   4      11564   -0.00056   0.12    -0.170   -&gt; FLIP
+   5       4984   -0.00530   0.45    +0.603 ? -&gt; FLIP
+</code></pre></div>
+<p>A component is marked <code>?</code> when its confidence is below 0.05 (curvature cancels out, so
+the decision is near-arbitrary) <strong>or</strong> when the two criteria disagree. Those are listed in
+a note at the end. <strong>Check them first</strong> — component 3 above has decisive centroid
+alignment (+0.76) pointing the opposite way from the curvature rule, which is exactly the
+case worth a look.</p>
+<h2 id="checking-normal-direction-in-paraview">Checking normal direction in ParaView<a class="headerlink" href="#checking-normal-direction-in-paraview" title="Permanent link">&para;</a></h2>
+<p>Open the surface's <code>.vtp</code> (e.g. <code>morphometrics/TE1_IMM.AVV_rh9.vtp</code>). Two views are useful; the glyph view answers "which way do
+they point", the scalar view answers "which component is that".</p>
+<h3 id="1-glyphs-see-the-actual-direction">1. Glyphs — see the actual direction<a class="headerlink" href="#1-glyphs-see-the-actual-direction" title="Permanent link">&para;</a></h3>
+<ol>
+<li>Select the surface in the Pipeline Browser, then <strong>Filters → Common → Glyph</strong>.</li>
+<li>In Properties set:</li>
+<li><strong>Glyph Type</strong>: <code>Arrow</code></li>
+<li><strong>Orientation Array</strong>: <code>n_v</code> (the voted normal; <code>normal</code> is the raw mesh normal)</li>
+<li><strong>Scale Array</strong>: <code>No scale array</code></li>
+<li><strong>Scale Factor</strong>: start around 5 (in nm — a few times your triangle size) and adjust</li>
+<li><strong>Masking → Glyph Mode</strong>: <code>Every Nth Point</code>, <strong>Stride</strong> ~50 for a large surface,
+     otherwise the arrows are an unreadable thicket</li>
+<li>Click <strong>Apply</strong>, then color the glyphs by <code>component_number</code>.</li>
+<li>Clip through the organelle (<strong>Filters → Common → Clip</strong>) so you are looking at a cross
+   section. Arrows should point <em>out</em> of the compartment — away from the matrix for the
+   IMM boundary, away from the cytosol-facing side for the OMM.</li>
+</ol>
+<p>Wherever the arrows point <em>into</em> a lumen, note that component's <code>component_number</code>.</p>
+<h3 id="2-scalar-coloring-a-fast-first-pass">2. Scalar coloring — a fast first pass<a class="headerlink" href="#2-scalar-coloring-a-fast-first-pass" title="Permanent link">&para;</a></h3>
+<p>Color the surface by <code>mean_curvature_VV</code> with a diverging colormap (<strong>Coolwarm</strong>) and
+rescale symmetrically about zero (<strong>Rescale to Custom Range</strong>, e.g. −0.05 to 0.05). After
+a successful run most of each component reads cool/negative (pycurv's sign for an
+outward normal). A component that is predominantly warm/positive was either excluded or
+is one of the ambiguous ones.</p>
+<p>Coloring by <code>normals_flipped</code> (0/1) shows exactly which triangles the command changed,
+and by <code>component_number</code> shows the labeling the ids refer to.</p>
+<blockquote>
+<p>To compare against the original, load the pre-flip <code>.vtp</code> alongside it. <code>curvedness_VV</code>
+and <code>gauss_curvature_VV</code> should look identical in both — if they do not, something other
+than orientation changed.</p>
+</blockquote>
+<h2 id="correcting-components-manual_flip">Correcting components: <code>manual_flip</code><a class="headerlink" href="#correcting-components-manual_flip" title="Permanent link">&para;</a></h2>
+<p>You cannot know which components need correcting until you have seen the result, so the
+correction step works on the file you just inspected:</p>
+<div class="highlight"><pre><span></span><code>morphometrics<span class="w"> </span>manual_flip<span class="w"> </span>morphometrics/TE1_IMM.AVV_rh9.gt<span class="w"> </span>--labels<span class="w"> </span><span class="m">3</span>,7
+</code></pre></div>
+<p>This flips components 3 and 7 outright, <strong>in either direction</strong> — it fixes a component
+the automatic pass flipped wrongly <em>and</em> one it should have flipped but didn't. The ids
+come from the <code>component_number</code> property stored in the file, so they are exactly the
+ids reported by <code>flip_normals</code> and the ones you colored by in ParaView; nothing is
+re-labeled and nothing can renumber underneath you.</p>
+<p>It overwrites <code>.gt</code>/<code>.vtp</code>/<code>.csv</code> in place (pass <code>--output-dir</code> to write elsewhere), so
+you can re-open the same file in ParaView and iterate. Flipping is a <strong>toggle</strong>: running
+the same command twice returns the component exactly to where it started (verified
+bit-exact across every property). The components you flip are marked
+<code>orientation_locked</code>, so a later <code>flip_normals</code> run keeps your choice.</p>
+<h3 id="-exclude-labels-and-when-to-use-it-instead"><code>--exclude-labels</code>, and when to use it instead<a class="headerlink" href="#-exclude-labels-and-when-to-use-it-instead" title="Permanent link">&para;</a></h3>
+<p><code>flip_normals --exclude-labels</code> keeps the named components in pycurv's <strong>original</strong>
+orientation (flipping them back if an earlier run flipped them):</p>
+<div class="highlight"><pre><span></span><code>morphometrics<span class="w"> </span>flip_normals<span class="w"> </span>config.yml<span class="w"> </span>--graph<span class="w"> </span>morphometrics/TE1_IMM.AVV_rh9.gt<span class="w"> </span>--exclude-labels<span class="w"> </span><span class="m">3</span>,7
+morphometrics<span class="w"> </span>flip_normals<span class="w"> </span>config.yml<span class="w"> </span>--exclude-labels<span class="w"> </span>TE1_IMM:3,7<span class="w"> </span>--exclude-labels<span class="w"> </span>TF1_IMM:2
+</code></pre></div>
+<p>It is the weaker tool: it can only keep the original direction, and it applies only to
+the run you give it on. Its use is scripted reproducibility: once you know the answer for
+a dataset, recording the exclusions makes a single <code>flip_normals</code> call reproduce the
+corrected result. For interactive work, prefer <code>manual_flip</code>.</p>
+<p>A bare list applies to every surface; prefix it with a surface name to scope it (the
+prefix matches if it appears in the graph's base name, so <code>TE1_IMM</code> selects
+<code>TE1_IMM.AVV_rh9.gt</code>).</p>
+<p>Component ids are assigned by descending size (1 = largest) and are <strong>stable for a given
+input graph</strong>, but re-running <code>pycurv</code> or accepting a different refinement iteration can
+renumber them. Re-check the ids after any change upstream.</p>
+<blockquote>
+<p>Component ids come from the same numbering as <code>morphometrics label_components</code>, so a
+<code>_components</code> file and the oriented surface agree on which id is which.</p>
+</blockquote>
+<h2 id="doing-this-from-a-gui">Doing this from a GUI<a class="headerlink" href="#doing-this-from-a-gui" title="Permanent link">&para;</a></h2>
+<p>This inspect-and-correct loop is intended to become a GUI plugin, where you click a
+component to toggle its orientation — <code>manual_flip</code> is deliberately shaped the same way
+(a toggle on named components of an existing file), so the plugin can call it directly.
+Until then the ParaView pass above plus <code>manual_flip</code> is the supported workflow.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; 2026 baradlab
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.sections", "navigation.top", "search.highlight", "search.suggest", "content.code.copy", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

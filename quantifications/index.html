@@ -1,0 +1,2624 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Quantification of membrane surfaces segmented from cryo-ET: meshing, curvature, distances, thickness, and tomogram-level statistics.">
+      
+      
+        <meta name="author" content="baradlab">
+      
+      
+        <link rel="canonical" href="https://baradlab.com/surface_morphometrics/quantifications/">
+      
+      
+        <link rel="prev" href="../normals/">
+      
+      
+        <link rel="next" href="../troubleshooting/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Measurements - Surface Morphometrics</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#morphometrics-quantifications-documentation" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="Surface Morphometrics" class="md-header__button md-logo" aria-label="Surface Morphometrics" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 16.5c0 .38-.21.71-.53.88l-7.9 4.44c-.16.12-.36.18-.57.18s-.41-.06-.57-.18l-7.9-4.44A.99.99 0 0 1 3 16.5v-9c0-.38.21-.71.53-.88l7.9-4.44c.16-.12.36-.18.57-.18s.41.06.57.18l7.9 4.44c.32.17.53.5.53.88zM12 4.15 6.04 7.5 12 10.85l5.96-3.35zM5 15.91l6 3.38v-6.71L5 9.21zm14 0v-6.7l-6 3.37v6.71z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Surface Morphometrics
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Measurements
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="blue" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/baradlab/surface_morphometrics" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    baradlab/surface_morphometrics
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Surface Morphometrics" class="md-nav__button md-logo" aria-label="Surface Morphometrics" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 16.5c0 .38-.21.71-.53.88l-7.9 4.44c-.16.12-.36.18-.57.18s-.41-.06-.57-.18l-7.9-4.44A.99.99 0 0 1 3 16.5v-9c0-.38.21-.71.53-.88l7.9-4.44c.16-.12.36-.18.57-.18s.41.06.57.18l7.9 4.44c.32.17.53.5.53.88zM12 4.15 6.04 7.5 12 10.85l5.96-3.35zM5 15.91l6 3.38v-6.71L5 9.21zm14 0v-6.7l-6 3.37v6.71z"/></svg>
+
+    </a>
+    Surface Morphometrics
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/baradlab/surface_morphometrics" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    baradlab/surface_morphometrics
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running the pipeline
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Running the pipeline
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../pipeline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The pipeline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../normals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Normal orientation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Measurements
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Measurements
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#index" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        index
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#area" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        area
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#min_curvature" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        min_curvature
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#max_curvature" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        max_curvature
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gauss_curvature" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gauss_curvature
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mean_curvature" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mean_curvature
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#kappa_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        kappa_1
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#kappa_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        kappa_2
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gauss_curvature_vv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gauss_curvature_VV
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mean_curvature_vv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mean_curvature_VV
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#orientation_class" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        orientation_class
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#shape_index_vv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        shape_index_VV
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#curvedness_vv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        curvedness_VV
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#shape_index_cat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        shape_index_cat
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#verticality" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        verticality
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#self_dist_min" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        self_dist_min
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#self_id_min" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        self_id_min
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#self_dist_far" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        self_dist_far
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#self_id_far" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        self_id_far
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#class_dist" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CLASS_dist
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#class_neighbor_index" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CLASS_neighbor_index
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#class_orientation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CLASS_orientation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#xyz_x-xyz_y-xyz_z" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        xyz_x, xyz_y, xyz_z
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#normal_x-normal_y-normal_z" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        normal_x, normal_y, normal_z
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#n_v_x-n_v_y-n_v_z" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        n_v_x, n_v_y, n_v_z
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t_v_x-t_v_y-t_v_z" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        t_v_x, t_v_y, t_v_z
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#avg_normals_x-avg_normals_y-avg_normals_z" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        avg_normals_x, avg_normals_y, avg_normals_z
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t_1_x-t_1_y-t_1_z" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        t_1_x, t_1_y, t_1_z
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t_2_x-t_2_y-t_2_z" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        t_2_x, t_2_y, t_2_z
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#average_width" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        average_width
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#thickness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        thickness
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#offset" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        offset
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bilayer_resolution" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        bilayer_resolution
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#forced_bilayer_prior" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        forced_bilayer_prior
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protein-patch-and-connected-component-labels-surface-columns" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Protein-patch and connected-component labels (surface columns)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Protein-patch and connected-component labels (surface columns)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#component_number" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        component_number
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#normals_flipped" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        normals_flipped
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#orientation_locked" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        orientation_locked
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prefix_patch_number" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        &lt;prefix&gt;_patch_number
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prefix_patch_center" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        &lt;prefix&gt;_patch_center
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prefix_patch_center_distance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        &lt;prefix&gt;_patch_center_distance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prefix_protein_distance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        &lt;prefix&gt;_protein_distance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prefix_random_patch_number-prefix_random_patch_center-prefix_random_patch_center_distance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        &lt;prefix&gt;_random_patch_number, &lt;prefix&gt;_random_patch_center, &lt;prefix&gt;_random_patch_center_distance
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#annotated-star-columns-per-particle" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Annotated STAR columns (per particle)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Annotated STAR columns (per particle)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#patch_id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        patch_id
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#mesh_distance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mesh_distance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#mesh_neighbor_id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mesh_neighbor_id
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prefix_headgroup_distance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        &lt;prefix&gt;_headgroup_distance
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#per-region-statistics-columns-patch_statisticscsv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Per-region statistics columns (patch_statistics.csv)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Per-region statistics columns (patch_statistics.csv)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#source-region_type-region_id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        source, region_type, region_id
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#n_triangles-total_area" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        n_triangles, total_area
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#property_mean-property_median" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        &lt;property&gt;_mean, &lt;property&gt;_median
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#min_protein_distance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        min_protein_distance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#headgroup_distance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        headgroup_distance
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analysis
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Analysis
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting_started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Your first comparison
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../statistics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Statistics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../dataset/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Datasets & study configs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../patches/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Patches & components
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../export/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Exporting surfaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/baradlab/surface_morphometrics/tree/main/examples" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Worked examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Courses
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Courses
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://baradlab.com/morphometrics_2hr/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Surface Morphometrics in 2 Hours
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://baradlab.com/michigan_tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CryoET Segmentation & Modeling (Michigan)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/baradlab/surface_morphometrics/blob/main/CHANGELOG.md" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#index" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        index
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#area" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        area
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#min_curvature" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        min_curvature
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#max_curvature" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        max_curvature
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gauss_curvature" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gauss_curvature
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mean_curvature" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mean_curvature
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#kappa_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        kappa_1
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#kappa_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        kappa_2
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#gauss_curvature_vv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        gauss_curvature_VV
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mean_curvature_vv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mean_curvature_VV
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#orientation_class" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        orientation_class
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#shape_index_vv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        shape_index_VV
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#curvedness_vv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        curvedness_VV
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#shape_index_cat" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        shape_index_cat
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#verticality" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        verticality
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#self_dist_min" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        self_dist_min
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#self_id_min" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        self_id_min
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#self_dist_far" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        self_dist_far
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#self_id_far" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        self_id_far
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#class_dist" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CLASS_dist
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#class_neighbor_index" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CLASS_neighbor_index
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#class_orientation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CLASS_orientation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#xyz_x-xyz_y-xyz_z" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        xyz_x, xyz_y, xyz_z
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#normal_x-normal_y-normal_z" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        normal_x, normal_y, normal_z
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#n_v_x-n_v_y-n_v_z" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        n_v_x, n_v_y, n_v_z
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t_v_x-t_v_y-t_v_z" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        t_v_x, t_v_y, t_v_z
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#avg_normals_x-avg_normals_y-avg_normals_z" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        avg_normals_x, avg_normals_y, avg_normals_z
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t_1_x-t_1_y-t_1_z" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        t_1_x, t_1_y, t_1_z
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t_2_x-t_2_y-t_2_z" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        t_2_x, t_2_y, t_2_z
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#average_width" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        average_width
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#thickness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        thickness
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#offset" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        offset
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bilayer_resolution" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        bilayer_resolution
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#forced_bilayer_prior" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        forced_bilayer_prior
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#protein-patch-and-connected-component-labels-surface-columns" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Protein-patch and connected-component labels (surface columns)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Protein-patch and connected-component labels (surface columns)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#component_number" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        component_number
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#normals_flipped" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        normals_flipped
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#orientation_locked" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        orientation_locked
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prefix_patch_number" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        &lt;prefix&gt;_patch_number
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prefix_patch_center" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        &lt;prefix&gt;_patch_center
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prefix_patch_center_distance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        &lt;prefix&gt;_patch_center_distance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prefix_protein_distance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        &lt;prefix&gt;_protein_distance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prefix_random_patch_number-prefix_random_patch_center-prefix_random_patch_center_distance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        &lt;prefix&gt;_random_patch_number, &lt;prefix&gt;_random_patch_center, &lt;prefix&gt;_random_patch_center_distance
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#annotated-star-columns-per-particle" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Annotated STAR columns (per particle)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Annotated STAR columns (per particle)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#patch_id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        patch_id
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#mesh_distance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mesh_distance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#mesh_neighbor_id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        mesh_neighbor_id
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prefix_headgroup_distance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        &lt;prefix&gt;_headgroup_distance
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#per-region-statistics-columns-patch_statisticscsv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Per-region statistics columns (patch_statistics.csv)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Per-region statistics columns (patch_statistics.csv)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#source-region_type-region_id" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        source, region_type, region_id
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#n_triangles-total_area" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        n_triangles, total_area
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#property_mean-property_median" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        &lt;property&gt;_mean, &lt;property&gt;_median
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#min_protein_distance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        min_protein_distance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#headgroup_distance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        headgroup_distance
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="morphometrics-quantifications-documentation">Morphometrics Quantifications Documentation<a class="headerlink" href="#morphometrics-quantifications-documentation" title="Permanent link">&para;</a></h1>
+<p>Every column of the per-triangle CSVs (<code>*.AVV_rh&lt;radius_hit&gt;.csv</code>), by its exact name (column names are case-sensitive).</p>
+<p><strong>Units.</strong> Lengths and distances are in nm and areas in nm², unless the surfaces were generated with <code>surface_generation: angstroms: true</code>, which keeps Å (and Å²) throughout. Curvatures (<code>kappa_1</code>, <code>kappa_2</code>, <code>min_curvature</code>, <code>max_curvature</code>, <code>mean_curvature</code>, <code>mean_curvature_VV</code>, <code>curvedness_VV</code>) are in 1/nm and Gaussian curvatures (<code>gauss_curvature</code>, <code>gauss_curvature_VV</code>) in 1/nm² (1/Å and 1/Å² with <code>angstroms: true</code>). <code>shape_index_VV</code> and <code>shape_index_cat</code> are unitless; angles are in degrees.</p>
+<hr />
+<h3 id="index"><code>index</code><a class="headerlink" href="#index" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Integer  </li>
+<li><strong>Description:</strong><br />
+  An identifier for each triangle in the mesh. Serves as the primary key for a given surface and is used to cross-reference data (e.g., in the <code>[label]_neighbor_index</code> column). The index is set when pycurv is run; any filtering afterward (such as patch extraction or edge filtering) does not reindex.</li>
+</ul>
+<hr />
+<h3 id="area"><code>area</code><a class="headerlink" href="#area" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Float  </li>
+<li><strong>Description:</strong><br />
+  The surface area of the individual triangle. Important for quantitative analysis, as it allows for area-weighted statistical calculations (e.g., histograms). By weighting metrics by triangle area, larger membrane regions contribute proportionally more to overall statistics, providing a more accurate representation of the surface's properties.</li>
+</ul>
+<hr />
+<blockquote>
+<p><strong>Curvature signs depend on which way the normals point.</strong> pycurv's normals inherit
+an arbitrary direction from meshing, so the sign of <code>mean_curvature*</code>, <code>kappa_1</code>/<code>kappa_2</code>,
+<code>min</code>/<code>max_curvature</code>, <code>shape_index*</code> and the bilayer <code>offset</code> is only comparable between
+surfaces after <code>morphometrics flip_normals</code> (<a href="../normals/">normals.md</a>). The
+descriptions below assume <strong>outward</strong> normals, pycurv's convention: a convex bump has
+negative mean curvature and a negative shape index. <code>curvedness_VV</code> and
+<code>gauss_curvature*</code> do not depend on the normal.</p>
+</blockquote>
+<h3 id="min_curvature"><code>min_curvature</code><a class="headerlink" href="#min_curvature" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Float  </li>
+<li><strong>Description:</strong><br />
+  The smaller (more negative) principal curvature at each point; signed. Swaps with
+  <code>max_curvature</code> and changes sign when the normal is flipped.</li>
+</ul>
+<hr />
+<h3 id="max_curvature"><code>max_curvature</code><a class="headerlink" href="#max_curvature" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Float  </li>
+<li><strong>Description:</strong><br />
+  The larger principal curvature at each point; signed (see <code>min_curvature</code>).</li>
+</ul>
+<hr />
+<h3 id="gauss_curvature"><code>gauss_curvature</code><a class="headerlink" href="#gauss_curvature" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Float  </li>
+<li><strong>Description:</strong><br />
+  The Gaussian curvature measured at each point on the surface, prior to vector voting. Calculated as the product of the two principal curvatures at that point. <strong>Note:</strong> Use <code>gauss_curvature_VV</code> instead for analysis, as it provides more robust measurements.</li>
+</ul>
+<hr />
+<h3 id="mean_curvature"><code>mean_curvature</code><a class="headerlink" href="#mean_curvature" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Float  </li>
+<li><strong>Description:</strong><br />
+  The mean curvature value computed at each point on the surface, before any vector voting or smoothing operations. Mean curvature is calculated as the average of the curvatures in all directions at a point. <strong>Note:</strong> Use <code>mean_curvature_VV</code> instead for analysis, as it provides more robust measurements.</li>
+</ul>
+<hr />
+<h3 id="kappa_1"><code>kappa_1</code><a class="headerlink" href="#kappa_1" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Float  </li>
+<li><strong>Description:</strong><br />
+  The first principal curvature value at each point on the surface.</li>
+</ul>
+<hr />
+<h3 id="kappa_2"><code>kappa_2</code><a class="headerlink" href="#kappa_2" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Float  </li>
+<li><strong>Description:</strong><br />
+  The second principal curvature value at each point on the surface.</li>
+</ul>
+<hr />
+<h3 id="gauss_curvature_vv"><code>gauss_curvature_VV</code><a class="headerlink" href="#gauss_curvature_vv" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Float  </li>
+<li><strong>Description:</strong><br />
+<strong>PREFERRED VERSION</strong> - The Gaussian curvature, calculated as the product of the two principal curvatures (<code>kappa_1 * kappa_2</code>) after vector voting. The sign indicates local surface shape:</li>
+<li><strong>Positive (&gt; 0):</strong> Surface is elliptical or "bowl-shaped"</li>
+<li><strong>Negative (&lt; 0):</strong> Surface is hyperbolic or "saddle-shaped"</li>
+<li><strong>Zero (= 0):</strong> Surface is flat in at least one direction</li>
+</ul>
+<hr />
+<h3 id="mean_curvature_vv"><code>mean_curvature_VV</code><a class="headerlink" href="#mean_curvature_vv" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Float  </li>
+<li><strong>Description:</strong><br />
+<strong>PREFERRED VERSION</strong> - The mean curvature, calculated as the average of the two principal curvatures: (<code>kappa_1 + kappa_2</code>) / 2 after vector voting. Describes the average bending of the surface at a specific point:</li>
+<li><strong>Positive (&gt; 0):</strong> The surface is, on average, curving inwards (concave), with outward normals</li>
+<li><strong>Negative (&lt; 0):</strong> The surface is, on average, curving outwards (convex), with outward normals</li>
+<li><strong>Zero (= 0):</strong> The surface is a minimal surface</li>
+</ul>
+<hr />
+<h3 id="orientation_class"><code>orientation_class</code><a class="headerlink" href="#orientation_class" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Description:</strong><br />
+  A classification for each triangle describing the consistency of normal vectors within its local geodesic neighborhood. Controlled by the epsilon and eta parameters in pycurv functions, which set thresholds for the classes.</li>
+<li><strong>Classes:</strong></li>
+<li><strong>Class 1 (Preferred Orientation):</strong> Neighboring triangle normals are highly consistent and point in a similar direction, indicating a smooth, well-defined surface patch. Most triangles on a quality mesh belong to this class.</li>
+<li><strong>Class 2 (Crease Junction):</strong> Neighboring normals are aligned along a line or "crease," indicating a sharp edge or fold.</li>
+<li><strong>Class 3 (No Preferred Orientation):</strong> Neighboring normals are inconsistent and point in random directions, indicating high, complex curvature, noise, or mesh artifact.</li>
+</ul>
+<hr />
+<h3 id="shape_index_vv"><code>shape_index_VV</code><a class="headerlink" href="#shape_index_vv" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Description:</strong><br />
+<strong>PREFERRED VERSION</strong> - A continuous value ranging from -1 to +1 that describes the local shape of the surface at each triangle, derived from principal curvatures (<code>kappa_1</code> and <code>kappa_2</code>) after vector voting.</li>
+<li><strong>Values</strong> (with outward normals; every sign reverses if the normals point inward):</li>
+<li><strong>-1.0:</strong> Spherical Cap (a perfectly convex bump)</li>
+<li><strong>-0.75:</strong> Dome</li>
+<li><strong>-0.5:</strong> Ridge (convex cylinder)</li>
+<li><strong>-0.25:</strong> Saddle Ridge</li>
+<li><strong>0.0:</strong> Saddle (a perfect saddle shape, where <code>kappa_1 = -kappa_2</code>)</li>
+<li><strong>+0.25:</strong> Saddle Rut</li>
+<li><strong>+0.5:</strong> Rut (concave cylinder)</li>
+<li><strong>+0.75:</strong> Trough</li>
+<li><strong>+1.0:</strong> Spherical Cup (a perfectly concave pit)</li>
+</ul>
+<hr />
+<h3 id="curvedness_vv"><code>curvedness_VV</code><a class="headerlink" href="#curvedness_vv" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Float  </li>
+<li><strong>Description:</strong><br />
+<strong>PREFERRED VERSION</strong> - A measure of the overall magnitude of curvature at a given point on the surface, calculated as <code>sqrt((kappa_1^2 + kappa_2^2) / 2)</code> after vector voting. Always non-negative.</li>
+</ul>
+<hr />
+<h3 id="shape_index_cat"><code>shape_index_cat</code><a class="headerlink" href="#shape_index_cat" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Description:</strong><br />
+  A numerical property that categorizes the continuous <code>shape_index_VV</code> value into one of nine shape classes, storing a single representative float value for each class. Based on the preferred vector-voted shape index.</li>
+<li><strong>Values</strong> (with outward normals; every sign reverses if the normals point inward):</li>
+<li><strong>-1.0:</strong> Spherical Cap (a perfectly convex bump)</li>
+<li><strong>-0.75:</strong> Dome</li>
+<li><strong>-0.5:</strong> Ridge (convex cylinder)</li>
+<li><strong>-0.25:</strong> Saddle Ridge</li>
+<li><strong>0.0:</strong> Saddle (a perfect saddle shape, where <code>kappa_1 = -kappa_2</code>)</li>
+<li><strong>+0.25:</strong> Saddle Rut</li>
+<li><strong>+0.5:</strong> Rut (concave cylinder)</li>
+<li><strong>+0.75:</strong> Trough</li>
+<li><strong>+1.0:</strong> Spherical Cup (a perfectly concave pit)</li>
+</ul>
+<hr />
+<h3 id="verticality"><code>verticality</code><a class="headerlink" href="#verticality" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Description:</strong><br />
+  The angle of the triangle's surface plane relative to the XY plane of the tomogram, ranging from 0° (perfectly horizontal, parallel to XY) to 90° (perfectly vertical, perpendicular to XY). Calculated using the vector-voted normal (<code>n_v</code>).</li>
+</ul>
+<hr />
+<h3 id="self_dist_min"><code>self_dist_min</code><a class="headerlink" href="#self_dist_min" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Description:</strong><br />
+  The shortest distance from the center of a triangle to another part of the same surface, measured along the triangle's normal vector. For each triangle, two rays are cast from its center along the normal vector (<code>n_v</code>), one in each direction. The first intersection point with the mesh is found in each direction; <code>self_dist_min</code> is the shorter of these distances. If no intersection is found, the value is NaN.</li>
+</ul>
+<hr />
+<h3 id="self_id_min"><code>self_id_min</code><a class="headerlink" href="#self_id_min" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Description:</strong><br />
+  The index of the triangle on the same surface that was intersected at the distance reported in <code>self_dist_min</code>.</li>
+</ul>
+<hr />
+<h3 id="self_dist_far"><code>self_dist_far</code><a class="headerlink" href="#self_dist_far" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Description:</strong><br />
+  The longest distance from the center of a triangle to another part of the same surface, measured along the triangle's normal vector. This value is calculated in the same process as <code>self_dist_min</code>.</li>
+</ul>
+<hr />
+<h3 id="self_id_far"><code>self_id_far</code><a class="headerlink" href="#self_id_far" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Description:</strong><br />
+  The index of the triangle on the same surface that was intersected at the distance reported in <code>self_dist_far</code>.</li>
+</ul>
+<hr />
+<h3 id="class_dist"><code>CLASS_dist</code><a class="headerlink" href="#class_dist" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Description:</strong><br />
+  The shortest Euclidean distance from a given triangle to the closest triangle that belongs to a different class or category. <code>[CLASS]</code> is a placeholder for the name of the other surface being measured against.</li>
+</ul>
+<hr />
+<h3 id="class_neighbor_index"><code>CLASS_neighbor_index</code><a class="headerlink" href="#class_neighbor_index" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Description:</strong><br />
+  The index of the nearest triangle on the target surface specified by <code>[CLASS]</code>.</li>
+</ul>
+<hr />
+<h3 id="class_orientation"><code>CLASS_orientation</code><a class="headerlink" href="#class_orientation" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Description:</strong><br />
+  The relative angle between the normal vector (<code>n_v</code>) of a triangle on the current surface and the normal vector of its neighbor on the target surface specified by <code>[CLASS]</code>. The angle is calculated as the acute angle, always between 0 and 90 degrees.</li>
+</ul>
+<hr />
+<h3 id="xyz_x-xyz_y-xyz_z"><code>xyz_x</code>, <code>xyz_y</code>, <code>xyz_z</code><a class="headerlink" href="#xyz_x-xyz_y-xyz_z" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Description:</strong><br />
+  The coordinates representing the center of each triangle in the mesh.</li>
+</ul>
+<hr />
+<h3 id="normal_x-normal_y-normal_z"><code>normal_x</code>, <code>normal_y</code>, <code>normal_z</code><a class="headerlink" href="#normal_x-normal_y-normal_z" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Description:</strong><br />
+  The x, y, and z components of the normal vector representing the orientation of the surface at each point, as a unit vector in 3D space.</li>
+</ul>
+<hr />
+<h3 id="n_v_x-n_v_y-n_v_z"><code>n_v_x</code>, <code>n_v_y</code>, <code>n_v_z</code><a class="headerlink" href="#n_v_x-n_v_y-n_v_z" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Description:</strong><br />
+  The x, y, and z components of the voted normal vector for each triangle.</li>
+</ul>
+<hr />
+<h3 id="t_v_x-t_v_y-t_v_z"><code>t_v_x</code>, <code>t_v_y</code>, <code>t_v_z</code><a class="headerlink" href="#t_v_x-t_v_y-t_v_z" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Description:</strong><br />
+  The components of a tangent vector assigned to each vertex of the surface mesh.</li>
+</ul>
+<hr />
+<h3 id="avg_normals_x-avg_normals_y-avg_normals_z"><code>avg_normals_x</code>, <code>avg_normals_y</code>, <code>avg_normals_z</code><a class="headerlink" href="#avg_normals_x-avg_normals_y-avg_normals_z" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Description:</strong><br />
+  The components of the unweighted mean of the voted normals of each triangle's directly connected neighbors (within the vector-voting neighborhood size), normalized to a unit vector. pycurv uses it to flip voted normals that point the wrong way, so that <code>n_v</code> is consistently oriented; <code>n_v</code> is the normal to use for analysis.</li>
+</ul>
+<hr />
+<h3 id="t_1_x-t_1_y-t_1_z"><code>t_1_x</code>, <code>t_1_y</code>, <code>t_1_z</code><a class="headerlink" href="#t_1_x-t_1_y-t_1_z" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Description:</strong><br />
+  The components of the first principal direction (tangent) vector at each vertex, typically aligned with the direction of maximum curvature on the surface at that point.</li>
+</ul>
+<hr />
+<h3 id="t_2_x-t_2_y-t_2_z"><code>t_2_x</code>, <code>t_2_y</code>, <code>t_2_z</code><a class="headerlink" href="#t_2_x-t_2_y-t_2_z" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Description:</strong><br />
+  The components of the second principal direction (tangent) vector at each vertex, typically perpendicular to the first principal direction.</li>
+</ul>
+<hr />
+<h3 id="average_width"><code>average_width</code><a class="headerlink" href="#average_width" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Float</li>
+<li><strong>Description:</strong><br />
+  The bilayer thickness of the whole surface: <code>measure_thickness</code> averages the density profiles of every triangle in the surface file and fits that one average profile. The same value is written to every triangle of the surface, so use it as one number per surface, not per triangle. It is NaN when the average profile does not show two resolved leaflets. The same fit seeds the recovery of merged per-triangle profiles (see <code>bilayer_resolution</code>).</li>
+</ul>
+<hr />
+<h3 id="thickness"><code>thickness</code><a class="headerlink" href="#thickness" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Description:</strong><br />
+  The per-triangle membrane bilayer thickness (the leaflet-to-leaflet separation), in the surface's distance units. It is measured (by <code>morphometrics measure_thickness</code>) by sampling the raw tomogram density along each triangle's normal vector and fitting the two leaflet density peaks with a dual Gaussian; the thickness is the distance between the fitted leaflet centers. Triangles where a bilayer cannot be resolved are reported as NaN. See also <code>bilayer_resolution</code>.</li>
+</ul>
+<p>A fit is accepted only if it describes the profile (R² &gt; 0.6, or the recovery checks for merged leaflets) and is physically plausible: the thickness is not within 0.15 nm of the 2 or 7 nm fit limits, the leaflet width is not on its 2.2 nm upper bound (a blurred profile matched with ever-wider leaflets, which reads thick), and both fitted leaflets lie inside the sampled profile. Rejected fits concentrate at mesh edges, where the surface is cut by the lamella, and where the membrane normal lies near the missing wedge, so NaN thickness is more common there.</p>
+<p>A small fraction of accepted fits (about 0.2–0.4% on test data) have a flat-topped profile that fits almost equally well with a different thickness, typically differing by a few tenths of a nm. These are not flagged; they occur in small patches (a few nm across) and lean toward the same edge and missing-wedge regions. Averaging over many triangles makes their effect negligible, but single-triangle values in those regions deserve less trust than the surface average.</p>
+<hr />
+<h3 id="offset"><code>offset</code><a class="headerlink" href="#offset" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Description:</strong><br />
+  The signed distance (along the triangle's normal) from the triangle center to the fitted bilayer midplane, from the same <code>measure_thickness</code> fit. A nonzero value means the mesh vertex sits slightly off the density-defined membrane center.</li>
+</ul>
+<hr />
+<h3 id="bilayer_resolution"><code>bilayer_resolution</code><a class="headerlink" href="#bilayer_resolution" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Description:</strong><br />
+  A per-triangle reliability flag in the range [0, 1] for the reported <code>thickness</code>: how clearly the two bilayer leaflets are resolved in the local density profile. A value near 1 means two cleanly separated leaflets; values toward 0 mean the leaflets are merged into a single peak and the thickness was recovered with help from the whole-surface average fit (and tends to read slightly thin). A practical cutoff is 0.5 — values ≥ 0.5 are high-confidence measurements and values below 0.5 are lower-confidence. The exception is a lopsided bilayer, one leaflet much denser than the other (such as a Gram-negative outer membrane): its weaker leaflet is always well below half the stronger one's height, so the cutoff there is about half the whole-surface average's own value (e.g. 0.25 when the average scores 0.5), and the pipeline gates triangles the same way. NaN where no thickness was measured. See also <code>forced_bilayer_prior</code>.</li>
+</ul>
+<hr />
+<h3 id="forced_bilayer_prior"><code>forced_bilayer_prior</code><a class="headerlink" href="#forced_bilayer_prior" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Description:</strong><br />
+  A per-triangle flag (1 or 0) for the reported <code>thickness</code>. It is 1 where the thickness was obtained only because <code>thickness_measurements: force_bilayer_prior</code> was enabled: the whole-surface average profile did not resolve two leaflets, was fitted as a bilayer anyway, and that forced fit seeded the recovery of this triangle's merged profile. These are the least reliable thickness measurements: with the leaflets merged, the fitted separation trades off against leaflet width, so the value leans on the fit model more than on resolved density, and it shifts with <code>average_radius</code> and tomogram resolution. Note that on such data the triangles that <em>do</em> resolve strictly are not an unbiased reference either: they are selected for unusually wide leaflet separations and can read thick. Use flagged values for relative comparisons within matched data at most, and check them together with <code>bilayer_resolution</code>. It is 0 for every other triangle (including NaN-thickness triangles), and 0 everywhere when the option is off (the default).</li>
+</ul>
+<hr />
+<h2 id="protein-patch-and-connected-component-labels-surface-columns">Protein-patch and connected-component labels (surface columns)<a class="headerlink" href="#protein-patch-and-connected-component-labels-surface-columns" title="Permanent link">&para;</a></h2>
+<p><code>morphometrics generate_patches</code> adds its columns <strong>in place</strong> to the membrane
+<code>.gt</code>/<code>.vtp</code>/<code>.csv</code>; <code>morphometrics label_components</code> writes separate
+<code>*_components.{gt,vtp,csv}</code> files; <code>morphometrics flip_normals</code> adds <code>component_number</code>,
+<code>normals_flipped</code> and <code>orientation_locked</code> in place.
+<code>0</code> means "not in any patch/component". For the patch columns, <code>&lt;prefix&gt;</code> is the configured
+<code>patch_analysis.measurement_prefix</code> (default <code>ribo</code>), so several patch types (e.g. <code>ribo</code>,
+<code>atp</code>) can coexist on one surface without colliding.</p>
+<h3 id="component_number"><code>component_number</code><a class="headerlink" href="#component_number" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Integer</li>
+<li><strong>Description:</strong>
+  The connected-component label each triangle belongs to, from <code>morphometrics label_components</code> or <code>morphometrics flip_normals</code> (same numbering: 1 = largest). Each connected component is usually one organelle within the tomogram. Parallels <code>&lt;prefix&gt;_patch_number</code>, so the same per-region aggregation (<code>patch_statistics</code>) works on it. <code>0</code> marks triangles in components dropped as too small (<code>patch_analysis.min_component_size</code>).</li>
+</ul>
+<hr />
+<h3 id="normals_flipped"><code>normals_flipped</code><a class="headerlink" href="#normals_flipped" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Integer (0/1)</li>
+<li><strong>Description:</strong>
+  1 where the triangle's normal points the opposite way from pycurv's original output,
+  after <code>morphometrics flip_normals</code> / <code>manual_flip</code>. See <a href="../normals/">normals.md</a>.</li>
+</ul>
+<hr />
+<h3 id="orientation_locked"><code>orientation_locked</code><a class="headerlink" href="#orientation_locked" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Integer (0/1)</li>
+<li><strong>Description:</strong>
+  1 on components whose orientation was set by hand with <code>morphometrics manual_flip</code>;
+  <code>flip_normals</code> leaves them as they are.</li>
+</ul>
+<hr />
+<h3 id="prefix_patch_number"><code>&lt;prefix&gt;_patch_number</code><a class="headerlink" href="#prefix_patch_number" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Integer</li>
+<li><strong>Description:</strong>
+  The patch id of each triangle, equal to the <strong>STAR line ID</strong> of the protein particle that patch is centered on (so a patch maps directly back to its particle). A triangle inside more than one patch is assigned to the nearest center. <code>0</code> = the triangle is in no patch.</li>
+</ul>
+<hr />
+<h3 id="prefix_patch_center"><code>&lt;prefix&gt;_patch_center</code><a class="headerlink" href="#prefix_patch_center" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Integer</li>
+<li><strong>Description:</strong>
+  The patch id, but written <strong>only on the single central triangle</strong> of each patch (the triangle nearest the protein), and <code>0</code> everywhere else. Lets you recover each patch's center without a distance search.</li>
+</ul>
+<hr />
+<h3 id="prefix_patch_center_distance"><code>&lt;prefix&gt;_patch_center_distance</code><a class="headerlink" href="#prefix_patch_center_distance" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Float</li>
+<li><strong>Description:</strong>
+  The distance from a patch triangle to its patch's central triangle, in the surface's distance units. <code>NaN</code> outside any patch.</li>
+</ul>
+<hr />
+<h3 id="prefix_protein_distance"><code>&lt;prefix&gt;_protein_distance</code><a class="headerlink" href="#prefix_protein_distance" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Float</li>
+<li><strong>Description:</strong>
+  The distance from a patch triangle to the protein particle its patch is centered on (the particle's refined coordinate). <code>NaN</code> outside any patch. Because the central triangle is the nearest triangle to the protein, the minimum of this column over a patch equals that patch's closest membrane-to-protein distance (reported per-patch as <code>min_protein_distance</code>).</li>
+</ul>
+<hr />
+<h3 id="prefix_random_patch_number-prefix_random_patch_center-prefix_random_patch_center_distance"><code>&lt;prefix&gt;_random_patch_number</code>, <code>&lt;prefix&gt;_random_patch_center</code>, <code>&lt;prefix&gt;_random_patch_center_distance</code><a class="headerlink" href="#prefix_random_patch_number-prefix_random_patch_center-prefix_random_patch_center_distance" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Integer / Integer / Float</li>
+<li><strong>Description:</strong>
+  The same three quantities for the <strong>matched random control patches</strong> — patches of the same radius placed at random centers (subject to a minimum spacing), reusing the paired real-patch ids so random patch <em>i</em> pairs with real patch <em>i</em>. There is no <code>random_protein_distance</code>, since random patches are not centered on a protein.</li>
+</ul>
+<blockquote>
+<p><strong>Note on headgroup distance:</strong> unlike the columns above, the headgroup distance is a
+per-patch / per-particle quantity measured at the patch's central triangle, not a
+per-triangle surface column. It appears in the annotated STAR and in
+<code>patch_statistics.csv</code> (below).</p>
+</blockquote>
+<hr />
+<h2 id="annotated-star-columns-per-particle">Annotated STAR columns (per particle)<a class="headerlink" href="#annotated-star-columns-per-particle" title="Permanent link">&para;</a></h2>
+<p>Written by <code>morphometrics generate_patches</code> to <code>&lt;star&gt;_&lt;label&gt;_meshannotated.star</code> — <strong>one
+row per particle</strong> (not per triangle), so protein-side filtering (e.g. selecting
+cotranslating ribosomes) can be done in the STAR.</p>
+<h3 id="patch_id"><code>patch_id</code><a class="headerlink" href="#patch_id" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Integer</li>
+<li><strong>Description:</strong> The 1-based row number of the particle in the original STAR file (stable even when a combined STAR is filtered to one tomogram). Matches <code>&lt;prefix&gt;_patch_number</code> on the surface.</li>
+</ul>
+<h3 id="mesh_distance"><code>mesh_distance</code><a class="headerlink" href="#mesh_distance" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Float</li>
+<li><strong>Description:</strong> The distance from the particle to the nearest membrane triangle center (the particle's distance to the membrane midplane).</li>
+</ul>
+<h3 id="mesh_neighbor_id"><code>mesh_neighbor_id</code><a class="headerlink" href="#mesh_neighbor_id" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Integer</li>
+<li><strong>Description:</strong> The index of that nearest membrane triangle.</li>
+</ul>
+<h3 id="prefix_headgroup_distance"><code>&lt;prefix&gt;_headgroup_distance</code><a class="headerlink" href="#prefix_headgroup_distance" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Float</li>
+<li><strong>Description:</strong>
+  Added only when per-triangle <code>thickness</code> is present. The distance from the particle to the <strong>true membrane edge (lipid headgroups)</strong> rather than the bilayer midplane: <code>mesh_distance − effective_thickness/2</code>, evaluated at the particle's nearest (patch-center) triangle. The effective thickness is that triangle's own thickness, or — if it is unmeasured — the patch's distance-from-center weighted mean thickness, or <code>NaN</code> if the patch has no measured thickness. Can be negative if the protein sits past the headgroup plane.</li>
+</ul>
+<hr />
+<h2 id="per-region-statistics-columns-patch_statisticscsv">Per-region statistics columns (<code>patch_statistics.csv</code>)<a class="headerlink" href="#per-region-statistics-columns-patch_statisticscsv" title="Permanent link">&para;</a></h2>
+<p>Written by <code>morphometrics patch_statistics</code> — <strong>one row per region</strong> (a real patch, a random
+control patch, or a connected component), aggregated from the per-triangle surface columns.</p>
+<h3 id="source-region_type-region_id"><code>source</code>, <code>region_type</code>, <code>region_id</code><a class="headerlink" href="#source-region_type-region_id" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Description:</strong> The surface the region came from; the region kind (<code>&lt;prefix&gt;_patch</code>, <code>&lt;prefix&gt;_random_patch</code>, or <code>component</code> — the measurement prefix is preserved so multiple patch types stay distinct); and the region's integer id.</li>
+</ul>
+<h3 id="n_triangles-total_area"><code>n_triangles</code>, <code>total_area</code><a class="headerlink" href="#n_triangles-total_area" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Description:</strong> The number of triangles in the region and their summed area.</li>
+</ul>
+<h3 id="property_mean-property_median"><code>&lt;property&gt;_mean</code>, <code>&lt;property&gt;_median</code><a class="headerlink" href="#property_mean-property_median" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Description:</strong> The <strong>area-weighted</strong> mean and median of each requested per-triangle property (<code>patch_analysis.statistics_properties</code>, e.g. <code>curvedness_VV</code>, <code>thickness</code>) over the region. Zero/NaN values are dropped per property unless <code>--keep-zeros</code> is set.</li>
+</ul>
+<h3 id="min_protein_distance"><code>min_protein_distance</code><a class="headerlink" href="#min_protein_distance" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Float</li>
+<li><strong>Description:</strong> For real patches: the closest approach of the membrane <strong>midplane</strong> to that patch's protein (the minimum of <code>&lt;prefix&gt;_protein_distance</code> over the patch, which occurs at the central triangle). <code>NaN</code> for random patches and components.</li>
+</ul>
+<h3 id="headgroup_distance"><code>headgroup_distance</code><a class="headerlink" href="#headgroup_distance" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Type:</strong> Float</li>
+<li><strong>Description:</strong>
+  For real patches, when <code>thickness</code> is present: the distance from the protein to the <strong>true membrane edge (headgroups)</strong>, measured at the patch's central triangle — <code>min_protein_distance − effective_thickness/2</code>, with the same center → patch-weighted-mean → <code>NaN</code> thickness fallback as the STAR column. Computed at the central triangle (rather than min-over-per-triangle-values) so it is always ≤ <code>min_protein_distance</code>.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; 2026 baradlab
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.sections", "navigation.top", "search.highlight", "search.suggest", "content.code.copy", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

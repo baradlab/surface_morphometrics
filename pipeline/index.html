@@ -1,0 +1,1539 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Quantification of membrane surfaces segmented from cryo-ET: meshing, curvature, distances, thickness, and tomogram-level statistics.">
+      
+      
+        <meta name="author" content="baradlab">
+      
+      
+        <link rel="canonical" href="https://baradlab.com/surface_morphometrics/pipeline/">
+      
+      
+        <link rel="prev" href="../installation/">
+      
+      
+        <link rel="next" href="../normals/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>The pipeline - Surface Morphometrics</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#running-the-pipeline" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="Surface Morphometrics" class="md-header__button md-logo" aria-label="Surface Morphometrics" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 16.5c0 .38-.21.71-.53.88l-7.9 4.44c-.16.12-.36.18-.57.18s-.41-.06-.57-.18l-7.9-4.44A.99.99 0 0 1 3 16.5v-9c0-.38.21-.71.53-.88l7.9-4.44c.16-.12.36-.18.57-.18s.41.06.57.18l7.9 4.44c.32.17.53.5.53.88zM12 4.15 6.04 7.5 12 10.85l5.96-3.35zM5 15.91l6 3.38v-6.71L5 9.21zm14 0v-6.7l-6 3.37v6.71z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Surface Morphometrics
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              The pipeline
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="blue" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/baradlab/surface_morphometrics" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    baradlab/surface_morphometrics
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Surface Morphometrics" class="md-nav__button md-logo" aria-label="Surface Morphometrics" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 16.5c0 .38-.21.71-.53.88l-7.9 4.44c-.16.12-.36.18-.57.18s-.41-.06-.57-.18l-7.9-4.44A.99.99 0 0 1 3 16.5v-9c0-.38.21-.71.53-.88l7.9-4.44c.16-.12.36-.18.57-.18s.41.06.57.18l7.9 4.44c.32.17.53.5.53.88zM12 4.15 6.04 7.5 12 10.85l5.96-3.35zM5 15.91l6 3.38v-6.71L5 9.21zm14 0v-6.7l-6 3.37v6.71z"/></svg>
+
+    </a>
+    Surface Morphometrics
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/baradlab/surface_morphometrics" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    baradlab/surface_morphometrics
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running the pipeline
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Running the pipeline
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The pipeline
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The pipeline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#example-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example data
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configuration
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Configuration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#inputs-what-the-segmentations-must-look-like" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inputs: what the segmentations must look like
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#choosing-parameters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choosing parameters
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#running-time" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running time
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#checking-your-setup-and-progress" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Checking your setup and progress
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#data-organization-for-thickness-and-refinement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Data organization for thickness and refinement
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mesh-refinement-optional" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mesh refinement (optional)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#after-the-pipeline-analysis" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        After the pipeline: analysis
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reference" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reference
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Reference">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#package-layout-and-lower-level-modules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Package layout and lower-level modules
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#file-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        File types
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../normals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Normal orientation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quantifications/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Measurements
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analysis
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Analysis
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting_started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Your first comparison
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../statistics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Statistics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../dataset/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Datasets & study configs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../patches/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Patches & components
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../export/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Exporting surfaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/baradlab/surface_morphometrics/tree/main/examples" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Worked examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Courses
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Courses
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://baradlab.com/morphometrics_2hr/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Surface Morphometrics in 2 Hours
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://baradlab.com/michigan_tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CryoET Segmentation & Modeling (Michigan)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/baradlab/surface_morphometrics/blob/main/CHANGELOG.md" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#example-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Example data
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configuration
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Configuration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#inputs-what-the-segmentations-must-look-like" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Inputs: what the segmentations must look like
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#choosing-parameters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choosing parameters
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#running-time" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Running time
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#checking-your-setup-and-progress" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Checking your setup and progress
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#data-organization-for-thickness-and-refinement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Data organization for thickness and refinement
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mesh-refinement-optional" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mesh refinement (optional)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#after-the-pipeline-analysis" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        After the pipeline: analysis
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reference" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reference
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Reference">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#package-layout-and-lower-level-modules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Package layout and lower-level modules
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#file-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        File types
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="running-the-pipeline">Running the pipeline<a class="headerlink" href="#running-the-pipeline" title="Permanent link">&para;</a></h1>
+<p>Each step reads a <code>config.yml</code> and writes its outputs into the configured <code>work_dir</code>. Steps run in order; each command prints a hint for the next one. On a 4-core laptop the tutorial datasets take a few hours end to end (the pycurv and, if used, refinement steps dominate); cluster parallelization brings this down substantially.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Step</th>
+<th>Command</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>Create a config</td>
+<td><code>morphometrics new_config</code></td>
+</tr>
+<tr>
+<td>–</td>
+<td><em>(optional)</em> <a href="#checking-your-setup-and-progress">Validate the setup</a></td>
+<td><code>morphometrics validate config.yml</code></td>
+</tr>
+<tr>
+<td>1</td>
+<td>Segmentations → meshes</td>
+<td><code>morphometrics make_meshes config.yml</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>Curvature (pycurv)</td>
+<td><code>morphometrics pycurv config.yml</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td><em>(optional)</em> <a href="#mesh-refinement-optional">Mesh refinement</a></td>
+<td><code>morphometrics refine_mesh config.yml</code> → <code>accept_refinement</code></td>
+</tr>
+<tr>
+<td>–</td>
+<td><em>(recommended)</em> <a href="../normals/">Orient normals</a></td>
+<td><code>morphometrics flip_normals config.yml</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td>Distances &amp; orientations</td>
+<td><code>morphometrics distances_orientations config.yml</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td><a href="#data-organization-for-thickness-and-refinement">Thickness</a> (needs tomograms)</td>
+<td><code>morphometrics sample_density config.yml</code> → <code>measure_thickness</code></td>
+</tr>
+<tr>
+<td>6</td>
+<td><a href="../getting_started/">Compare conditions, classes or regions</a></td>
+<td><code>morphometrics features config.yml</code> → <code>new_study</code> → <code>compare_batch</code></td>
+</tr>
+<tr>
+<td>–</td>
+<td><em>(optional, legacy)</em> Assemble an Experiment pickle for pandas</td>
+<td><code>morphometrics stats config.yml &lt;name&gt;</code></td>
+</tr>
+</tbody>
+</table>
+<p>Most steps also accept a single input (e.g. <code>morphometrics pycurv config.yml TE1_OMM.surface.vtp</code>, <code>morphometrics distances_orientations config.yml TE1.mrc</code>) so you can parallelize per tomogram on a cluster.</p>
+<h2 id="example-data">Example data<a class="headerlink" href="#example-data" title="Permanent link">&para;</a></h2>
+<p>Tutorial <strong>segmentations</strong> live in <code>example_data/</code>:
+<div class="highlight"><pre><span></span><code><span class="nb">cd</span><span class="w"> </span>example_data
+tar<span class="w"> </span>-xzvf<span class="w"> </span>examples.tar.gz<span class="w">   </span><span class="c1"># -&gt; TE1.mrc, TF1.mrc</span>
+</code></pre></div>
+<code>TE1.mrc</code> and <code>TF1.mrc</code> are segmentation label volumes — enough to run the curvature and distance/orientation steps. No raw tomograms are included here (they are large), so thickness and refinement need the full-pipeline example below. You can inspect them with <code>mrcfile</code>:
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">mrcfile</span>
+<span class="k">with</span> <span class="n">mrcfile</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="s1">'TE1.mrc'</span><span class="p">,</span> <span class="n">permissive</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">as</span> <span class="n">mrc</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">mrc</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>  <span class="c1"># (312, 928, 960)</span>
+</code></pre></div>
+To run them, make a config with <code>morphometrics new_config</code> in the folder above <code>example_data/</code> and set:
+<div class="highlight"><pre><span></span><code><span class="nt">seg_dir</span><span class="p">:</span><span class="w"> </span><span class="s">"./example_data/"</span>
+<span class="nt">work_dir</span><span class="p">:</span><span class="w"> </span><span class="s">"./morphometrics/"</span>
+<span class="nt">segmentation_values</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">OMM</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+<span class="w">  </span><span class="nt">IMM</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2</span>
+<span class="w">  </span><span class="nt">ER</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">3</span>
+</code></pre></div>
+then run <code>make_meshes</code>, <code>pycurv</code> and <code>distances_orientations</code> (skip <code>sample_density</code>, <code>measure_thickness</code> and <code>refine_mesh</code>, which need tomograms).</p>
+<blockquote>
+<p>Some MRC headers are non-standard (e.g. exported from Amira); open them with <code>permissive=True</code> and ignore the "file may be corrupt" warning — the toolkit still runs correctly.</p>
+</blockquote>
+<p><strong>Full-pipeline example (with a raw tomogram).</strong> To exercise <code>sample_density</code>, <code>measure_thickness</code>, and <code>refine_mesh</code>, use <code>morphometrics fetch_example</code> (see <a href="../#quick-start">Quick start</a>). The bundle is a cropped IMM+OMM sub-volume with a preconfigured <code>config.yml</code> (IMM=1, OMM=2). The full uncropped tomograms are on <a href="https://www.ebi.ac.uk/empiar/EMPIAR-12534/">EMPIAR-12534</a>; <code>morphometrics fetch_example --source empiar</code> prints how to retrieve them (hundreds of MB to GB each).</p>
+<h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Permanent link">&para;</a></h2>
+<p><code>morphometrics new_config</code> writes a fully-commented <code>config.yml</code> into the current directory (<code>-o NAME</code> for a different name); edit it for your project. For a stripped-down starting point, <code>morphometrics new_config --simple</code> writes a minimal config with just the most commonly-adjusted settings — directories, <code>segmentation_values</code>, cores, the main meshing options, and the thickness/refinement averaging radii; everything omitted falls back to documented defaults, so a partial config still runs. A few starting tips:</p>
+<ul>
+<li>For higher-quality meshes with near-equilateral triangles, set <code>isotropic_remesh: true</code> and <code>simplify: false</code> in <code>surface_generation</code>. <code>target_area</code> of 1.0–3.0 nm² works well (smaller = finer but slower).</li>
+<li>Set the directories and labels: <code>seg_dir</code>, <code>tomo_dir</code>, <code>work_dir</code>, and <code>segmentation_values</code> (the label value → name mapping for your segmentation). Relative paths are read from the folder you run <code>morphometrics</code> in (in a multi-dataset config, <code>datasets:</code> paths are read from the config's own folder).</li>
+<li>The membrane names in <code>segmentation_values</code> are used everywhere else in the config and in every file name (<code>TS_001_OMM.AVV_rh9.csv</code>). The full template lists <code>OMM</code> / <code>IMM</code> / <code>ER</code> under <code>distance_and_orientation_measurements.intra</code> / <code>inter</code> and <code>thickness_measurements.components</code>: if you rename your membranes, edit those lists too, or delete them to measure every membrane (otherwise those measurements are skipped with "No file found").</li>
+</ul>
+<h3 id="inputs-what-the-segmentations-must-look-like">Inputs: what the segmentations must look like<a class="headerlink" href="#inputs-what-the-segmentations-must-look-like" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Label volumes.</strong> Each segmentation is an MRC whose voxels hold one integer per membrane (0 = background), matching <code>segmentation_values</code>. Probability maps or binary masks with one label for everything must be converted first. <code>morphometrics validate config.yml</code> reports which configured labels actually occur in each file.</li>
+<li><strong>Pixel size in the header.</strong> All distances, areas and curvatures are converted to nm using the voxel size stored in the MRC header (in Å). If it is unset, the header says 1 Å and every number downstream is wrong by your pixel size; the pipeline prints a <code>[WARNING] Voxel size is 1.0 angstrom</code> line when it sees that. Check with <code>python -c "import mrcfile; print(mrcfile.open('TS_001.mrc', permissive=True).voxel_size)"</code> (or IMOD <code>header</code>), and fix it in the tool that wrote the file (or with <code>alterheader</code> in IMOD) before meshing.</li>
+<li><strong>Units.</strong> Output is in nm (areas nm², curvature 1/nm) unless <code>surface_generation.angstroms: true</code>, which keeps Å throughout.</li>
+<li><strong>For thickness and refinement</strong>, the raw tomogram in <code>tomo_dir</code> must have the same dimensions, binning and pixel size as its segmentation (see below).</li>
+</ul>
+<h3 id="choosing-parameters">Choosing parameters<a class="headerlink" href="#choosing-parameters" title="Permanent link">&para;</a></h3>
+<p>The defaults work for typical mitochondria and ER at 1–2 nm/px. These are the settings worth understanding before you change them:</p>
+<ul>
+<li><strong><code>surface_generation.target_area</code></strong> (default 1.0 nm²) — the average triangle size. Smaller triangles follow the segmentation more finely, but every later step scales with the triangle count: halving the area roughly doubles the time and disk use of pycurv, distances and thickness. 1–3 nm² suits most membranes; go larger for big datasets where fine detail does not matter.</li>
+<li><strong><code>surface_generation.octree_depth</code></strong> (default 9) — the resolution of the screened Poisson reconstruction that turns segmented voxels into a surface. Each step up doubles the resolution along each axis. Too low gives an over-smoothed surface that cuts corners on tight cristae; too high reproduces voxel stair-steps from the segmentation. Change it one step at a time and look at the surface (e.g. in ParaView or ChimeraX) before running pycurv.</li>
+<li><strong><code>curvature_measurements.radius_hit</code></strong> (default 9 nm) — the radius of the neighborhood pycurv uses to estimate curvature, roughly the size of the smallest feature you want to resolve. Smaller values pick up finer bends but are noisier; larger values give smoother curvature and miss small features. 8–15 nm suits mitochondria. Keep it several times larger than the triangle edge (a 1 nm² triangle is about 1.5 nm across). <code>radius_hit</code> is part of every downstream file name (<code>*.AVV_rh9.*</code>), so changing it means re-running pycurv and every step after it.</li>
+<li><strong><code>thickness_measurements.average_radius</code></strong> (default 12 nm) and <strong><code>mesh_refinement.average_radius</code></strong> (default 25 nm) — both average density profiles over a neighborhood, but they want opposite values. Real thickness varies over ~25–30 nm, so a large thickness radius mostly erases real variation (on test data, going from 10 to 30 nm removed two thirds or more of the real thickness variance), while a small one adds little noise. Membrane <em>position</em> varies over much longer distances, so refinement uses a large radius: its noise falls from ~0.2 nm at 10 nm to ~0.05 nm at 20–25 nm with almost no loss of real signal. Keep thickness small (10–12 nm) to map local thickness, and refinement large (20–25 nm).</li>
+<li><strong><code>cores</code></strong> (default 6) — worker processes for the parallel steps. A value above the machine's CPU count makes <code>pycurv</code> stop and ask before continuing (<code>morphometrics pycurv -f</code> answers yes). Refinement's fitting step does not get faster beyond about 6 workers.</li>
+</ul>
+<h2 id="running-time">Running time<a class="headerlink" href="#running-time" title="Permanent link">&para;</a></h2>
+<p>Measured on an Apple M1 Max laptop (10 cores, 32 GB RAM, <code>cores: 6</code>, default <code>new_config</code> settings) for one tomogram of a yeast mitochondrion (682 × 960 × 334 voxels at 1 nm/pixel; IMM about 197,000 triangles and OMM about 122,000 at <code>target_area: 1.0</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>make_meshes</code></td>
+<td>3.5 min</td>
+</tr>
+<tr>
+<td><code>pycurv</code></td>
+<td>19 min (IMM 12, OMM 7)</td>
+</tr>
+<tr>
+<td><code>distances_orientations</code></td>
+<td>1.5 min</td>
+</tr>
+<tr>
+<td><code>sample_density</code></td>
+<td>0.5 min</td>
+</tr>
+<tr>
+<td><code>measure_thickness</code></td>
+<td>3 min</td>
+</tr>
+<tr>
+<td><code>label_components</code></td>
+<td>0.5 min</td>
+</tr>
+<tr>
+<td><strong>Total without refinement</strong></td>
+<td><strong>about 30 min</strong></td>
+</tr>
+<tr>
+<td><code>refine_mesh</code> (optional, 6 iterations)</td>
+<td>110 min (IMM 76, OMM 33), then rerun the measurement steps on the accepted surfaces</td>
+</tr>
+</tbody>
+</table>
+<p><code>pycurv</code> and refinement dominate. Their cost grows with the number of triangles times the neighbors each one has within <code>radius_hit</code>, so <code>target_area: 1.5</code> roughly halves the <code>pycurv</code> time. Times vary by 10–20% from run to run, and much more if other heavy programs are running or the computer sleeps.</p>
+<p>Each step processes tomograms one after another, so a dataset takes roughly this per tomogram; run steps for different tomograms in parallel (most commands accept a single input) to go faster.</p>
+<h2 id="checking-your-setup-and-progress">Checking your setup and progress<a class="headerlink" href="#checking-your-setup-and-progress" title="Permanent link">&para;</a></h2>
+<p>Two read-only helpers make it easy to sanity-check a run:</p>
+<ul>
+<li><code>morphometrics validate config.yml</code> — <em>before you start</em>, confirms the input folders exist, that every segmentation has a matching tomogram (using the shared-name-prefix convention the pipeline relies on, so name mismatches surface early), and which configured <code>segmentation_values</code> labels actually appear in each segmentation.</li>
+<li><code>morphometrics status config.yml</code> — <em>at any time</em>, prints a per-segmentation summary of what has been computed — mesh, curvature, refinement (and the accepted iteration), and which distance / orientation / thickness measurements exist — derived from the files in <code>work_dir</code>. Add <code>-o status.txt</code> to also write it to a file. For example:
+  <div class="highlight"><pre><span></span><code>YTC041_1_lam4_2_ts_002_labels   [tomogram ✓]
+  IMM   mesh ✓  curv ✓  refine accepted@iter4  self-dist ✓  vert ✓  inter OMM  thickness ✓
+  OMM   mesh ✓  curv ✓  refine accepted@iter4  self-dist ✓  vert ✓  inter IMM  thickness ✓
+</code></pre></div></li>
+</ul>
+<h2 id="data-organization-for-thickness-and-refinement">Data organization for thickness and refinement<a class="headerlink" href="#data-organization-for-thickness-and-refinement" title="Permanent link">&para;</a></h2>
+<p>Thickness (step 5) and refinement (step 3) read the <strong>raw tomogram</strong> density, not just the segmentation. Three directories in <code>config.yml</code> control this:</p>
+<ul>
+<li><code>seg_dir</code> — the segmentation MRC files (label volumes you generate surfaces from).</li>
+<li><code>tomo_dir</code> — the <strong>raw (greyscale) tomogram</strong> MRC files the segmentations were drawn on.</li>
+<li><code>work_dir</code> — the working/output directory where pycurv writes its graphs (<code>.gt</code>) and CSVs.</li>
+</ul>
+<p><strong>Each raw tomogram's name (the part before <code>.mrc</code>) must be the start of its segmentation's name.</strong> Segmentation <code>TE1.mrc</code> (producing <code>TE1_OMM.AVV_rh9.gt</code>) pairs with tomogram <code>TE1.mrc</code>; segmentation <code>TE1_labels.mrc</code> also pairs with <code>TE1.mrc</code>. When several tomogram names fit, the longest wins, so <code>TS_1.mrc</code> and <code>TS_10.mrc</code> each get their own surfaces; zero-padded names (<code>TS_001</code>) avoid any doubt. <code>morphometrics validate</code> shows the pairing it found for every segmentation. A typical layout:
+<div class="highlight"><pre><span></span><code>project/
+├── segmentations/   # seg_dir  -&gt;  TE1.mrc, TF1.mrc   (label volumes)
+├── tomograms/       # tomo_dir -&gt;  TE1.mrc, TF1.mrc   (raw density, matching basenames)
+└── morphometrics/   # work_dir -&gt;  TE1_OMM.AVV_rh9.gt, ... (pycurv output + results)
+</code></pre></div>
+A name mismatch is the most common reason thickness or refinement "finds no files" (the tomogram is skipped with a "No graph files" message).</p>
+<h2 id="mesh-refinement-optional">Mesh refinement (optional)<a class="headerlink" href="#mesh-refinement-optional" title="Permanent link">&para;</a></h2>
+<p>After pycurv and <em>before</em> the distance/thickness steps, <code>morphometrics refine_mesh config.yml</code> nudges surface vertices onto the true membrane bilayer center. It samples the raw tomogram density along surface normals and iteratively recenters vertices on the fitted bilayer (or, for high-defocus data, a single Gaussian), then runs pycurv once on the final surface. It needs raw tomograms organized as in <a href="#data-organization-for-thickness-and-refinement">Data organization</a>, and is tuned via the <code>mesh_refinement</code> section of <code>config.yml</code>.</p>
+<p>Refinement <strong>improves every surface</strong>, so it is worth running — but it is <strong>by far the slowest step</strong> (several rounds of density sampling and fitting per surface, plus a full pycurv run at the end; hours per tomogram). For large datasets, process one surface at a time (<code>--tomogram</code>/<code>--mrc</code>) in parallel on a cluster, or set aside time for the full run.</p>
+<p>Refinement does <strong>not</strong> replace your working surfaces automatically. It writes a numbered surface per iteration (<code>*_refined_iter*.surface.vtp</code>) plus convergence plots (<code>*_refinement_convergence.png</code>, <code>*_profile_evolution.png</code>). Inspect those, then commit the best iteration:
+<div class="highlight"><pre><span></span><code>morphometrics<span class="w"> </span>accept_refinement<span class="w"> </span>config.yml<span class="w"> </span>&lt;step&gt;<span class="w">      </span><span class="c1"># &lt;step&gt; = iteration number</span>
+</code></pre></div>
+This backs the originals up to <code>*.orig.bak</code>, promotes the chosen iteration to the canonical surface (<code>*.surface.vtp</code> and <code>*.AVV_rh*.gt/.vtp/.csv</code>), and removes the other iterations and intermediates while keeping the summaries. Options: <code>--dry-run</code> previews all changes; <code>--component_name OMM</code> / <code>--tomogram TF1</code> restrict to a subset.</p>
+<blockquote>
+<p>When <code>use_xcorr</code> is enabled, intermediate cross-correlation iterations are saved with a fast "lightweight" graph (no curvature) — only the final iteration runs full pycurv. If you accept a lightweight iteration, the promoted surface has <strong>no <code>*.AVV_rh*.gt</code> graph</strong> and needs pycurv re-run first; <code>accept_refinement</code> warns you and prints the exact command.</p>
+</blockquote>
+<h2 id="after-the-pipeline-analysis">After the pipeline: analysis<a class="headerlink" href="#after-the-pipeline-analysis" title="Permanent link">&para;</a></h2>
+<p>Per-triangle quantifications live in the <code>.gt</code> graphs, <code>.vtp</code> surfaces, and <code>.csv</code> tables in <code>work_dir</code>.</p>
+<p>Cross-tomogram statistics read the per-surface CSVs directly (lazily, with an optional parquet cache), so no pickle is needed. New to them? Follow <strong><a href="../getting_started/">Your first comparison</a></strong>.</p>
+<ul>
+<li><code>morphometrics features config.yml</code> — what can be compared: classes, group assignments, each class's columns with their meaning, and the area each named region covers.</li>
+<li><code>morphometrics new_study config.yml</code> — append a starter study (groups, comparison, regions, analyses) built from your data.</li>
+<li><code>morphometrics compare_batch config.yml</code> — a list of analyses comparing conditions, membrane classes, or regions of one class (<code>subsets:</code>; regions can be named once under <code>regions:</code>), at both the per-tomogram and pooled-distribution levels, with a plain-language <code>report.txt</code>. Choose exactly what is tested with <code>reference</code> / <code>pairs</code>, <code>within: &lt;group&gt;</code> (e.g. treatment within each morphology) and <code>tests:</code>. Works across several separately processed runs via a <code>datasets:</code> block.</li>
+<li><code>morphometrics violin config.yml -n feature</code> — one violin per membrane class, one point per tomogram (or organelle); <code>--test</code> adds paired tests between classes.</li>
+<li><code>morphometrics compare config.yml -n feature -g condition</code> — compare one feature between the conditions of a group, per class: per-tomogram tests plus a permutation test that treats the tomogram as the unit, with cluster CIs.</li>
+<li><code>violin</code> and <code>compare</code> are quick single-feature front ends to the <code>compare_batch</code> engine: same numbers, same output folder (<code>report.txt</code>, <code>summary.csv</code>, <code>tests.csv</code>, <code>units.csv</code>, figures), written next to the config.</li>
+<li><code>morphometrics variogram config.yml -n feature</code> — spatial QC: correlation length, nugget/sill, and (with <code>measure_thickness --noise-estimate</code>) split-half measurement noise.</li>
+</ul>
+<p>Quick looks and custom analysis:</p>
+<ul>
+<li><code>morphometrics histogram filename.csv -n feature</code> — area-weighted histogram of one feature.</li>
+<li><code>morphometrics hist2d filename.csv -n1 feature1 -n2 feature2</code> — area-weighted 2D histogram of two features.</li>
+<li><code>morphometrics stats config.yml &lt;name&gt;</code> — assemble an Experiment pickle across all tomograms for analysis in pandas (the <code>Experiment</code>/<code>Tomogram</code> classes and helpers in <code>surface_morphometrics.morphometrics_stats</code>). The tools above do not need it.</li>
+</ul>
+<p>See <a href="../statistics/">Statistics</a> and <a href="../dataset/">Datasets &amp; study configs</a>.</p>
+<p><strong>Worked examples from papers</strong> are in <a href="https://github.com/baradlab/surface_morphometrics/tree/main/examples"><code>examples/</code></a>. Each paper's statistics are written as a <code>compare_batch</code> study config, next to the script that originally produced them:</p>
+<ul>
+<li><a href="https://github.com/baradlab/surface_morphometrics/tree/main/examples/barad_medina_2023"><code>examples/barad_medina_2023/</code></a>: the 974-line <code>old_scripts/mitochondria_statistics.py</code> as a 162-line study config plus a short extras script.</li>
+<li><a href="https://github.com/baradlab/surface_morphometrics/tree/main/examples/vilas_2026"><code>examples/vilas_2026/</code></a>: four Drp1 scripts (4,807 lines) as one 140-line config, which runs any subset of the five conditions from the command line.</li>
+</ul>
+<p>The original paper scripts stay in <code>old_scripts/</code> and are run directly with <code>python</code> from the repo root.</p>
+<p>For per-region statistics (protein patches, connected components) see
+<a href="../patches/">Patches &amp; components</a>; to color surfaces for Blender, see
+<a href="../export/">Exporting surfaces</a>.</p>
+<h2 id="reference">Reference<a class="headerlink" href="#reference" title="Permanent link">&para;</a></h2>
+<h3 id="package-layout-and-lower-level-modules">Package layout and lower-level modules<a class="headerlink" href="#package-layout-and-lower-level-modules" title="Permanent link">&para;</a></h3>
+<p>The toolkit is the <code>surface_morphometrics</code> Python package; the pipeline steps are <code>morphometrics</code> subcommands, but the underlying modules can also be imported or run with <code>python -m surface_morphometrics.&lt;module&gt;</code>:</p>
+<ul>
+<li><strong>Mesh generation</strong> (<code>make_meshes</code>): <code>mrc2xyz</code> (segmentation → point cloud), <code>xyz2ply</code> (screened-Poisson reconstruction + masking), <code>ply2vtp</code> (ply → vtp for pycurv).</li>
+<li><strong>Morphology extraction</strong>: <code>curvature</code> (pycurv, via <code>pycurv</code>), <code>refine_mesh</code> / <code>accept_refinement</code>, <code>intradistance_verticality</code> and <code>interdistance_orientation</code> (wrapped by <code>distances_orientations</code>), <code>sample_density</code> + <code>measure_thickness</code>.</li>
+<li><strong>Quantification</strong>: <code>morphometrics_stats</code> (pandas classes/helpers; <code>stats</code> assembles the Experiment pickle), plus <a href="https://www.paraview.org/">Paraview</a> for 3D surface mapping. See the <strong><a href="../quantifications/">Quantifications Documentation</a></strong>.</li>
+</ul>
+<h3 id="file-types">File types<a class="headerlink" href="#file-types" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>.xyz</code> — point clouds (flat text <code>X Y Z</code> per line), nm or Å scale.</li>
+<li><code>.ply</code> — surface meshes (binary), nm or Å scale; open in <a href="https://www.meshlab.net/">Meshlab</a> and many tools.</li>
+<li><code>.surface.vtp</code> — the same meshes in <a href="https://vtk.org/">VTK</a> format; the input pycurv reads to build graphs. Open in <a href="https://www.paraview.org/">Paraview</a> / <a href="https://docs.pyvista.org/">pyvista</a>.</li>
+<li><code>.AVV_rh*.vtp</code> — pycurv outputs carrying the quantifications; richest for Paraview/pyvista visualization.</li>
+<li><code>.gt</code> — triangle graphs (<code>graph-tool</code>); fast neighbor operations, not for manual inspection.</li>
+<li><code>.csv</code> — per-triangle quantification tables; the files you use for statistics and plots.</li>
+<li><code>.log</code> — logs, mostly from pycurv.</li>
+<li>Quantification outputs (plots/tests) are written as csv, svg, and png.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; 2026 baradlab
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.sections", "navigation.top", "search.highlight", "search.suggest", "content.code.copy", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

@@ -1,0 +1,2248 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Quantification of membrane surfaces segmented from cryo-ET: meshing, curvature, distances, thickness, and tomogram-level statistics.">
+      
+      
+        <meta name="author" content="baradlab">
+      
+      
+        <link rel="canonical" href="https://baradlab.com/surface_morphometrics/statistics/">
+      
+      
+        <link rel="prev" href="../getting_started/">
+      
+      
+        <link rel="next" href="../dataset/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Statistics - Surface Morphometrics</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#statistics-in-surface-morphometrics" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="Surface Morphometrics" class="md-header__button md-logo" aria-label="Surface Morphometrics" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 16.5c0 .38-.21.71-.53.88l-7.9 4.44c-.16.12-.36.18-.57.18s-.41-.06-.57-.18l-7.9-4.44A.99.99 0 0 1 3 16.5v-9c0-.38.21-.71.53-.88l7.9-4.44c.16-.12.36-.18.57-.18s.41.06.57.18l7.9 4.44c.32.17.53.5.53.88zM12 4.15 6.04 7.5 12 10.85l5.96-3.35zM5 15.91l6 3.38v-6.71L5 9.21zm14 0v-6.7l-6 3.37v6.71z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Surface Morphometrics
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Statistics
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="blue" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="blue" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/baradlab/surface_morphometrics" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    baradlab/surface_morphometrics
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Surface Morphometrics" class="md-nav__button md-logo" aria-label="Surface Morphometrics" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 16.5c0 .38-.21.71-.53.88l-7.9 4.44c-.16.12-.36.18-.57.18s-.41-.06-.57-.18l-7.9-4.44A.99.99 0 0 1 3 16.5v-9c0-.38.21-.71.53-.88l7.9-4.44c.16-.12.36-.18.57-.18s.41.06.57.18l7.9 4.44c.32.17.53.5.53.88zM12 4.15 6.04 7.5 12 10.85l5.96-3.35zM5 15.91l6 3.38v-6.71L5 9.21zm14 0v-6.7l-6 3.37v6.71z"/></svg>
+
+    </a>
+    Surface Morphometrics
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/baradlab/surface_morphometrics" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    baradlab/surface_morphometrics
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running the pipeline
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Running the pipeline
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../pipeline/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    The pipeline
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../normals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Normal orientation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quantifications/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Measurements
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analysis
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Analysis
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting_started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Your first comparison
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Statistics
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Statistics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#tldr-which-tool-for-which-question" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TL;DR — which tool for which question
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="TL;DR — which tool for which question">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#from-the-command-line" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From the command line
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#from-python" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From Python
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-one-fact-that-drives-everything-spatial-autocorrelation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The one fact that drives everything: spatial autocorrelation
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The one fact that drives everything: spatial autocorrelation">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#two-levels-at-which-you-can-compare" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Two levels at which you can compare
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#library-map" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Library map
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Library map">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#morphometrics_statspy-summary-statistic-level-and-plotting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        morphometrics_stats.py — summary-statistic level and plotting
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#feature_violinpy-the-violin-command" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        feature_violin.py — the violin command
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spatial_statspy-spatially-aware-distribution-comparison" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        spatial_stats.py — spatially-aware distribution comparison
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#design-decisions-and-why" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Design decisions and why
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Design decisions and why">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-the-permutation-test-is-the-default-full-distribution-comparison" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. The permutation test is the default full-distribution comparison
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-the-effective-n-correction-is-sound-but-fragile-and-not-for-every-feature" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. The effective-N correction is sound, but fragile — and not for every feature
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-effect-size-and-p-value-are-reported-separately" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Effect size and p-value are reported separately
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-confidence-intervals-cluster-the-tomograms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Confidence intervals: cluster the tomograms
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-weighting-everything-is-area-weighted-tomograms-count-equally" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Weighting: everything is area-weighted, tomograms count equally
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#6-what-the-stars-mean" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. What the stars mean
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#7-multiple-comparisons-adjust-within-a-stated-family" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Multiple comparisons: adjust within a stated family
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#connected-components-organelles-as-units" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Connected components (organelles) as units
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#visualizations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Visualizations
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Visualizations">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-note-on-file-organization" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A note on file organization
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#spatial-qc-is-local-variation-signal-or-noise" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Spatial QC: is local variation signal or noise?
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Spatial QC: is local variation signal or noise?">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#morphometrics-variogram-correlation-length-nugget-sill" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        morphometrics variogram — correlation length, nugget, sill
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-nugget-is-not-a-noise-floor-use-a-split-half-estimate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The nugget is not a noise floor — use a split-half estimate
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#caveats-and-open-items" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Caveats and open items
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reproducing-the-validation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reproducing the validation
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../dataset/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Datasets & study configs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../patches/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Patches & components
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../export/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Exporting surfaces
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/baradlab/surface_morphometrics/tree/main/examples" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Worked examples
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Courses
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Courses
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://baradlab.com/morphometrics_2hr/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Surface Morphometrics in 2 Hours
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://baradlab.com/michigan_tutorial/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CryoET Segmentation & Modeling (Michigan)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/baradlab/surface_morphometrics/blob/main/CHANGELOG.md" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#tldr-which-tool-for-which-question" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TL;DR — which tool for which question
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="TL;DR — which tool for which question">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#from-the-command-line" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From the command line
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#from-python" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From Python
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-one-fact-that-drives-everything-spatial-autocorrelation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The one fact that drives everything: spatial autocorrelation
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The one fact that drives everything: spatial autocorrelation">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#two-levels-at-which-you-can-compare" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Two levels at which you can compare
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#library-map" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Library map
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Library map">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#morphometrics_statspy-summary-statistic-level-and-plotting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        morphometrics_stats.py — summary-statistic level and plotting
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#feature_violinpy-the-violin-command" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        feature_violin.py — the violin command
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#spatial_statspy-spatially-aware-distribution-comparison" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        spatial_stats.py — spatially-aware distribution comparison
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#design-decisions-and-why" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Design decisions and why
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Design decisions and why">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-the-permutation-test-is-the-default-full-distribution-comparison" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. The permutation test is the default full-distribution comparison
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-the-effective-n-correction-is-sound-but-fragile-and-not-for-every-feature" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. The effective-N correction is sound, but fragile — and not for every feature
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-effect-size-and-p-value-are-reported-separately" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Effect size and p-value are reported separately
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-confidence-intervals-cluster-the-tomograms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Confidence intervals: cluster the tomograms
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-weighting-everything-is-area-weighted-tomograms-count-equally" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Weighting: everything is area-weighted, tomograms count equally
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#6-what-the-stars-mean" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. What the stars mean
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#7-multiple-comparisons-adjust-within-a-stated-family" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Multiple comparisons: adjust within a stated family
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#connected-components-organelles-as-units" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Connected components (organelles) as units
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#visualizations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Visualizations
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Visualizations">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#a-note-on-file-organization" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A note on file organization
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#spatial-qc-is-local-variation-signal-or-noise" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Spatial QC: is local variation signal or noise?
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Spatial QC: is local variation signal or noise?">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#morphometrics-variogram-correlation-length-nugget-sill" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        morphometrics variogram — correlation length, nugget, sill
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-nugget-is-not-a-noise-floor-use-a-split-half-estimate" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The nugget is not a noise floor — use a split-half estimate
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#caveats-and-open-items" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Caveats and open items
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reproducing-the-validation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reproducing the validation
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="statistics-in-surface-morphometrics">Statistics in Surface Morphometrics<a class="headerlink" href="#statistics-in-surface-morphometrics" title="Permanent link">&para;</a></h1>
+<p>How the distribution-comparison tools are organized, and — more importantly — <em>why</em>
+they are built the way they are. Most of the design choices here are consequences of a
+single fact about the data, and several were settled by simulation rather than
+intuition (the numbers below are from those simulations; see
+<a href="#reproducing-the-validation">Reproducing the validation</a>).</p>
+<hr />
+<h2 id="tldr-which-tool-for-which-question">TL;DR — which tool for which question<a class="headerlink" href="#tldr-which-tool-for-which-question" title="Permanent link">&para;</a></h2>
+<p><strong>If you just want to compare your data,</strong> use the command line and start with
+<a href="../getting_started/">getting_started.md</a>: <code>morphometrics features</code> shows what can be
+compared, <code>new_study</code> drafts a study, and <code>compare_batch</code> runs every test and writes a
+plain-language <code>report.txt</code>. You do not need anything else on this page to get a
+correct answer; the rest explains <em>why</em> the tests are built the way they are, and how to
+call them from Python. Complete studies from two papers are in the
+<a href="https://github.com/baradlab/surface_morphometrics/tree/main/examples">worked examples</a>.</p>
+<h3 id="from-the-command-line">From the command line<a class="headerlink" href="#from-the-command-line" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>You want to…</th>
+<th>Use</th>
+<th>Unit of replication</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Compare conditions (e.g. treatment vs control), several features at once</td>
+<td><code>morphometrics compare_batch study.yml</code> (<a href="../dataset/#morphometrics-compare_batch-many-analyses-n-conditions-one-config">dataset.md</a>)</td>
+<td>tomogram</td>
+</tr>
+<tr>
+<td>Compare one feature between conditions, quickly</td>
+<td><code>morphometrics compare config.yml -n &lt;feature&gt; -g condition</code> (<a href="../dataset/#morphometrics-compare-a-spatially-aware-treatment-comparison">dataset.md</a>)</td>
+<td>tomogram</td>
+</tr>
+<tr>
+<td>Compare <strong>membrane classes</strong> (OMM vs IMM) or <strong>regions of one class</strong> (IBM vs cristae) within the same tomograms</td>
+<td><code>compare_batch</code> with <code>subsets:</code>, regions named once under <code>regions:</code> (<a href="../dataset/#comparing-subsets-conditions-classes-or-filters-subsets">dataset.md</a>)</td>
+<td>tomogram (paired)</td>
+</tr>
+<tr>
+<td>Compare treatment only <strong>within each level of another factor</strong> (e.g. within each morphology)</td>
+<td><code>compare_batch</code> with <code>within: morphology</code> (<a href="../dataset/#choosing-which-comparisons-and-tests-run">dataset.md</a>); one correction family across levels</td>
+<td>tomogram</td>
+</tr>
+<tr>
+<td>One feature across every membrane class, one point per tomogram</td>
+<td><code>morphometrics violin -n &lt;feature&gt; --test mwu</code> (paired Wilcoxon by default; <code>--unpaired</code> for independent tests)</td>
+<td>tomogram (paired)</td>
+</tr>
+<tr>
+<td>Same, but one point per <strong>organelle</strong></td>
+<td><code>morphometrics violin … --split-components</code></td>
+<td>organelle (flat; the ICC is reported per class, with a warning when it is high)</td>
+</tr>
+<tr>
+<td>Ask whether a feature's local variation is <strong>signal or noise</strong>, and at what scale</td>
+<td><code>morphometrics variogram -n &lt;feature&gt;</code> (+ <code>measure_thickness --noise-estimate</code>)</td>
+<td>— (QC)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="from-python">From Python<a class="headerlink" href="#from-python" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>You want to…</th>
+<th>Use</th>
+<th>Unit of replication</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Compare two <strong>full distributions</strong> with your own grouping</td>
+<td><code>spatial_stats.permutation_test(...)</code></td>
+<td>tomogram (or organelle, nested via <code>strata=</code>)</td>
+</tr>
+<tr>
+<td>Two classes or regions in the same tomograms</td>
+<td><code>spatial_stats.paired_permutation_test(...)</code></td>
+<td>tomogram (paired)</td>
+</tr>
+<tr>
+<td>A <strong>confidence interval</strong> on a per-condition mean</td>
+<td><code>spatial_stats.cluster_t_interval(...)</code></td>
+<td>tomogram</td>
+</tr>
+<tr>
+<td>A <strong>corrected pooled KS</strong> with an effective-N</td>
+<td><code>spatial_stats.estimate_neff(...)</code> then a KS with that N</td>
+<td>tomogram-equivalent patches</td>
+</tr>
+</tbody>
+</table>
+<p>Two rules cover almost everything:</p>
+<ol>
+<li><strong>The independent unit is the tomogram, not the triangle.</strong> Triangles buy precision
+   <em>within</em> a surface; they are not extra biological replicates.</li>
+<li><strong>When in doubt, use <code>permutation_test</code>.</strong> It is the assumption-light default and was
+   the most robust option in every simulation.</li>
+</ol>
+<hr />
+<blockquote>
+<p><strong>Signed features need oriented normals.</strong> Pooling or comparing <code>mean_curvature_VV</code>,
+<code>shape_index_VV</code>, <code>kappa_*</code>, <code>min</code>/<code>max_curvature</code> or <code>offset</code> across tomograms is only
+meaningful after <code>morphometrics flip_normals</code>: without it each surface's sign is an
+accident of meshing. See <a href="../normals/">normals.md</a>.</p>
+</blockquote>
+<h2 id="the-one-fact-that-drives-everything-spatial-autocorrelation">The one fact that drives everything: spatial autocorrelation<a class="headerlink" href="#the-one-fact-that-drives-everything-spatial-autocorrelation" title="Permanent link">&para;</a></h2>
+<p>A membrane surface has ~10⁵ triangles, but neighbouring triangles have nearly identical
+curvature / distance / thickness. They are <strong>not independent observations</strong>. If you
+ignore this and run a pooled two-sample test with <em>n = number of triangles</em>, the test
+is wildly overconfident:</p>
+<blockquote>
+<p>In simulation, a pooled KS test with n = n_triangles rejects the null <strong>~89–97 % of
+the time when the two "conditions" are drawn from the <em>same</em> distribution</strong> (it should
+reject ~5 %). This is the uncorrected <code>pbase</code> p-value.</p>
+</blockquote>
+<p>So a naive p-value is not "a bit optimistic" — it is meaningless. Every tool here exists
+to get the unit of replication right.</p>
+<h3 id="two-levels-at-which-you-can-compare">Two levels at which you can compare<a class="headerlink" href="#two-levels-at-which-you-can-compare" title="Permanent link">&para;</a></h3>
+<p>There are two legitimate but different questions, and the library keeps them separate on
+purpose:</p>
+<ul>
+<li><strong>Summary-statistic level.</strong> Reduce each tomogram to one number (an area-weighted
+  mean, median, or histogram-peak/mode of the feature), then compare those ~6 numbers
+  per class. <code>n</code> = number of tomograms, so the significance floor is honest (6-vs-6
+  cannot go below p≈0.002). This is what <code>morphometrics violin --test</code> and the legacy
+  <code>statistics()</code> do. Since every class is measured in the same tomograms, <code>violin</code> pairs
+  them (Wilcoxon signed-rank on the per-tomogram differences); a tomogram missing one of
+  two classes is left out of that pair and named in the log and report.</li>
+<li><strong>Full-distribution level.</strong> Compare the <em>pooled</em> per-triangle distributions, but
+  correct for autocorrelation so the p-value still reflects the number of tomograms.
+  This is what <code>spatial_stats</code> does.</li>
+</ul>
+<p>The distinction is important enough that we renamed the KS columns in <code>statistics()</code>'s
+CSV to <code>KS_summary_*</code> — to make explicit that <em>that</em> KS compares per-tomogram summary
+statistics, <strong>not</strong> the pooled triangle distributions (which need the correction below).</p>
+<hr />
+<h2 id="library-map">Library map<a class="headerlink" href="#library-map" title="Permanent link">&para;</a></h2>
+<h3 id="morphometrics_statspy-summary-statistic-level-and-plotting"><code>morphometrics_stats.py</code> — summary-statistic level and plotting<a class="headerlink" href="#morphometrics_statspy-summary-statistic-level-and-plotting" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>pairwise_tests(datasets, labels, ...)</code> — one shared pairwise tester (Mann-Whitney U,
+  Welch t, and a summary-statistic KS) used by both the violin command and <code>statistics()</code>.</li>
+<li><code>significance_stars(p, ns=, na=)</code> — one place for the <code>****/***/**/*</code> thresholds.</li>
+<li><code>adjust_pvalues(p, method)</code> / <code>apply_correction(rows, method)</code> — multiple-comparison
+  correction (Holm, Benjamini-Hochberg, Bonferroni); see <a href="#7-multiple-comparisons-adjust-within-a-stated-family">Multiple comparisons</a>.</li>
+<li><code>statistics(...)</code> — the legacy paper-figure function (violins + a pairwise CSV). It now
+  delegates the tests to <code>pairwise_tests</code>; its CSV output is otherwise unchanged
+  (pinned by golden tests).</li>
+<li><code>ks_statistics(...)</code> — the legacy distribution-level KS with the effective-n correction
+  (<code>pmito</code>, <code>prad</code>). Kept as-is; see the N_eff discussion below.</li>
+<li><code>bootstrap(...)</code> — <strong>deprecated for confidence intervals</strong> (see CIs below).</li>
+</ul>
+<h3 id="feature_violinpy-the-violin-command"><code>feature_violin.py</code> — the <code>violin</code> command<a class="headerlink" href="#feature_violinpy-the-violin-command" title="Permanent link">&para;</a></h3>
+<p>Discovers every surface for each class, reduces each to one summary value, and plots one
+violin per class with the points overlaid. <code>--test</code> annotates significance stars.
+<code>--split-components</code> switches the unit from surface to organelle. Since 2.0.0b7 it is a
+front end to the <code>compare_batch</code> engine (a <code>compare: classes</code> analysis), so it writes the
+same <code>report.txt</code>, <code>summary.csv</code>, <code>tests.csv</code> and <code>units.csv</code> into one folder.</p>
+<h3 id="spatial_statspy-spatially-aware-distribution-comparison"><code>spatial_stats.py</code> — spatially-aware distribution comparison<a class="headerlink" href="#spatial_statspy-spatially-aware-distribution-comparison" title="Permanent link">&para;</a></h3>
+<p>The statistically load-bearing module.</p>
+<ul>
+<li><code>permutation_test(...)</code> — the recommended full-distribution comparison.</li>
+<li><code>paired_permutation_test(...)</code> — two classes in the same tomograms: swaps the class
+  labels within tomograms (after a per-tomogram median shift), exact when 2ⁿ ≤ reps.</li>
+<li><code>intraclass_correlation(...)</code> — diagnostic for whether organelles can be treated as
+  independent.</li>
+<li><code>weighted_ks_statistic</code>, <code>weighted_wasserstein</code> — area-weighted effect sizes.</li>
+<li><code>kish_neff</code>, <code>neff_from_neighbors</code>, <code>geodesic_semivariogram</code>,
+  <code>euclidean_semivariogram</code>, <code>VariogramSums</code>, <code>fit_correlation_length</code> (exponential /
+  gaussian / auto model), <code>summarize_variogram_fit</code>, <code>neff_from_correlation_length</code>,
+  <code>estimate_neff</code> — semivariograms and effective sample-size estimation.</li>
+<li><code>cluster_t_interval</code>, <code>cluster_bootstrap</code> — confidence intervals.</li>
+</ul>
+<hr />
+<h2 id="design-decisions-and-why">Design decisions and why<a class="headerlink" href="#design-decisions-and-why" title="Permanent link">&para;</a></h2>
+<h3 id="1-the-permutation-test-is-the-default-full-distribution-comparison">1. The permutation test is the default full-distribution comparison<a class="headerlink" href="#1-the-permutation-test-is-the-default-full-distribution-comparison" title="Permanent link">&para;</a></h3>
+<p><code>permutation_test</code> keeps a real distributional <strong>effect size</strong> (area-weighted KS <em>D</em> or
+Wasserstein distance between the pooled distributions) but obtains the <strong>p-value by
+permuting the condition label across tomograms</strong> and recomputing the pooled statistic.</p>
+<p>Why this is the default:</p>
+<ul>
+<li>It is <strong>exact under exchangeability of tomograms</strong> — no correlation model, no
+  stationarity assumption, no effective-N to estimate.</li>
+<li>It was <strong>calibrated in every simulation</strong> we ran: Type-I 0.06–0.085 (nominal 0.05)
+  across correlation length, covariance shape (smooth Gaussian and rough exponential),
+  and unequal group sizes, with <strong>full power</strong> (≈1.0 to detect a mean shift of 0.3σ).</li>
+<li>It is <strong>distribution-free</strong>, so it is unaffected by the one dimension we have <em>not</em>
+  fully tested (non-Gaussian marginals).</li>
+</ul>
+<h3 id="2-the-effective-n-correction-is-sound-but-fragile-and-not-for-every-feature">2. The effective-N correction is <em>sound</em>, but fragile — and not for every feature<a class="headerlink" href="#2-the-effective-n-correction-is-sound-but-fragile-and-not-for-every-feature" title="Permanent link">&para;</a></h3>
+<p>We initially suspected the lab's <code>kstwo.sf(D, N_eff)</code> correction (<code>prad</code>/<code>pmito</code>) was a
+broken heuristic. <strong>Simulation refuted that</strong>: given a <em>correct</em> N_eff it is calibrated
+(Type-I 0.03–0.07 across the same configs above). What is broken is only the
+<em>uncorrected</em> <code>pbase</code>. So the correction is not optional decoration — it is essential,
+and it works.</p>
+<p>But it has two sharp edges, both established empirically:</p>
+<ul>
+<li><strong>It is asymmetrically sensitive to the correlation length ℓ.</strong> Because
+  N_eff = A / (2πℓ²), underestimating ℓ overestimates N_eff and makes the test
+  anticonservative: ℓ 20 % too low roughly <strong>doubles</strong> the Type-I error; 30 % too low
+  <strong>triples</strong> it. Overestimating ℓ is safe (merely conservative). <strong>Practical rule: use
+  a conservative (upper) ℓ, or use the permutation test.</strong></li>
+<li><strong>ℓ is not always identifiable.</strong> <code>estimate_neff</code> fits a geodesic semivariogram with a
+  nested model, γ(h) = c₀ + c₁(1 − e^{−h/ℓ}) + c₂·h² (the c₂·h² term absorbs the smooth
+  organelle-scale drift so it is not mistaken for correlation). On real data it recovers
+  ℓ cleanly for <strong>rough</strong> features (curvedness: ℓ ≈ 8.6 nm) but <strong>correctly reports
+  <code>ok=False</code></strong> for <strong>smooth</strong> features (membrane-to-membrane distance: ℓ runs to the fit
+  boundary at every window — the correlation spans the whole organelle, so there is no
+  scale separation to fit). It fails loudly rather than returning a wrong ℓ.</li>
+</ul>
+<p><strong>Consequence:</strong> the N_eff path is available for rough, short-correlation features; for
+smooth distance fields, <code>estimate_neff</code> refuses and the <strong>permutation test is the answer</strong>.
+Never use the cheap <code>neff_from_neighbors</code> for a smooth feature — it uses the <code>radius_hit</code>
+disk, which is far smaller than the true correlation patch, so it overstates N_eff (~3×)
+and re-creates the anticonservatism.</p>
+<h3 id="3-effect-size-and-p-value-are-reported-separately">3. Effect size and p-value are reported separately<a class="headerlink" href="#3-effect-size-and-p-value-are-reported-separately" title="Permanent link">&para;</a></h3>
+<p>Following the permutation-test philosophy, the <strong>effect size</strong> (KS <em>D</em>, Wasserstein) is
+a descriptive quantity that uses all the triangle data, while the <strong>p-value</strong> carries the
+(tomogram-level) uncertainty. Wasserstein distance is offered alongside KS <em>D</em> because it
+is bounded, interpretable in the feature's units, and less sensitive to a single
+tail than KS's sup-norm.</p>
+<h3 id="4-confidence-intervals-cluster-the-tomograms">4. Confidence intervals: cluster the tomograms<a class="headerlink" href="#4-confidence-intervals-cluster-the-tomograms" title="Permanent link">&para;</a></h3>
+<p>The same "tomogram is the unit" principle. Coverage simulation (nominal 90 %):</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Coverage</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cluster_t_interval</code> (per-tomogram summary → t-interval)</td>
+<td><strong>0.86</strong></td>
+<td>recommended for a mean</td>
+</tr>
+<tr>
+<td><code>cluster_bootstrap</code> (resample whole tomograms)</td>
+<td>0.77</td>
+<td>for non-mean statistics; under-covers a bit at small n</td>
+</tr>
+<tr>
+<td>legacy <code>bootstrap</code> (resample individual triangles i.i.d.)</td>
+<td><strong>0.20</strong></td>
+<td><strong>broken</strong> — assumes independence</td>
+</tr>
+</tbody>
+</table>
+<p>The legacy triangle-level bootstrap produces intervals ~5× too narrow; it is now
+documented as deprecated with a pointer to the cluster methods. For a mean, the t-interval
+on per-tomogram means is best-calibrated at the small tomogram counts (~6) typical here.</p>
+<h3 id="5-weighting-everything-is-area-weighted-tomograms-count-equally">5. Weighting: everything is area-weighted, tomograms count equally<a class="headerlink" href="#5-weighting-everything-is-area-weighted-tomograms-count-equally" title="Permanent link">&para;</a></h3>
+<p>Within a surface, triangles are weighted by area (a large triangle represents more
+membrane). Across tomograms, each tomogram counts <strong>equally</strong> (one biological replicate),
+so a single large or triangle-dense tomogram cannot dominate. <code>cluster_t_interval</code> makes
+this explicit; the summary statistics per surface are area-weighted.</p>
+<hr />
+<h3 id="6-what-the-stars-mean">6. What the stars mean<a class="headerlink" href="#6-what-the-stars-mean" title="Permanent link">&para;</a></h3>
+<p>Stars are bins of a p-value, one star per cutoff the p-value falls below; <code>ns</code> otherwise,
+<code>n/a</code> when the test is undefined (e.g. identical groups). Set the cutoffs with
+<code>statistics.star_cutoffs</code>; every command that draws or writes stars (<code>violin</code>,
+<code>compare_batch</code>, the report) reads it:</p>
+<table>
+<thead>
+<tr>
+<th><code>star_cutoffs</code></th>
+<th><code>*</code></th>
+<th><code>**</code></th>
+<th><code>***</code></th>
+<th><code>****</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>standard</code> (default)</td>
+<td>p &lt; 0.05</td>
+<td>p &lt; 0.01</td>
+<td>p &lt; 0.001</td>
+<td>p &lt; 0.0001</td>
+</tr>
+<tr>
+<td><code>legacy</code></td>
+<td>p &lt; 0.05</td>
+<td>p &lt; 0.01</td>
+<td>p &lt; 0.005</td>
+<td>p &lt; 0.001</td>
+</tr>
+<tr>
+<td>a list, e.g. <code>[0.05, 0.01, 0.001]</code></td>
+<td>p &lt; 0.05</td>
+<td>p &lt; 0.01</td>
+<td>p &lt; 0.001</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<p><code>standard</code> is the common convention in biology (GraphPad Prism's default). <code>legacy</code> is
+this project's convention before 2.0.0b7: use it to reproduce older figures, and say so
+in the legend, since a reader will assume the standard cutoffs. Whichever you use, the
+report's header line states the cutoffs; copy it into the figure legend. Stars are only
+drawn for the per-tomogram summary tests: Mann-Whitney (<code>stars: mwu</code>) or Welch
+(<code>stars: ttest</code>) between conditions, and their paired versions, Wilcoxon or paired t,
+between classes or regions of the same tomograms. The pooled-distribution permutation rows
+report the p-value with its floor instead.</p>
+<h3 id="7-multiple-comparisons-adjust-within-a-stated-family">7. Multiple comparisons: adjust within a stated family<a class="headerlink" href="#7-multiple-comparisons-adjust-within-a-stated-family" title="Permanent link">&para;</a></h3>
+<p>Every comparison is a chance for a false positive, and a study runs many: a 5-condition
+<code>compare_batch</code> with no <code>reference</code> is 10 pairs per analysis, times however many
+analyses. So <code>violin</code>, <code>compare</code> and <code>compare_batch</code> adjust p-values for multiple
+comparisons by default, and the stars use the <strong>adjusted</strong> p. Raw p-values are kept; the
+adjusted ones are written alongside (<code>mwu_p_adj</code>, <code>ttest_p_adj</code>, <code>ks_p_adj</code>,
+<code>wilcoxon_p_adj</code>, <code>ttest_rel_p_adj</code>, <code>p_permutation_adj</code>), with <code>correction</code> and <code>n_comparisons</code> columns
+recording how.</p>
+<table>
+<thead>
+<tr>
+<th>Method (<code>--correction</code>)</th>
+<th>Controls</th>
+<th>Use when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>holm</code> <em>(default)</em></td>
+<td>family-wise error: the chance of <strong>any</strong> false positive</td>
+<td>a handful of planned comparisons whose individual claims matter</td>
+</tr>
+<tr>
+<td><code>fdr_bh</code></td>
+<td>false discovery rate: the expected <strong>fraction</strong> of false positives among the hits</td>
+<td>screening many analyses for candidates</td>
+</tr>
+<tr>
+<td><code>bonferroni</code></td>
+<td>family-wise error, more conservatively than Holm</td>
+<td>reproducing an older analysis</td>
+</tr>
+<tr>
+<td><code>none</code></td>
+<td>nothing</td>
+<td>exploratory looks, or when correcting elsewhere</td>
+</tr>
+</tbody>
+</table>
+<p>The <strong>family</strong> is the set of tests corrected together:</p>
+<ul>
+<li><code>violin</code>: every class pair in the figure.</li>
+<li><code>compare</code>: the membrane classes tested in one run (one permutation test each).</li>
+<li><code>compare_batch</code>: by default, the pairs tested within each analysis
+  (<code>comparison.correction_family: analysis</code>). Set <code>correction_family: batch</code> to correct
+  across every test in the run, the stricter choice when the analyses are one question
+  asked many ways rather than separate questions.</li>
+</ul>
+<p>MWU, Welch and KS are alternative tests of the same pairs, so each is corrected
+separately rather than pooled into one family, and the summary and pooled-distribution
+levels are separate families too. Reduce the family with <code>reference:</code> (each condition vs
+one control) or <code>pairs:</code> (only the comparisons the design calls for). Fewer, planned
+comparisons lose less power to correction than all pairs.</p>
+<p>Correction interacts with the <strong>permutation floor</strong>: Holm multiplies the smallest p by the
+family size, so with few tomograms a real difference can be unable to reach p &lt; 0.05
+after correction even at the floor (e.g. a 3-vs-3 floor of 0.1). <code>at_floor</code> is reported
+on the raw p; when it is set, the fix is more tomograms, not a different correction.</p>
+<h2 id="connected-components-organelles-as-units">Connected components (organelles) as units<a class="headerlink" href="#connected-components-organelles-as-units" title="Permanent link">&para;</a></h2>
+<p>A connected component is usually one organelle within a tomogram. Splitting by component
+gives more units and more power — but it is the <em>same</em> unit-of-replication problem, one
+level up: organelles in one tomogram share the prep, the cell, the imaging session.</p>
+<p>Whether they can be treated as independent samples depends on <strong>what the treatment does</strong>
+and on the <strong>intraclass correlation (ICC)</strong>:</p>
+<ul>
+<li>If the biological signal genuinely varies organelle-to-organelle (e.g. a drug shifts the
+  <em>distribution of mitochondrial functional states</em>, and each mitochondrion is a draw from
+  that distribution), the organelle is the right unit — <em>provided</em> there is no strong
+  cell-level coherence.</li>
+<li>If organelles within a tomogram are alike for a reason unrelated to the treatment
+  (a globally stressed cell), that is clustering, and treating them as independent inflates
+  false positives.</li>
+</ul>
+<p>The library makes this a <strong>data-driven choice</strong> rather than an assumption:</p>
+<ul>
+<li><code>intraclass_correlation(per_organelle_summaries, tomogram_ids)</code> reports the fraction of
+  variance that is between-tomogram. <strong>Low ICC → organelles are ~independent → the flat
+  analysis is justified. High ICC → use the nested analysis.</strong></li>
+<li><code>permutation_test(..., strata=tomogram_ids)</code> runs the <strong>nested</strong> test: the effect size
+  uses every organelle, but the condition label is permuted at the <strong>tomogram</strong> level, so
+  the p-value's floor is set by the number of tomograms. Use this when the condition is
+  assigned per tomogram (the usual treatment design). <code>strata=None</code> gives the <strong>flat</strong>
+  test (organelles fully exchangeable), valid when ICC is low.</li>
+</ul>
+<p><code>morphometrics violin --split-components</code> plots one point per organelle, tests the
+organelles flat (that is the question being asked; some organelles, such as synaptic
+vesicles, can have a low ICC), and reports the ICC, design effect and effective n per
+class in the log, <code>summary.csv</code> and <code>report.txt</code>, with a warning when organelles cluster
+by tomogram (ICC ≥ 0.5 or design effect ≥ 1.5). Note that the violin compares <em>membrane classes</em>, which are <strong>crossed</strong>
+with tomogram (every tomogram has an OMM and an ER surface), so there the split adds
+per-organelle resolution plus a flat test plus the ICC check; the nested (tomogram-
+stratified) test applies to <em>treatment</em> comparisons, where condition is nested in the
+tomogram, via <code>permutation_test(strata=...)</code>.</p>
+<hr />
+<h2 id="visualizations">Visualizations<a class="headerlink" href="#visualizations" title="Permanent link">&para;</a></h2>
+<p>The plotting helpers live in <code>morphometrics_stats.py</code> (alongside the summary-level stats,
+for backward compatibility — see <a href="#a-note-on-file-organization">a note on file organization</a>).
+Three are exposed as <code>morphometrics</code> commands; the rest are library functions used by the
+paper-figure scripts in <code>old_scripts/</code>. <strong>All of them are area-weighted</strong> and write both an
+<code>.svg</code> and a <code>.png</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Plot</th>
+<th>Command / function</th>
+<th>What it shows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Histogram</td>
+<td><code>morphometrics histogram file.csv -n &lt;feature&gt;</code> → <code>histogram()</code></td>
+<td>Area-weighted, density-normalized histogram of one feature; overlays several datasets, optional log-x and dashed lines at the weighted medians</td>
+</tr>
+<tr>
+<td>2D histogram</td>
+<td><code>morphometrics hist2d file.csv -n1 &lt;a&gt; -n2 &lt;b&gt;</code> → <code>twod_histogram()</code></td>
+<td>Area-weighted 2D histogram of two features, log-scaled color — the joint distribution / correlation</td>
+</tr>
+<tr>
+<td>Violin</td>
+<td><code>morphometrics violin config.yml -n &lt;feature&gt;</code> → <code>violin()</code></td>
+<td>One violin per class across the dataset, one point per tomogram (or organelle); see above</td>
+</tr>
+<tr>
+<td>Bar chart</td>
+<td><code>barchart()</code> / <code>double_barchart()</code> (library)</td>
+<td>Bars with error bars, for one or two paired conditions</td>
+</tr>
+</tbody>
+</table>
+<p>Design notes:</p>
+<ul>
+<li>The <strong>histogram</strong> and <strong>2D histogram</strong> operate on a single CSV (one surface), for
+  eyeballing a configuration or answering a reviewer; the <strong>violin</strong> operates across the
+  whole dataset and is the one tied to the inferential machinery above (<code>--test</code>).</li>
+<li>Histograms use matplotlib's <code>density=True</code> normalization so differently-sized surfaces
+  are comparable; the vertical lines are the <em>area-weighted</em> medians, not the unweighted
+  ones.</li>
+</ul>
+<p><strong>Not currently implemented:</strong> kernel-density-estimate (KDE) plots and cumulative /
+empirical-CDF plots. The histogram is a binned density, not a smooth KDE. Note that a
+weighted ECDF is already computed internally by <code>spatial_stats.weighted_ks_statistic</code>, so
+an area-weighted CDF/ECDF plot would be cheap to add on top of it if wanted — it just
+isn't there yet.</p>
+<h3 id="a-note-on-file-organization">A note on file organization<a class="headerlink" href="#a-note-on-file-organization" title="Permanent link">&para;</a></h3>
+<p>Statistics and visualization currently share <code>morphometrics_stats.py</code>, and the new,
+purely-statistical, simulation-validated core lives separately in <code>spatial_stats.py</code>. A
+cleaner split would be plots-in-one-file / stats-in-another, but the useful seam here is
+<strong>new/validated (<code>spatial_stats</code>) vs legacy (<code>morphometrics_stats</code>)</strong>, not plots-vs-stats:
+external and <code>old_scripts/</code> analyses import the plotting functions <em>by name</em> from
+<code>morphometrics_stats</code> (e.g. <code>from morphometrics_stats import histogram, barchart, …</code>), and
+<code>statistics()</code> is intrinsically both (it computes tests <em>and</em> draws a violin). So a
+plots/stats split would either break those imports or require re-export shims for little
+practical gain, and is deliberately deferred.</p>
+<hr />
+<h2 id="spatial-qc-is-local-variation-signal-or-noise">Spatial QC: is local variation signal or noise?<a class="headerlink" href="#spatial-qc-is-local-variation-signal-or-noise" title="Permanent link">&para;</a></h2>
+<p>Distributions and permutation tests say <em>whether</em> conditions differ. They do not say
+whether the triangle-to-triangle variation in a map of thickness or curvature is real
+membrane structure or measurement noise, or at what spatial scale it lives. Two
+complementary, opt-in tools answer that.</p>
+<h3 id="morphometrics-variogram-correlation-length-nugget-sill"><code>morphometrics variogram</code> — correlation length, nugget, sill<a class="headerlink" href="#morphometrics-variogram-correlation-length-nugget-sill" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code>morphometrics<span class="w"> </span>variogram<span class="w"> </span>config.yml<span class="w"> </span>-n<span class="w"> </span>thickness<span class="w">                 </span><span class="c1"># every class</span>
+morphometrics<span class="w"> </span>variogram<span class="w"> </span>config.yml<span class="w"> </span>-n<span class="w"> </span>curvedness_VV<span class="w"> </span>-c<span class="w"> </span>IMM<span class="w"> </span>--filter<span class="w"> </span><span class="s1">'IMM:OMM_dist&gt;40'</span>
+morphometrics<span class="w"> </span>variogram<span class="w"> </span>config.yml<span class="w"> </span>-n<span class="w"> </span>thickness<span class="w"> </span>--geodesic<span class="w">      </span><span class="c1"># along-surface distance</span>
+</code></pre></div>
+<p>For each surface it estimates the semivariogram γ(h) (half the mean squared difference
+between triangles a distance h apart; robust Cressie–Hawkins estimator, area-weighted) and
+fits γ(h) = nugget + sill·(1 − ρ(h; ℓ)) + drift·h². It also pools the per-bin sums across
+the surfaces of each class (pairs are only ever taken <em>within</em> a surface) for a more stable
+class-level fit. The command writes a folder (<code>--output</code>, default
+<code>&lt;config dir&gt;/variogram_&lt;feature&gt;/</code>) holding <code>variogram.csv</code>, <code>report.txt</code> and one
+<code>&lt;class&gt;_variogram.svg</code> per class. Rows carry the tomogram's group columns (e.g.
+<code>condition</code>), so per-condition variograms can be compared directly. A study config can list
+variograms under <code>variograms:</code>; <code>compare_batch</code> then runs them into
+<code>&lt;study output&gt;/variograms/&lt;name&gt;/</code> (<a href="../dataset/#variograms-in-a-study-variograms">dataset.md</a>).
+Per surface and per class, <code>variogram.csv</code> reports:</p>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ell</code></td>
+<td>correlation length — the scale of the structured variation</td>
+</tr>
+<tr>
+<td><code>nugget</code></td>
+<td>variance at zero separation (noise + sub-resolution structure)</td>
+</tr>
+<tr>
+<td><code>sill</code></td>
+<td>structured (spatially correlated) variance</td>
+</tr>
+<tr>
+<td><code>structured_fraction</code></td>
+<td>sill / (nugget + sill)</td>
+</tr>
+<tr>
+<td><code>drift</code></td>
+<td>smooth large-scale trend, absorbed so it is not mistaken for correlation</td>
+</tr>
+<tr>
+<td><code>neff</code></td>
+<td>A / (2πℓ²) — independent patches on the surface</td>
+</tr>
+<tr>
+<td><code>model</code></td>
+<td><code>exponential</code> or <code>gaussian</code> correlated component (<code>--model auto</code> keeps the better fit)</td>
+</tr>
+<tr>
+<td><code>ok</code></td>
+<td>false when ℓ is not identifiable (runs to the max lag) — see design decision 2</td>
+</tr>
+</tbody>
+</table>
+<p>The default distance is 3D (Euclidean), which needs only the CSV. It underestimates
+along-surface separation where a membrane folds back on itself (two cristae a few nm apart
+in 3D are far apart on the surface), so keep <code>--max-h</code> modest on folded membranes, or use
+<code>--geodesic</code> (graph-tool and the <code>.gt</code> graphs; ~2–3× slower).</p>
+<p><strong>Model choice matters for the nugget.</strong> Neighborhood-averaged fields are smooth at short
+range (γ rises parabolically). An exponential model can only follow that by driving the
+nugget to zero, so on a synthetic smooth field with a known nugget of 0.25 the exponential
+fit returns ≈ 0 and the Gaussian fit ≈ 0.24–0.30. <code>--model auto</code> (the command default)
+picks whichever fits better; the library default (<code>fit_correlation_length</code>) stays
+exponential for compatibility.</p>
+<h3 id="the-nugget-is-not-a-noise-floor-use-a-split-half-estimate">The nugget is not a noise floor — use a split-half estimate<a class="headerlink" href="#the-nugget-is-not-a-noise-floor-use-a-split-half-estimate" title="Permanent link">&para;</a></h3>
+<p>Curvature is computed over a <code>radius_hit</code> neighborhood, and thickness/offset over an
+<code>average_radius</code> neighborhood. Neighboring triangles share most of their averaging window,
+so their <em>noise</em> is correlated too, and the variogram cannot separate it from signal. The
+nugget is artificially suppressed. On the example OMM, the thickness nugget fits to ≈ 0
+while the split-half noise variance is 0.055 nm².</p>
+<p>For the density-fit quantities, <code>measure_thickness --noise-estimate</code> measures the noise
+directly. For a random sample of triangles (<code>--noise-samples</code>, default 5000) it fits the
+bilayer twice, each time from a disjoint random half of the neighborhood's density
+profiles. The two halves are independent and each has twice the full fit's noise variance,
+so <strong>var(A − B) / 4 = noise variance of the reported value</strong>. Results go to
+<code>work_dir/thickness_noise.csv</code>, one row per surface, for both <code>thickness</code> and <code>offset</code>:
+<code>*_noise_var</code> (and a MAD-based <code>*_noise_var_robust</code>, since fits throw occasional outliers),
+<code>*_total_var</code> (the field's area-weighted variance), and <code>*_reliability</code> =
+1 − noise / total, the fraction of the map's variance that is signal. <code>variogram</code> picks this
+file up automatically and reports <code>split_half_noise_var</code> / <code>split_half_reliability</code> next to
+the fit.</p>
+<p>On the example dataset (<code>average_radius</code> 12 nm):</p>
+<table>
+<thead>
+<tr>
+<th>Surface</th>
+<th>thickness noise SD</th>
+<th>field SD</th>
+<th>reliability (classical / robust)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OMM</td>
+<td>0.23 nm (robust 0.12)</td>
+<td>0.55 nm</td>
+<td>0.82 / 0.95</td>
+</tr>
+<tr>
+<td>IMM</td>
+<td>0.26 nm (robust 0.14)</td>
+<td>0.56 nm</td>
+<td>0.79 / 0.94</td>
+</tr>
+</tbody>
+</table>
+<p>The thickness variogram on the same surfaces gives a Gaussian ℓ ≈ 7 nm.</p>
+<p>Caveats: density profiles of adjacent triangles sample overlapping voxels, so the halves are
+not perfectly independent and the noise is somewhat <strong>under</strong>estimated. Only triangles where
+both halves fit contribute (<code>*_n_both</code> of <code>*_n_sampled</code>). It costs about two extra fits per
+sampled triangle. The split-half applies only to quantities re-fitted from a neighborhood
+(thickness, offset), not to curvature or distances.</p>
+<h2 id="caveats-and-open-items">Caveats and open items<a class="headerlink" href="#caveats-and-open-items" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Non-Gaussian marginals</strong> are the one untested dimension of the calibration work — the
+  simulated fields are Gaussian, while real curvature/distance fields can be skewed. The
+  permutation test is distribution-free and so unaffected; the N_eff-KS deserves a
+  non-Gaussian check before it is trusted for a smooth, skewed feature.</li>
+<li><strong>ℓ for smooth features is genuinely not identifiable</strong> from a single surface (no scale
+  separation). This is a property of the data, not a bug; use the permutation test.</li>
+<li><strong><code>morphometrics compare</code></strong> is a single-feature front end to <code>compare_batch</code>: per-tomogram
+  summary tests plus <code>permutation_test</code> (with the flat/nested choice and a KS or
+  Wasserstein effect size, <code>--distribution-statistic</code>) and <code>cluster_t_interval</code>, driven by
+  the config <code>groups:</code> metadata — see <a href="../dataset/#morphometrics-compare-a-spatially-aware-treatment-comparison">dataset.md</a>.
+  For designs it does not express, call <code>spatial_stats</code> directly on
+  <code>Dataset.collect_feature</code> output.</li>
+<li><strong><code>ks_statistics</code> still uses one <code>rad</code> for all features.</strong> Per-feature ℓ (from
+  <code>estimate_neff</code> where identifiable) would fix the anticonservatism for smooth distance
+  fields; until then, do not quote <code>prad</code> for a smooth feature.</li>
+</ul>
+<hr />
+<h2 id="reproducing-the-validation">Reproducing the validation<a class="headerlink" href="#reproducing-the-validation" title="Permanent link">&para;</a></h2>
+<p>The numbers above come from Monte-Carlo simulations that generate spatially-correlated
+Gaussian fields (via FFT, with a known correlation length) and measure how often each
+method rejects a <em>true</em> null (calibration, robustness sweep, N_eff sensitivity, estimator
+validation, bootstrap coverage). Those simulation scripts are not part of the package; ask
+the authors if you want to rerun them. The library's own correctness is covered by
+<code>tests/test_spatial_stats.py</code>,
+<code>tests/test_feature_violin.py</code>, and the golden-file characterization tests in
+<code>tests/test_statistics_golden.py</code> (which pin <code>statistics()</code>'s CSV output cell for cell, so
+the refactor could be shown not to change any number for existing callers).</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; 2026 baradlab
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.sections", "navigation.top", "search.highlight", "search.suggest", "content.code.copy", "toc.follow"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
