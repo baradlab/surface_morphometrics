@@ -113,6 +113,7 @@ same `report.txt`, `summary.csv`, `tests.csv` and `units.csv` into one folder.
 
 ### `spatial_stats.py` — spatially-aware distribution comparison
 The statistically load-bearing module.
+
 - `permutation_test(...)` — the recommended full-distribution comparison.
 - `paired_permutation_test(...)` — two classes in the same tomograms: swaps the class
   labels within tomograms (after a per-tomogram median shift), exact when 2ⁿ ≤ reps.
@@ -136,6 +137,7 @@ Wasserstein distance between the pooled distributions) but obtains the **p-value
 permuting the condition label across tomograms** and recomputing the pooled statistic.
 
 Why this is the default:
+
 - It is **exact under exchangeability of tomograms** — no correlation model, no
   stationarity assumption, no effective-N to estimate.
 - It was **calibrated in every simulation** we ran: Type-I 0.06–0.085 (nominal 0.05)
@@ -319,6 +321,7 @@ paper-figure scripts in `old_scripts/`. **All of them are area-weighted** and wr
 | Bar chart | `barchart()` / `double_barchart()` (library) | Bars with error bars, for one or two paired conditions |
 
 Design notes:
+
 - The **histogram** and **2D histogram** operate on a single CSV (one surface), for
   eyeballing a configuration or answering a reviewer; the **violin** operates across the
   whole dataset and is the one tied to the inferential machinery above (`--test`).
