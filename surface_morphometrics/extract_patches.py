@@ -51,14 +51,13 @@ def _save_subset(source_graph_file, mask, out_base):
     Reloads the graph so repeated calls (e.g. per patch) start from a clean,
     unfiltered copy — matching extract_single_patch.py's per-id reload.
     """
-    from pycurv import TriangleGraph
-    from graph_tool import load_graph, GraphView
+    from .graph_io import load_surface_graph
+    from graph_tool import GraphView
     from .graph_io import enable_numpy_bool_alias, save_graph_outputs
 
     enable_numpy_bool_alias()
 
-    tg = TriangleGraph()
-    tg.graph = load_graph(source_graph_file)
+    tg = load_surface_graph(source_graph_file)
     vfilt = tg.graph.new_vertex_property("bool")
     vfilt.a = mask.astype(bool)
 
@@ -67,21 +66,18 @@ def _save_subset(source_graph_file, mask, out_base):
     filtered.save(f"{out_base}.gt")
 
     # Reload the saved subset to emit a clean vtp + csv.
-    tg2 = TriangleGraph()
-    tg2.graph = load_graph(f"{out_base}.gt")
+    tg2 = load_surface_graph(f"{out_base}.gt")
     save_graph_outputs(tg2, vtp=f"{out_base}.vtp", csv=f"{out_base}.csv")
 
 
 def extract_by_label(graph_file, label_col, output_dir):
     """Split a graph into one subset per unique value (> 0) of label_col."""
-    from pycurv import TriangleGraph
-    from graph_tool import load_graph
+    from .graph_io import load_surface_graph
     from .graph_io import enable_numpy_bool_alias
 
     enable_numpy_bool_alias()
 
-    tg = TriangleGraph()
-    tg.graph = load_graph(graph_file)
+    tg = load_surface_graph(graph_file)
     if label_col not in tg.graph.vp:
         print(f"  property '{label_col}' not found in {os.path.basename(graph_file)}; skipping")
         return
@@ -98,14 +94,12 @@ def extract_by_label(graph_file, label_col, output_dir):
 
 def extract_by_property(graph_file, prop, vmin, vmax, output_dir):
     """Extract the single subset of a graph where prop is within [vmin, vmax]."""
-    from pycurv import TriangleGraph
-    from graph_tool import load_graph
+    from .graph_io import load_surface_graph
     from .graph_io import enable_numpy_bool_alias
 
     enable_numpy_bool_alias()
 
-    tg = TriangleGraph()
-    tg.graph = load_graph(graph_file)
+    tg = load_surface_graph(graph_file)
     if prop not in tg.graph.vp:
         print(f"  property '{prop}' not found in {os.path.basename(graph_file)}; skipping")
         return

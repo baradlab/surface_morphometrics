@@ -360,16 +360,14 @@ def flip_normals_single(graph_file, output_dir=None, exclude_values=(), min_comp
     so later steps use the oriented surface. With `output_dir`, writes oriented
     copies with the same names there instead and leaves the originals untouched.
     """
-    from pycurv import TriangleGraph
-    from graph_tool import load_graph
+    from .graph_io import enable_numpy_bool_alias, load_surface_graph
     from graph_tool.topology import label_components
 
-    np.bool = bool  # pycurv/graph-tool compatibility shim (deprecated numpy alias)
+    enable_numpy_bool_alias()  # pycurv/graph-tool compatibility shim
 
     base = os.path.splitext(os.path.basename(graph_file))[0]
     print(f"Processing graph: {graph_file}")
-    tg = TriangleGraph()
-    tg.graph = load_graph(graph_file)
+    tg = load_surface_graph(graph_file)
     graph = tg.graph
 
     names = list(graph.vp.keys())
@@ -575,15 +573,14 @@ def attach_active_normals(poly, source="n_v"):
 
 def _save_graph_outputs(tg, out_base):
     """Save a TriangleGraph as the standard .gt / .vtp / .csv triple."""
-    from pycurv import io
-    from .intradistance_verticality import export_csv
+    from .graph_io import export_csv, triangle_poly, write_vtp
 
     tg.graph.save(f"{out_base}.gt")
-    poly = tg.graph_to_triangle_poly()
+    poly = triangle_poly(tg.graph)
     if not attach_active_normals(poly):
         print("  NOTE: no n_v array on this surface; the .vtp has no explicit normals "
               "and renderers will shade it from triangle winding alone.")
-    io.save_vtp(poly, f"{out_base}.vtp")
+    write_vtp(poly, f"{out_base}.vtp")
     export_csv(tg, f"{out_base}.csv")
 
 
@@ -596,14 +593,12 @@ def manual_flip_single(graph_file, labels, output_dir=None):
     risk of renumbering. Flipping is a toggle, so running it twice on the same
     component returns it to where it started.
     """
-    from pycurv import TriangleGraph
-    from graph_tool import load_graph
+    from .graph_io import enable_numpy_bool_alias, load_surface_graph
 
-    np.bool = bool  # pycurv/graph-tool compatibility shim (deprecated numpy alias)
+    enable_numpy_bool_alias()  # pycurv/graph-tool compatibility shim
 
     print(f"Processing graph: {graph_file}")
-    tg = TriangleGraph()
-    tg.graph = load_graph(graph_file)
+    tg = load_surface_graph(graph_file)
     graph = tg.graph
 
     if "component_number" not in graph.vp:

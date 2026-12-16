@@ -1054,7 +1054,8 @@ def refine_mesh_iteration(graph_file, vtp_file, mrc_file, output_base, pixel_siz
         print(f"  Lightweight graph: {new_graph_file}")
         sampling_csv = f"{output_base}.lightweight_sampling.csv"
     header = ",".join([f"{p:.4f}" for p in x_positions])
-    np.savetxt(sampling_csv, sampling_data.values, delimiter=",", header=header, comments="")
+    np.savetxt(sampling_csv, sampling_data.values, delimiter=",", header=header, comments="",
+               fmt="%.17g")  # shortest exact round-trip
     print(f"Saved sampling data: {sampling_csv}")
 
     # Sample density from the REFINED surface for the profile plot

@@ -176,8 +176,7 @@ def process_single_surface(filename, average_radius, output_dir, force_bilayer_p
         (component_info_dict, per_surface_thickness, areas, width, x, fig2, ax2)
     """
     # Lazy imports to avoid loading in worker processes
-    from pycurv import TriangleGraph
-    from graph_tool import load_graph
+    from .graph_io import load_surface_graph
     from .graph_io import save_graph_outputs
 
     tsname = Path(filename).stem.split(".")[0]          # <tomogram>_<label>
@@ -195,8 +194,7 @@ def process_single_surface(filename, average_radius, output_dir, force_bilayer_p
     # (no separate "_refined" copies).
     graph_file_final = graph_file
 
-    tg = TriangleGraph()
-    tg.graph = load_graph(graph_file)
+    tg = load_surface_graph(graph_file)
     print(tg.graph.vp.points[0], tg.graph.vp.xyz[0])
 
     areas = tg.graph.vp.area.get_array()

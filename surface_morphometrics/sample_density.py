@@ -316,7 +316,8 @@ def sample_density_for_tomogram(filename, work_dir, angstroms=False, sample_spac
         header = ",".join([f"{p:.4f}" for p in positions])
         output_file = file[:-3] + "_sampling.csv"
         print(f"Saving to {output_file}")
-        np.savetxt(output_file, value_array, delimiter=",", header=header, comments="")
+        np.savetxt(output_file, value_array, delimiter=",", header=header, comments="",
+                   fmt="%.17g")  # shortest exact round-trip; smaller and faster than %.18e
 
 @click.command()
 @click.argument('configfile', type=click.Path(exists=True))

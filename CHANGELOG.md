@@ -20,6 +20,17 @@ This project loosely follows [Keep a Changelog](https://keepachangelog.com/) and
     replicates in batches with one matrix product instead of a Python loop per
     replicate (~30x faster scoring; the same splits, so the same p-values), and the
     evaluation grid sorts the pooled values once instead of twice.
+- **Post-curvature steps start faster and write surfaces faster.** Distances,
+  thickness, flipping, components and patches no longer import pycurv (~4 s per
+  command) just to hold the graph, and the `.vtp` surface is built with array
+  operations instead of a per-triangle loop (~4x faster; the same points, triangles
+  and arrays). `flip_normals` on a 133k-triangle IMM: 20 s -> 13 s. Sampling CSVs
+  from `sample_density` and refinement are written with the shortest exact float
+  format (`%.17g`), ~15% smaller and faster.
+
+### Fixed
+- The `np.bool` compatibility shim no longer overwrites numpy 2's own `np.bool`
+  (which broke numpy internals such as `np.testing` once a pipeline step had run).
 
 ## [2.0.0b7] — beta
 
