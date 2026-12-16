@@ -47,3 +47,15 @@ def test_fetch_example_sha256_matches_hashlib():
         with open(path, "wb") as f:
             f.write(payload)
         assert fetch_example._sha256(path) == hashlib.sha256(payload).hexdigest()
+
+
+def test_next_step_hints_use_the_users_config_and_online_docs():
+    hint = cli._NEXT_HINTS["measure_thickness"]
+    filled = cli._fill_hint(hint, ["study/my_run.yaml", "-f"])
+    assert "study/my_run.yaml" in filled and "config.yml" not in filled
+    assert cli.DOCS_URL + "getting_started.md" in filled and "{docs}" not in filled
+    # no config on the command line: the generic name stays
+    assert "morphometrics features config.yml" in cli._fill_hint(hint, [])
+    # every hint renders without leftover placeholders
+    for h in cli._NEXT_HINTS.values():
+        assert "{" not in cli._fill_hint(h, ["c.yml"])

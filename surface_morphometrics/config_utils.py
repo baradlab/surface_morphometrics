@@ -6,6 +6,7 @@ __email__ = "benjamin.barad@gmail.com"
 __license__ = "GPLv3"
 
 import copy
+import os
 
 import click
 import yaml
@@ -18,7 +19,7 @@ DIR_KEYS = ("seg_dir", "tomo_dir", "work_dir")
 # omits them still runs as documented. These mirror config_template.yml (kept in
 # sync by tests/test_config_utils.py) and are the single source of truth for default
 # values. User-data keys with no sensible default are intentionally excluded and left
-# for the user / each command: top-level segmentation_values and exp_name, and within
+# for the user / each command: top-level segmentation_values, and within
 # sections the membership/selection lists (distance intra/inter, thickness components,
 # patch_analysis membrane_label).
 DEFAULT_SMOOTHING_BATCH_SIZE = 128
@@ -216,3 +217,73 @@ def load_config(configfile, require=()):
     merge_defaults(config)
     require_keys(config, require, configfile)
     return config
+
+
+def closest(name, choices):
+    """The nearest match to `name` among `choices` (case-insensitive first), or None."""
+    import difflib
+    choices = [str(c) for c in choices]
+    lower = {c.lower(): c for c in choices}
+    if str(name).lower() in lower:
+        return lower[str(name).lower()]
+    hit = difflib.get_close_matches(str(name), choices, n=1, cutoff=0.6)
+    return hit[0] if hit else None
+
+
+def did_you_mean(name, choices):
+    """' Did you mean `x`?' for the nearest choice, or ''."""
+    hit = closest(name, choices)
+    return f" Did you mean `{hit}`?" if hit is not None and hit != name else ""
+
+
+def confirm_cores(cores, force=False):
+    """Warn when `cores` exceeds the logical CPU count and, unless `force`, ask
+    whether to continue (exit 1 on no)."""
+    import click
+    logical_cores = os.cpu_count()
+    if cores > logical_cores:
+        click.echo(f"WARNING: Requested cores ({cores}) exceeds the number of logical "
+                   f"cores ({logical_cores}).")
+        click.echo("This may cause performance degradation due to oversubscription.")
+        if not force and not click.confirm("Continue anyway?", default=False):
+            raise SystemExit(1)
+
+
+def statistics_settings(config):
+    """The config's `statistics:` block as a dict ({} when absent or malformed)."""
+    block = config.get("statistics")
+    return dict(block) if isinstance(block, dict) else {}
+
+
+def base_filters(config):
+    """`statistics.filters`: the filters every analysis starts from."""
+    return list(statistics_settings(config).get("filters") or [])
+
+
+def require_analysis_keys(config, configfile=""):
+    """A statistics command needs seg_dir / work_dir / segmentation_values, unless the
+    config is a multi-dataset one (a `datasets:` block)."""
+    if not config.get("datasets"):
+        require_keys(config, ("seg_dir", "work_dir", "segmentation_values"), configfile)
+
+
+def config_dir(configfile):
+    """The folder holding `configfile`: where statistics output folders go by default."""
+    return os.path.dirname(os.path.abspath(configfile))
+
+
+def unknown_keys(mapping, allowed, where, hints=None):
+    """Messages for keys of `mapping` that are not in `allowed` (empty if none).
+
+    A misspelled setting is otherwise ignored silently -- e.g. `filter:` for `filters:`
+    runs an analysis on every triangle -- so the statistics commands treat it as an error.
+    `hints` maps a key to an extra sentence for when it appears (e.g. a key that belongs
+    in another kind of block).
+    """
+    if not isinstance(mapping, dict):
+        return []
+    hints = hints or {}
+    return [f"unknown setting `{key}` in {where}.{did_you_mean(key, allowed)}"
+            + (f" ({hints[key]})" if key in hints else "")
+            for key in mapping if key not in allowed]
+

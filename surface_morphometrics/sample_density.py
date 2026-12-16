@@ -18,9 +18,6 @@ import numpy as np
 import mrcfile
 import scipy.interpolate as interp
 from glob import glob
-from pathlib import Path
-from sys import argv
-import yaml
 import click
 
 from .config_utils import load_config
@@ -261,7 +258,7 @@ def sample_density_single(mrc_file, graph_file, sample_spacing=0.25, scan_range=
 
 
 def sample_density_for_tomogram(filename, work_dir, angstroms=False, sample_spacing=0.25, scan_range=10, radius_hit=None,
-                                interpolation="cubic"):
+                                interpolation="cubic", labels=None, tomo_bases=()):
     """
     Sample density values from a tomogram along surface normal vectors.
 
@@ -281,12 +278,22 @@ def sample_density_for_tomogram(filename, work_dir, angstroms=False, sample_spac
         If specified, only process files with this radius_hit value
     interpolation : str
         "cubic" (default) or "linear"; see :func:`interpolate`.
+    labels : iterable of str or None
+        The configured labels (``segmentation_values`` keys). When given, only
+        canonical ``<segmentation>_<label>`` graphs owned by this tomogram are sampled
+        (see :mod:`surface_files`); otherwise every graph whose name starts with the
+        tomogram's name.
+    tomo_bases : iterable of str
+        Names of the other tomograms, so ``TS_1`` does not claim ``TS_10``'s surfaces.
     """
     mrcbase = filename.split(".mrc")[0].split("/")[-1]
     print(f"Processing {mrcbase}")
 
     # Build glob pattern based on radius_hit - look for .gt files
-    if radius_hit is not None:
+    if labels:
+        from .surface_files import graphs_for_tomogram
+        files = graphs_for_tomogram(work_dir, mrcbase, tomo_bases, labels, radius_hit)
+    elif radius_hit is not None:
         files = glob(work_dir + mrcbase + f"*.AVV_rh{radius_hit}.gt")
     else:
         files = glob(work_dir + mrcbase + f"*.AVV_rh*.gt")
@@ -354,8 +361,9 @@ def run_sample_density(configfile, mrcfile=None, sample_spacing_override=None, s
     tomo_dir = config["tomo_dir"]
     work_dir = config["work_dir"]
 
-    # Get density sampling settings from config (falls back to thickness_measurements for compatibility)
-    density_config = config.get("density_sampling", config.get("thickness_measurements", {}))
+    # load_config fills density_sampling from DEFAULTS (and carries over the legacy
+    # thickness_measurements.sample_spacing/scan_range of old configs).
+    density_config = config["density_sampling"]
     angstroms = config.get("surface_generation", {}).get("angstroms", False)
     radius_hit = config.get("curvature_measurements", {}).get("radius_hit", None)
 
@@ -395,10 +403,14 @@ def run_sample_density(configfile, mrcfile=None, sample_spacing_override=None, s
     print(f"Found {len(mrcs)} MRC file(s) to process")
 
     # Process each MRC file
+    from .surface_files import tomo_bases_in
+    labels = list((config.get("segmentation_values") or {}).keys())
+    tomo_bases = tomo_bases_in(tomo_dir)
     for mrc in mrcs:
         sample_density_for_tomogram(mrc, work_dir, angstroms=angstroms, sample_spacing=sample_spacing,
                                     scan_range=scan_range, radius_hit=radius_hit,
-                                    interpolation=interpolation)
+                                    interpolation=interpolation, labels=labels,
+                                    tomo_bases=tomo_bases)
 
 
 if __name__ == "__main__":

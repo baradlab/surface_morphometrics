@@ -7,11 +7,11 @@ __author__ = "Benjamin Barad"
 __email__ = "benjamin.barad@gmail.com"
 __license__ = "GPLv3"
 
-import os
 import time
 import sys
 import click
 
+from .config_utils import confirm_cores
 from .curvature_calculation import new_workflow, extract_curvatures_after_new_workflow
 
 @click.command()
@@ -25,13 +25,7 @@ from .curvature_calculation import new_workflow, extract_curvatures_after_new_wo
 @click.option('--remove_wrong_borders', default=False, help='Eat back the surface before calculations. If using screened poisson workflow leave this False.')
 @click.option('-f', '--force', is_flag=True, default=False, help='Automatically pass all user input prompts.')
 def run_pycurv_cli(filename, folder, scale, radius_hit, min_component, exclude_borders, cores, remove_wrong_borders, force):
-    logical_cores = os.cpu_count()
-    if cores > logical_cores:
-        click.echo(f"WARNING: Requested cores ({cores}) exceeds the number of logical cores ({logical_cores}).")
-        click.echo("This may cause performance degradation due to oversubscription.")
-        if not force:
-            if not click.confirm("Continue anyway?", default=False):
-                raise SystemExit(1)
+    confirm_cores(cores, force)
     run_pycurv(filename, folder, scale, radius_hit, min_component, exclude_borders, cores, remove_wrong_borders)
 
 def run_pycurv(filename, folder, scale=1, radius_hit=10, min_component=30, exclude_borders=0, cores=16, remove_wrong_borders=False):

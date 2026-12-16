@@ -27,10 +27,8 @@ __license__ = "GPLv3"
 import os
 import re
 from glob import glob
-from pathlib import Path
 
 import click
-import yaml
 
 from .config_utils import load_config
 
@@ -214,9 +212,7 @@ def accept_refinement_cli(configfile, step, component_name, tomogram, dry_run):
     """
     config = load_config(configfile, require=("work_dir",))
 
-    work_dir = config.get("work_dir", config.get("seg_dir", "./"))
-    if not work_dir.endswith("/"):
-        work_dir += "/"
+    work_dir = config["work_dir"]  # load_config requires it and adds the trailing slash
     radius_hit = config.get("curvature_measurements", {}).get("radius_hit", 9)
 
     print(f"Work directory: {work_dir}")

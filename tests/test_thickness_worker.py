@@ -1,4 +1,5 @@
 """Tests for the pure fitting/alignment helpers in _thickness_worker (numpy/scipy)."""
+import pytest
 import numpy as np
 import scipy.optimize as opt
 
@@ -228,7 +229,7 @@ def test_thickness_quality_gate_reports_nan_for_unresolved_triangles():
     profiles = np.vstack([bilayer, single_broad, skewed, too_thin])
     n = len(profiles)
     tw.init_worker(-profiles, np.zeros((n, 1)), np.arange(n).reshape(n, 1), x,
-                   use_xcorr=False, raw_average=True)
+                   use_xcorr=False)
     try:
         res = tw.fit_triangle_chunk(list(range(n)))
     finally:
@@ -371,3 +372,152 @@ def test_xcorr_offsets_batch_matches_known_shifts():
     profiles = np.vstack([tw._monogaussian(x, 1.0, s, 1.5) for s in shifts])
     out = tw._xcorr_offsets_batch(profiles, ref, x)
     assert np.allclose(out, shifts, atol=0.2)
+
+
+# --- shared profile normalization: average first, then normalize ---------------------
+
+def test_normalize_profile_inverts_shifts_and_scales():
+    raw = np.array([3.0, 1.0, 2.0, 5.0])
+    out = tw.normalize_profile(raw)
+    inv = -raw - (-raw).min()
+    np.testing.assert_allclose(out, inv / (80 / 81 * inv.sum()))
+    assert out.min() == 0
+    assert tw.normalize_profile(np.ones(5)) is None          # flat: nothing to fit
+
+
+def test_neighborhood_profile_averages_raw_then_normalizes():
+    rng = np.random.default_rng(0)
+    values = rng.normal(size=(6, 9)) + np.linspace(0, 2, 6)[:, None]  # varied baselines
+    values[4, 3] = np.nan                                             # left the volume
+    distances = np.array([0.0, 1.0, 2.0, 3.0, 0.5, np.inf])
+    neighbors = np.array([0, 1, 2, 3, 4, 6])
+    x = np.linspace(-1, 1, 9)                 # spacing 0.25 nm: the reference scale
+    out = tw.neighborhood_profile(values, distances, neighbors, x)
+    keep = [0, 1, 2, 3]                       # inf slot and the NaN row are dropped
+    w = 1.0 / (1.0 + distances[keep])
+    expected = tw.normalize_profile(np.average(values[keep], weights=w, axis=0))
+    np.testing.assert_allclose(out, expected)
+    # NOT the per-profile-normalized average
+    per = np.average([tw.normalize_profile(v) for v in values[keep]], weights=w, axis=0)
+    assert not np.allclose(out, per)
+    assert tw.neighborhood_profile(values, np.full(6, np.inf), neighbors, x) is None
+
+
+def test_global_profile_skips_rows_outside_the_volume():
+    values = np.array([[1.0, 0.0, 1.0], [2.0, 0.0, 2.0], [np.nan, 5.0, 5.0]])
+    x = np.array([-0.25, 0.0, 0.25])
+    np.testing.assert_allclose(tw.global_profile(values, x),
+                               tw.normalize_profile(values[:2].mean(axis=0)))
+    assert tw.global_profile(np.full((2, 3), np.nan), x) is None
+
+
+def test_normalization_is_per_nm():
+    # The same bilayer sampled at 0.25 and 0.5 nm gets the same peak heights.
+    def profile(spacing):
+        x = np.arange(-10, 10 + spacing / 2, spacing)
+        return -(tw._monogaussian(x, 1.0, -1.9, 1.2) + tw._monogaussian(x, 1.0, 1.9, 1.2)), x
+    fine, xf = profile(0.25)
+    coarse, xc = profile(0.5)
+    hf = tw.global_profile(fine[None, :], xf).max()
+    hc = tw.global_profile(coarse[None, :], xc).max()
+    assert abs(hc - hf) / hf < 0.01
+    # default spacing: exactly the historical 81/80 sum scale
+    np.testing.assert_allclose(tw.global_profile(fine[None, :], xf).sum(), 81 / 80)
+
+
+# --- one bilayer fit, one acceptance rule (fit_bilayer) --------------------------------
+
+def _bilayer_window(sep=3.8, width=1.3, noise=0.0, merged=False, n=None, seed=0):
+    x = np.arange(-10, 10.001, 0.25)
+    if merged:
+        raw = -tw._monogaussian(x, 1.0, 0.0, 2.2)
+    else:
+        raw = -(tw._monogaussian(x, 1.0, -sep / 2, width) + tw._monogaussian(x, 1.0, sep / 2, width))
+    raw = raw + np.random.default_rng(seed).normal(0, noise, len(x))
+    a, b = tw.bilayer_window(x, tw.normalize_profile(raw))
+    if n is not None:                       # shrink the window to n points about the center
+        mid = len(a) // 2
+        a, b = a[mid - n // 2: mid - n // 2 + n], b[mid - n // 2: mid - n // 2 + n]
+    return a, b
+
+
+def test_fit_bilayer_resolved_tier_accepts_a_clean_bilayer():
+    fit = tw.fit_bilayer(*_bilayer_window(sep=3.8))
+    assert fit.tier == "resolved" and fit.accepted
+    assert abs(fit.thickness - 3.8) < 0.2 and abs(fit.center) < 0.1
+
+
+def test_fit_bilayer_single_peak_needs_a_prior_or_force():
+    a, b = _bilayer_window(merged=True)
+    assert tw.fit_bilayer(a, b) is None                          # no prior: nothing to measure
+    rec = tw.fit_bilayer(a, b, prior=(-1.9, 1.3, 1.9, 1.3))
+    assert rec is not None and rec.tier == "recovered"
+    forced = tw.fit_bilayer(a, b, force=True)
+    assert forced is not None and forced.tier == "forced"
+
+
+def test_fit_bilayer_needs_seven_points():
+    a, b = _bilayer_window(n=6)
+    assert tw.fit_bilayer(a, b) is None
+
+
+def test_global_fit_gate_is_shared_by_prior_and_width():
+    from surface_morphometrics.measure_thickness import _global_fit
+    x = np.arange(-10, 10.001, 0.25)
+    good = -(tw._monogaussian(x, 1.0, -1.9, 1.3) + tw._monogaussian(x, 1.0, 1.9, 1.3))
+    fit, prior, forced = _global_fit(np.tile(good, (3, 1)), x)
+    assert fit.accepted and prior is not None and not forced
+    np.testing.assert_allclose(prior[:4], fit.as_prior()[:4])
+    # a fit that fails the gate is neither a prior nor a reported width
+    bad = good + np.random.default_rng(1).normal(0, 0.6, len(x))
+    fit, prior, _ = _global_fit(bad[None, :], x)
+    assert prior is None and (fit is None or not fit.accepted)
+
+
+def test_offsets_short_window_uses_single_gaussian_not_bilayer():
+    # A 6-point window cannot determine the 6-parameter bilayer model: the offset
+    # comes from the single Gaussian (method 2) or centroid (3), never method 1.
+    x = np.arange(-10, 10.001, 0.25)
+    # raw density: a dark (negative) membrane at 0 flanked by bright bumps at +-1.25 nm,
+    # which become the window-bounding minima after inversion -> a 6-point window
+    prof = (-tw._monogaussian(x, 1.0, 0.0, 0.4)
+            + 3 * tw._monogaussian(x, 1.0, -1.25, 0.2) + 3 * tw._monogaussian(x, 1.0, 1.25, 0.2))
+    a, _ = tw.bilayer_window(x, tw.normalize_profile(prof))
+    assert 5 <= len(a) < tw.MIN_DUAL_POINTS
+    tw.init_worker(prof[None, :], np.zeros((1, 1)), np.zeros((1, 1), dtype=int), x)
+    offset, s1, s2, method = tw.fit_triangle_chunk_offsets([0])[0]
+    assert method in (2, 3)
+
+
+# --- fit geometry: fits resting on a bound or outside the data are rejected ------------
+
+def test_fit_bilayer_rejects_thickness_near_the_ceiling_even_with_perfect_r2():
+    fit = tw.fit_bilayer(*_bilayer_window(sep=6.9))
+    assert fit.tier == "resolved" and fit.r2 > 0.99
+    assert not fit.accepted
+
+
+def test_fit_bilayer_accepts_sharp_leaflets_on_the_width_floor():
+    # leaflets narrower than MIN_LEAFLET_WIDTH fit on the lower width bound; the
+    # thickness is still right, so the fit is kept
+    fit = tw.fit_bilayer(*_bilayer_window(sep=3.8, width=0.6))
+    assert fit.accepted and fit.params[2] == pytest.approx(tw.MIN_LEAFLET_WIDTH)
+    assert abs(fit.thickness - 3.8) < 0.1
+
+
+def _params(half=1.9, width=1.3, center=0.0):
+    return np.array([0.02, 0.02, width, center, half, 0.0])
+
+
+def test_physical_bilayer_rules():
+    af = np.linspace(-4, 4, 33)
+    assert tw._physical_bilayer(_params(), af)
+    # thickness within PINNED_THICKNESS_EPS of either limit
+    assert not tw._physical_bilayer(_params(half=tw.MIN_THICKNESS / 2 + 0.05), af)
+    assert not tw._physical_bilayer(_params(half=tw.MAX_THICKNESS / 2 - 0.05), af)
+    # leaflet width on the upper bound (but not the lower one)
+    assert not tw._physical_bilayer(_params(width=tw.MAX_LEAFLET_WIDTH), af)
+    assert tw._physical_bilayer(_params(width=tw.MIN_LEAFLET_WIDTH), af)
+    # a leaflet center outside the fitted window
+    assert not tw._physical_bilayer(_params(center=2.5), af)
+    assert not tw._physical_bilayer(_params(center=-2.5), af)

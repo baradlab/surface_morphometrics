@@ -35,7 +35,6 @@ from glob import glob
 import click
 import numpy as np
 import pandas as pd
-import yaml
 
 from .config_utils import load_config
 
@@ -63,14 +62,7 @@ def detect_label_columns(columns):
     return detected
 
 
-def _weighted_mean(values, weights):
-    """Area-weighted mean, ignoring NaN weights/values."""
-    values = np.asarray(values, dtype=float)
-    weights = np.asarray(weights, dtype=float)
-    total = weights.sum()
-    if total == 0:
-        return np.nan
-    return float(np.sum(values * weights) / total)
+from .spatial_stats import weighted_mean as _weighted_mean  # noqa: E402
 
 
 def aggregate_regions(df, label_col, value_cols, area_col="area",

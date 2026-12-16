@@ -81,8 +81,43 @@ def test_run_xyz_to_ply_passes_every_meshing_setting(monkeypatch):
 def test_run_xyz_to_ply_reports_failure_when_no_ply_is_written(monkeypatch):
     # A meshing subprocess that produces nothing must be reported as a failure,
     # so make_meshes skips the surface instead of continuing with a missing ply.
-    monkeypatch.setattr(s2m.subprocess, "run", lambda *args, **kwargs: None)
+    monkeypatch.setattr(s2m.subprocess, "run", lambda *args, **kwargs: _Result(0))
     with tempfile.TemporaryDirectory() as tmp:
         ply = os.path.join(tmp, "missing.ply")
         assert s2m.run_xyz_to_ply(os.path.join(tmp, "in.xyz"), ply,
+                                  DEFAULTS["surface_generation"]) == 1
+
+
+class _Result:
+    def __init__(self, returncode):
+        self.returncode = returncode
+
+
+def _stale_ply(tmp):
+    ply = os.path.join(tmp, "old.ply")
+    with open(ply, "w") as handle:
+        handle.write("ply from an earlier run\n")
+    return ply
+
+
+def test_run_xyz_to_ply_does_not_count_a_stale_ply_as_success(monkeypatch):
+    # The meshing subprocess runs cleanly but writes nothing: an existing ply from
+    # an earlier run must not be mistaken for this run's output.
+    monkeypatch.setattr(s2m.subprocess, "run", lambda *args, **kwargs: _Result(0))
+    with tempfile.TemporaryDirectory() as tmp:
+        ply = _stale_ply(tmp)
+        assert s2m.run_xyz_to_ply(os.path.join(tmp, "in.xyz"), ply,
+                                  DEFAULTS["surface_generation"]) == 1
+        assert not os.path.exists(ply)
+
+
+def test_run_xyz_to_ply_fails_when_the_subprocess_fails(monkeypatch):
+    # A crash after writing a partial ply is still a failure.
+    def fake_run(cmd, *args, **kwargs):
+        with open(cmd[4], "w") as handle:
+            handle.write("partial\n")
+        return _Result(1)
+    monkeypatch.setattr(s2m.subprocess, "run", fake_run)
+    with tempfile.TemporaryDirectory() as tmp:
+        assert s2m.run_xyz_to_ply(os.path.join(tmp, "in.xyz"), _stale_ply(tmp),
                                   DEFAULTS["surface_generation"]) == 1
