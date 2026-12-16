@@ -9,6 +9,8 @@ distance using pycurv's vector-voting framework, and convert these morphological
 
 Everything is driven by a single `morphometrics` command plus a `config.yml` file.
 
+🌐 **Documentation website: [baradlab.com/surface_morphometrics](https://baradlab.com/surface_morphometrics/)** — the guides below, searchable, plus links to our hands-on courses.
+
 📖 **[Complete Quantifications Documentation](docs/quantifications.md)** — reference guide for all morphological measurements and their interpretations.
 
 🚀 **[Your first comparison](docs/getting_started.md)** — from quantified surfaces to a written result in four commands: `features`, `new_study`, `compare_batch`, then read `report.txt`.
