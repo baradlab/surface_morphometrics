@@ -1,0 +1,140 @@
+# Vilas et al. 2026: the Drp1 N-way comparison as one study config.
+#
+#   morphometrics compare_batch drp1_study.yml                    # the full 5-way
+#   morphometrics compare_batch drp1_study.yml --conditions Noncorrelated \
+#       --conditions "K38A Negative" --conditions "K38A Positive"    # a 3-way
+#   morphometrics compare_batch drp1_study.yml --only crista_curvedness --split-components
+#
+# This file replaces four scripts (stats_3way/4way/5way/k38a.py, 4,807 lines; the 5-way
+# is in legacy/ for comparison). See README.md.
+
+# Named constants the old scripts kept as module-level globals (reference only; the
+# filters below spell the numbers out).
+#   junction_minimum: 19 nm  -- IBM is IMM closer than this to the OMM
+#   junction_maximum: 40 nm  -- cristae are IMM further than this
+#   er_contact_threshold: 35 nm
+
+classes: [ER, IMM, OMM]
+curvature_measurements: {radius_hit: 9}
+statistics:
+  cache: true                  # parquet parse-cache under each work_dir
+
+# Four separately processed datasets, federated into one comparison. Each loads from its
+# per-surface CSVs when work_dir has them (lazy, cached), otherwise from a legacy
+# Experiment pickle (`pickle:`), which is how the original scripts stored their data.
+# Paths are relative to this file; point them at your copies of the data.
+datasets:
+  noncorrelated:
+    work_dir: data/noncorrelated/morphometrics/
+    pickle: data/noncorrelated.pkl
+    groups:
+      condition:
+        Noncorrelated: "*"
+  mitotracker:
+    work_dir: data/mitotracker/morphometrics/
+    pickle: data/mitotracker.pkl
+    groups:
+      condition:
+        Drp1+Mitotracker: "*"
+  mff:
+    work_dir: data/mff/morphometrics/
+    pickle: data/mff.pkl
+    groups:
+      condition:
+        Drp1+MFF: "*"
+  k38a:
+    work_dir: data/k38a/morphometrics/
+    pickle: data/drp1_k38a.pkl
+    groups:
+      condition:
+        K38A Positive:
+        - BAB043_5_L14_ts_002_10A_labels
+        - BAB043_5_L14_ts_006_10A_labels
+        - BAB043_5_L18_ts_003_10A_labels
+        - BAB043_5_L22_ts_005_10A_labels
+        - BAB043_5_L27_ts_008_10A_labels
+        - BAB043_5_L5_ts_003_10A_labels
+        - BAB043_5_L27_ts_005_10A_labels
+        - BAB043_5_L31_ts_003_10A_labels
+        K38A Negative: rest
+
+comparison:
+  group: condition
+  conditions:                        # plot/report order (Okabe-Ito, colorblind-safe)
+    - {name: Noncorrelated,     short: Noncor, color: "#D55E00"}
+    - {name: Drp1+Mitotracker,  short: Mito,   color: "#CC79A7"}
+    - {name: Drp1+MFF,          short: MFF,    color: "#009E73"}
+    - {name: K38A Negative,     short: "K38A-", color: "#E69F00"}
+    - {name: K38A Positive,     short: "K38A+", color: "#0072B2"}
+  reference: K38A Negative           # pairwise tests are run against this condition
+  separator_after: 3                 # visual break between controls and K38A
+  reps: 5000
+  seed: 0
+  output: output_batch
+  # Manuscript numbers are uncorrected: pin it so a re-run reproduces them exactly
+  # (compare_batch defaults to Holm correction from 2.0.0b7).
+  correction: none
+  # ...and always sample permutations (from 2.0.0b7 small designs are enumerated exactly,
+  # which changes the Noncorrelated p-values slightly).
+  exact: false
+  # ...and keep every pair at the per-tomogram summary level (from 2.0.0b7, `reference`
+  # limits both levels to the reference comparisons).
+  all_summary_pairs: true
+
+# The analyses to run. Each entry is one figure + one stats table. Adding an
+# analysis is a config entry, not a copy-pasted 60-line block.
+#
+#   class    : membrane class the feature lives on
+#   feature  : per-triangle column to summarize
+#   filters  : triangle filters ([CLASS:]PROPERTY OP VALUE), ANDed -- the new
+#              structured form of the old inline `imm[imm["OMM_dist"] < 19]`
+#   statistic: per-tomogram summary for the violin (peak/median/mean/std)
+analyses:
+  # DATA-QUALITY FILTER, not biology: OMM triangles in regions where the IMM was not
+  # segmented report the distance to the nearest (far-away) IMM, producing a spurious
+  # long tail (some K38A+ tomograms had 47-99% of their OMM area beyond 40 nm, while a
+  # cleanly segmented tomogram has ~0% beyond 30 nm). A real intermembrane space never
+  # approaches junction_maximum (40 nm), so we drop OMM triangles beyond it. This affects
+  # ONLY this analysis; the IBM/crista/junction filters below use the reverse direction
+  # (IMM:OMM_dist), which is unaffected because the OMM is well segmented.
+  - {name: imm_omm_distance, class: OMM, feature: IMM_dist, statistic: peak,
+     filters: ["OMM:IMM_dist<40"],
+     range: [5, 25], xlabel: "OMM-IMM Distance (nm)", title: "OMM-IMM distance"}
+
+  - {name: omm_er_distance, class: OMM, feature: ER_dist, statistic: peak,
+     range: [0, 100], xlabel: "OMM-ER Distance (nm)", title: "OMM-ER distance"}
+
+  - {name: imm_curvedness, class: IMM, feature: curvedness_VV, statistic: peak,
+     range: [0, 0.1], xlabel: "Curvedness (1/nm)", title: "IMM curvedness"}
+
+  # The subcompartment analyses: same feature, different triangle filter.
+  - {name: ibm_curvedness, class: IMM, feature: curvedness_VV, statistic: peak,
+     filters: ["IMM:OMM_dist<19"], range: [0, 0.1],
+     xlabel: "Curvedness (1/nm)", title: "IBM curvedness"}
+
+  - {name: crista_curvedness, class: IMM, feature: curvedness_VV, statistic: peak,
+     filters: ["IMM:OMM_dist>40"], range: [0, 0.1],
+     xlabel: "Curvedness (1/nm)", title: "Crista curvedness"}
+
+  - {name: junction_curvedness, class: IMM, feature: curvedness_VV, statistic: peak,
+     filters: ["IMM:OMM_dist>19", "IMM:OMM_dist<40"], range: [0, 0.1],
+     xlabel: "Curvedness (1/nm)", title: "Crista junction curvedness"}
+
+  - {name: omm_curvedness, class: OMM, feature: curvedness_VV, statistic: peak,
+     range: [0, 0.1], xlabel: "Curvedness (1/nm)", title: "OMM curvedness"}
+
+  - {name: er_curvedness, class: ER, feature: curvedness_VV, statistic: peak,
+     range: [0, 0.1], xlabel: "Curvedness (1/nm)", title: "ER curvedness"}
+
+  - {name: omm_verticality, class: OMM, feature: verticality, statistic: median,
+     range: [0, 90], xlabel: "Verticality (degrees)", title: "OMM verticality"}
+
+  # Heterogeneity rather than location: how variable is crista curvature WITHIN a
+  # mitochondrion? (Not expressible in the old scripts.) `statistic: std` makes each
+  # tomogram's point its area-weighted SD. This is a summary-level question only --
+  # the pooled distribution is the same one crista_curvedness already tests -- so the
+  # distribution-level permutation is skipped .
+  - {name: crista_curvedness_spread, class: IMM, feature: curvedness_VV,
+     statistic: std, filters: ["IMM:OMM_dist>40"], range: [0, 0.1],
+     distribution_test: false,
+     xlabel: "Curvedness SD (1/nm)", title: "Crista curvedness heterogeneity"}

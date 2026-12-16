@@ -215,3 +215,11 @@ described (values, histograms, `units.csv`) but not tested.
 
 Everything else (several datasets at once, custom pairs, colors, corrections, the
 statistical reasoning) is in [dataset.md](dataset.md) and [statistics.md](statistics.md).
+
+For complete, real studies, see the [worked examples](../examples/):
+- [`barad_medina_2024`](../examples/barad_medina_2024/): treatment within morphology, with
+  named regions.
+- [`vilas_2026`](../examples/vilas_2026/): five conditions drawn from four separately
+  processed datasets.
+
+Each one sits next to the script it replaces.
