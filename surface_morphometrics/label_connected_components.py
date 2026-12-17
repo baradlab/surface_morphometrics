@@ -58,16 +58,14 @@ def label_component_numbers(component_index, min_size=0):
 
 def label_components_single(graph_file, min_component_size, output_dir):
     """Label connected components for a single graph and save .gt/.vtp/.csv."""
-    from pycurv import TriangleGraph
-    from graph_tool import load_graph
+    from .graph_io import load_surface_graph
     from graph_tool.topology import label_components
     from .graph_io import enable_numpy_bool_alias, save_graph_outputs
 
     enable_numpy_bool_alias()
 
     print(f"Processing graph: {graph_file}")
-    tg = TriangleGraph()
-    tg.graph = load_graph(graph_file)
+    tg = load_surface_graph(graph_file)
 
     raw, hist = label_components(tg.graph, directed=False)
     component_index = raw.get_array()

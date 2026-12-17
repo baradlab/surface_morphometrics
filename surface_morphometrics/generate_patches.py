@@ -327,8 +327,7 @@ def generate_patches_single(graph_file, star_file, pa_config, radius_hit,
     tomo_name, with `star_tomo_column` in the config, restricts a combined STAR
     file to the rows belonging to this tomogram.
     """
-    from pycurv import TriangleGraph
-    from graph_tool import load_graph
+    from .graph_io import load_surface_graph
     from .graph_io import enable_numpy_bool_alias, save_graph_outputs
 
     enable_numpy_bool_alias()
@@ -344,8 +343,7 @@ def generate_patches_single(graph_file, star_file, pa_config, radius_hit,
 
     print(f"Processing graph: {graph_file}")
     print(f"  STAR file: {star_file}")
-    tg = TriangleGraph()
-    tg.graph = load_graph(graph_file)
+    tg = load_surface_graph(graph_file)
     triangle_xyz = tg.graph.vp.xyz.get_2d_array([0, 1, 2]).transpose()
     n_triangles = triangle_xyz.shape[0]
     print(f"  {n_triangles} triangles")

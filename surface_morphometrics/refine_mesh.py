@@ -25,6 +25,7 @@ subcompartments. J Cell Biol 2025.
 import os
 os.environ["OMP_NUM_THREADS"] = "1"
 import gc
+import itertools
 import sys
 
 import numpy as np
@@ -47,6 +48,7 @@ from matplotlib import pyplot as plt
 from .sample_density import load_mrc, sample_density_single
 from .parallel import run_chunks, worker_count
 from ._thickness_worker import (init_worker, fit_triangle_chunk, fit_triangle_chunk_offsets,
+                               profile_spectra,
                                fit_global_bilayer, global_profile, neighborhood_profile,
                                radius_neighbors)
 # NOTE: curvature.run_pycurv is invoked in a subprocess (see run_pycurv_refinement),
@@ -231,9 +233,12 @@ def compute_triangle_offsets(graph, sampling_data, x_positions, average_radius, 
             results.append((offset, np.nan, np.nan, 4))
     else:
         print(f"  Fitting gaussians on {worker_count(n_workers)} worker processes...")
+        # Every profile is aligned in each neighborhood it belongs to (hundreds), so
+        # transform each one once here and share the spectra with the workers.
+        spectra = profile_spectra(thickness_arr)
         results = run_chunks(fit_triangle_chunk_offsets, num_triangles, init_worker,
                              (thickness_arr, distances, neighbor_indices, x_positions,
-                              monolayer, reference, use_xcorr, global_fit_params),
+                              monolayer, reference, use_xcorr, global_fit_params, spectra),
                              cores=n_workers, progress="  Computing offsets")
 
     offsets = np.array([r[0] for r in results])
@@ -401,24 +406,30 @@ def smooth_offset_field(offsets, xyz, smoothing_radius=10.0, iterations=1,
     smoothed = offsets.copy()
 
     for _ in range(iterations):
-        new_smoothed = np.zeros_like(smoothed)
+        new_smoothed = np.empty_like(smoothed)
         for start in range(0, len(xyz), batch_size):
-            # Exact, sorted neighbors retain the original query_ball_tree
-            # inclusion and summation order. Read only the previous iteration.
+            stop = min(start + batch_size, len(xyz))
+            # Exact, sorted neighbors: the same inclusion and a fixed summation order
+            # whatever the batch size or thread count. Read only the previous iteration.
             neighbors_list = tree.query_ball_point(
-                xyz[start:start + batch_size], smoothing_radius,
-                eps=0, return_sorted=True, workers=1,
+                xyz[start:stop], smoothing_radius,
+                eps=0, return_sorted=True, workers=-1,
             )
-            for i, neighbors in enumerate(neighbors_list, start=start):
-                if len(neighbors) > 0:
-                    neighbor_xyz = xyz[neighbors]
-                    distances = np.linalg.norm(neighbor_xyz - xyz[i], axis=1)
-                    weights = 1.0 / (1.0 + distances)
-                    new_smoothed[i] = np.average(smoothed[neighbors], weights=weights)
-                else:
-                    new_smoothed[i] = smoothed[i]
-            # Release this batch before allocating the next one.
+            counts = np.fromiter((len(n) for n in neighbors_list), dtype=np.intp,
+                                 count=len(neighbors_list))
+            cols = np.fromiter(itertools.chain.from_iterable(neighbors_list),
+                               dtype=np.intp, count=int(counts.sum()))
+            # Release the Python lists before the array work.
             del neighbors_list
+            rows = np.repeat(np.arange(stop - start), counts)
+            weights = 1.0 / (1.0 + np.linalg.norm(xyz[cols] - xyz[start + rows], axis=1))
+            total = np.bincount(rows, weights=weights * smoothed[cols],
+                                minlength=stop - start)
+            weight_sum = np.bincount(rows, weights=weights, minlength=stop - start)
+            block = smoothed[start:stop].copy()
+            has = counts > 0
+            block[has] = total[has] / weight_sum[has]
+            new_smoothed[start:stop] = block
 
         smoothed = new_smoothed
 
@@ -1054,7 +1065,8 @@ def refine_mesh_iteration(graph_file, vtp_file, mrc_file, output_base, pixel_siz
         print(f"  Lightweight graph: {new_graph_file}")
         sampling_csv = f"{output_base}.lightweight_sampling.csv"
     header = ",".join([f"{p:.4f}" for p in x_positions])
-    np.savetxt(sampling_csv, sampling_data.values, delimiter=",", header=header, comments="")
+    np.savetxt(sampling_csv, sampling_data.values, delimiter=",", header=header, comments="",
+               fmt="%.17g")  # shortest exact round-trip
     print(f"Saved sampling data: {sampling_csv}")
 
     # Sample density from the REFINED surface for the profile plot
@@ -1330,8 +1342,21 @@ def refine_mesh(config_file, iterations=None, damping_factor=None, output_dir=No
         mrc_files = glob(f"{tomo_dir}*.mrc")
 
     if not mrc_files:
-        print(f"No MRC files found in {tomo_dir}")
-        return all_stats
+        # An error (not a message and an empty result), so the CLI exits non-zero and
+        # does not go on to suggest the next step.
+        available = tomo_bases_in(tomo_dir)
+        if tomogram:
+            msg = f"No tomogram named '{tomogram}' in {tomo_dir}."
+            # A segmentation name (<tomogram>_labels, ...) starts with its tomogram's.
+            matches = [b for b in available if tomogram.startswith(b)]
+            if matches:
+                msg += (f" --tomogram takes the tomogram name, not the segmentation's: "
+                        f"did you mean '{max(matches, key=len)}'?")
+            elif available:
+                msg += " Tomograms there: " + ", ".join(available)
+        else:
+            msg = f"No .mrc tomograms found in {tomo_dir} (check tomo_dir in the config)."
+        raise click.ClickException(msg)
 
     print(f"Found {len(mrc_files)} tomogram(s) to process")
     tomo_bases = tomo_bases_in(tomo_dir) + [Path(m).stem for m in mrc_files]

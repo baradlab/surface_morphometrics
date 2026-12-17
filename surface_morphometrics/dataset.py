@@ -47,6 +47,25 @@ import pandas as pd
 from .surface_selection import _matches_any, select_tomograms
 
 
+def read_surface_csv(path, columns=None):
+    """Read a per-triangle surface CSV, optionally only `columns` (which must exist).
+
+    Uses pandas' pyarrow engine when pyarrow is installed: it is multithreaded and ~9x
+    faster than the default parser on surface tables (identical columns, dtypes and
+    missing values; floats can differ in the last digit, since pyarrow rounds correctly).
+    Falls back to the default parser if pyarrow is missing or cannot read the file.
+    """
+    from importlib.util import find_spec
+    if find_spec("pyarrow") is None:
+        return pd.read_csv(path, usecols=columns)
+    try:
+        return pd.read_csv(path, usecols=columns, engine="pyarrow")
+    except (FileNotFoundError, PermissionError):
+        raise
+    except Exception:
+        return pd.read_csv(path, usecols=columns)
+
+
 def _surface_cache_key(path):
     """A short content-independent key for a source CSV: its path, mtime, and size.
 
@@ -288,6 +307,14 @@ def classes_with_feature(ds, feature, clauses=(), classes=()):
     return used
 
 
+def analysis_columns(feature, filters=None, label=None, *extra):
+    """The columns `triangle_mask` reads for one class: the feature, `area`, the
+    properties of the filters that apply to `label`, and any `extra` names."""
+    from .surface_filters import clauses_for_class
+    cols = [feature, "area"] + [c["prop"] for c in clauses_for_class(filters, label)]
+    return list(dict.fromkeys(c for c in (*cols, *extra) if c))
+
+
 def triangle_mask(df, feature, filters=None, label=None):
     """(values, areas, mask) of one surface's `feature`: the mask keeps triangles with a
     finite value and a finite, positive area that pass `filters` (parsed clauses)."""
@@ -326,7 +353,9 @@ class Dataset:
         self.groups = groups or {}
         self.excluded_tomograms = list(excluded_tomograms or [])
         self._metadata = assign_groups(self.tomogram_names, self.groups)
-        self._cache = {}
+        self._cache = {}        # (tomo, label) -> dataframe of the columns read so far
+        self._full = set()      # keys whose cached dataframe holds every column
+        self._headers = {}      # (tomo, label) -> column names (header-only read)
         self.cache_dir = cache_dir
         self._parquet_disabled = False   # set if pyarrow is missing at runtime
 
@@ -407,38 +436,61 @@ class Dataset:
         """Whether a surface is available. Override with `load` for a non-CSV backend."""
         return os.path.isfile(self.surface_path(tomo, label))
 
-    def load(self, tomo, label):
+    def load(self, tomo, label, columns=None):
         """Read (and cache) a surface's per-triangle dataframe.
+
+        With `columns`, only those columns are read and kept (any the surface lacks are
+        left out, so check membership as usual); the result may also hold columns read
+        earlier. Without it, every column is read. Analyses that pass the few columns
+        they use read faster and hold a fraction of the memory.
 
         In-memory-cached per process. When a `cache_dir` is set, the parsed table is also
         cached to parquet keyed by the source CSV's path/mtime/size, so a later run (or a
-        later Dataset) skips the CSV parse -- the slow step -- and reads parquet instead.
-        Editing/re-running the surface changes the key, so a stale cache is never used.
+        later Dataset) reads parquet instead of the CSV. Editing/re-running the surface
+        changes the key, so a stale cache is never used.
         """
         key = (tomo, label)
-        if key in self._cache:
+        if key in self._full:
             return self._cache[key]
         path = self.surface_path(tomo, label)
         if not os.path.isfile(path):
             raise KeyError(f"no surface file for tomogram {tomo!r}, class {label!r} "
                            f"(expected {path})")
-        df = self._read_with_cache(tomo, label, path)
-        self._cache[key] = df
-        return df
+        if columns is None:
+            df = self._read_with_cache(tomo, label, path)
+            self._cache[key] = df
+            self._full.add(key)
+            return df
+        available = set(self.surface_columns(tomo, label))
+        have = self._cache.get(key)
+        missing = [c for c in dict.fromkeys(columns)
+                   if c in available and (have is None or c not in have.columns)]
+        if missing:
+            new = self._read_with_cache(tomo, label, path, missing)
+            have = new if have is None else pd.concat([have, new], axis=1)
+            self._cache[key] = have
+        if have is None:   # none of the requested columns exist on this surface
+            have = pd.DataFrame(index=pd.RangeIndex(self._row_count(tomo, label, path)))
+        return have
 
-    def _read_with_cache(self, tomo, label, path):
-        """Read `path`, going through the parquet parse-cache when one is configured."""
+    def _row_count(self, tomo, label, path):
+        """Number of triangles, from the narrowest column (for an all-missing request)."""
+        first = self.surface_columns(tomo, label)[:1]
+        return len(self._read_with_cache(tomo, label, path, first)) if first else 0
+
+    def _read_with_cache(self, tomo, label, path, columns=None):
+        """Read `path` (or just `columns`), through the parquet cache when configured."""
         if not self.cache_dir or self._parquet_disabled:
-            return pd.read_csv(path)
+            return read_surface_csv(path, columns)
         cpath = f"{self.cache_dir}{tomo}_{label}-{_surface_cache_key(path)}.parquet"
         if os.path.isfile(cpath):
             try:
-                return pd.read_parquet(cpath)
+                return pd.read_parquet(cpath, columns=columns)
             except Exception:
                 pass   # unreadable/corrupt cache -> fall through and re-parse
-        df = pd.read_csv(path)
+        df = read_surface_csv(path)   # the cache always holds the whole table
         self._write_cache(tomo, label, cpath, df)
-        return df
+        return df if columns is None else df[list(columns)]
 
     def _write_cache(self, tomo, label, cpath, df):
         """Best-effort parquet write; disable the cache (with a note) if it can't work."""
@@ -461,9 +513,12 @@ class Dataset:
     def surface_columns(self, tomo, label):
         """Column names of one surface, from its header only (no full read)."""
         key = (tomo, label)
-        if key in self._cache:
+        if key in self._full:
             return list(self._cache[key].columns)
-        return list(pd.read_csv(self.surface_path(tomo, label), nrows=0).columns)
+        if key not in self._headers:
+            self._headers[key] = list(pd.read_csv(self.surface_path(tomo, label),
+                                                  nrows=0).columns)
+        return list(self._headers[key])
 
     def columns(self, label):
         """{column: number of surfaces that have it} over this class's present surfaces."""
@@ -581,7 +636,9 @@ class Dataset:
             for tomo in self.tomogram_names:
                 if not self.surface(tomo, label).exists():
                     continue
-                df = self.load(tomo, label)
+                df = self.load(tomo, label, columns=analysis_columns(
+                    feature, filters, label,
+                    component_column if split_components else None))
                 if feature not in df.columns or "area" not in df.columns:
                     continue
                 values, areas, finite = triangle_mask(df, feature, filters, label)
@@ -685,7 +742,8 @@ class PickleDataset(Dataset):
         tomogram = self.experiment.tomograms.get(tomo)
         return tomogram is not None and tomogram.has_key(label)
 
-    def load(self, tomo, label):
+    def load(self, tomo, label, columns=None):
+        # Pickled surfaces are already in memory, so `columns` is accepted but unused.
         if not self.exists(tomo, label):
             raise KeyError(f"pickle has no surface for tomogram {tomo!r}, class {label!r}")
         return self.experiment.tomograms[tomo][label]

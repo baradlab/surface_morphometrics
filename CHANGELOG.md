@@ -4,6 +4,44 @@ All notable changes to the Surface Morphometrics toolkit are documented here.
 This project loosely follows [Keep a Changelog](https://keepachangelog.com/) and
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- **Statistics run about 3x faster.** On the full Drp1 study (`compare_batch`, 10
+  analyses, 4 datasets) a run without the parquet cache went from 234 s to 64 s, and a
+  warm-cache run from 82 s to about 50 s. Results are unchanged (identical p-values and
+  report; other numbers agree to ~1e-14).
+  - Surface CSVs are parsed with pandas' pyarrow engine (multithreaded, ~9x faster),
+    falling back to the default parser when pyarrow is unavailable.
+  - `Dataset.load(tomo, label, columns=[...])` reads and keeps only the columns an
+    analysis uses (feature, area, filter properties, component ids); a full load is
+    still available without `columns`.
+  - The permutation tests (`permutation_test`, `paired_permutation_test`) score
+    replicates in batches with one matrix product instead of a Python loop per
+    replicate (~30x faster scoring; the same splits, so the same p-values), and the
+    evaluation grid sorts the pooled values once instead of twice.
+- **Post-curvature steps start faster and write surfaces faster.** Distances,
+  thickness, flipping, components and patches no longer import pycurv (~4 s per
+  command) just to hold the graph, and the `.vtp` surface is built with array
+  operations instead of a per-triangle loop (~4x faster; the same points, triangles
+  and arrays). `flip_normals` on a 133k-triangle IMM: 20 s -> 13 s. Sampling CSVs
+  from `sample_density` and refinement are written with the shortest exact float
+  format (`%.17g`), ~15% smaller and faster.
+- **Mesh refinement is ~20% faster** (OMM, 81k triangles, 4 iterations: 616 s ->
+  503 s, on top of the ~2x in 2.0.0b7). The bilayer and single-Gaussian fits use
+  analytic Jacobians instead of finite differences (~25% faster fitting); each
+  profile's spectrum for neighbor alignment is computed once per surface instead of
+  once per neighborhood (bitwise-identical profiles); offset smoothing is vectorized
+  with a threaded neighbor search (1.5x). Refined vertices agree with the previous
+  version to 6e-5 nm, and final curvatures to ~1e-9 (no shape class changed).
+
+### Fixed
+- `refine_mesh --tomogram` with a name that matches no tomogram (for example the
+  segmentation's name, `TS_1_labels`) is now an error that suggests the right name,
+  instead of printing "No MRC files found" followed by the next-step hint.
+- The `np.bool` compatibility shim no longer overwrites numpy 2's own `np.bool`
+  (which broke numpy internals such as `np.testing` once a pipeline step had run).
+
 ## [2.0.0b7] — beta
 
 Statistics and plotting: a cross-tomogram violin command, a unified pairwise

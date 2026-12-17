@@ -10,8 +10,7 @@ __license__ = "GPLv3"
 
 import click
 import numpy as np
-from pycurv import TriangleGraph
-from graph_tool import load_graph
+from .graph_io import load_surface_graph
 from scipy.spatial import cKDTree
 
 
@@ -34,13 +33,11 @@ def surface_to_surface(graph1, label1, graph2, label2, orientation=True, save_ne
     surface1 = graph1[:-3] + ".vtp" # remove .gt from filename and replace with vtp
     surface2 = graph2[:-3] + ".vtp" # remove .gt from filename and replace with vtp
     print(f"Loading {graph1}")
-    tg1 = TriangleGraph()
-    tg1.graph = load_graph(graph1)
+    tg1 = load_surface_graph(graph1)
     xyz1 = tg1.graph.vp.xyz.get_2d_array([0,1,2]).transpose()
 
     print(f"Loading {graph2}")
-    tg2 = TriangleGraph()
-    tg2.graph = load_graph(graph2)
+    tg2 = load_surface_graph(graph2)
     xyz2 = tg2.graph.vp.xyz.get_2d_array([0,1,2]).transpose()
 
     print("Calculating Distances")
