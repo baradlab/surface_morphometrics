@@ -7,13 +7,19 @@ dependencies:
   - pyqt
   - matplotlib>=3.8
   - pandas
-  - graph-tool
+  # graph-tool 4 renames graph_tool.topology (pycurv needs it) and cannot share an env
+  # with conda-forge's Qt5 pymeshlab + napari; the solver then falls back to numpy 1.x
+  - graph-tool<4
+  # listed here so pip doesn't install a VTK wheel on top of conda's libraries
+  - vtk
   - pip>=20.0
   # Scientific computing
   - scipy
   - scikit-learn
+  # pyto/pycurv need it; installing from conda keeps pip from adding a numpy-2-only wheel
+  - scikit-image>=0.25
   - statsmodels
-  - numpy
+  - numpy>=2.0
   # Data/IO
   - pyyaml
   - ruamel.yaml
