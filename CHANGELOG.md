@@ -36,6 +36,14 @@ This project loosely follows [Keep a Changelog](https://keepachangelog.com/) and
   version to 6e-5 nm, and final curvatures to ~1e-9 (no shape class changed).
 
 ### Fixed
+- **Fresh conda installs could get a pycurv that doesn't run.** conda-forge now offers
+  graph-tool 4, which renames `graph_tool.topology` (pycurv imports it), and on Linux the
+  unpinned `environment.yml` already resolved to graph-tool 4.6. On macOS, graph-tool 4
+  can only be installed next to conda's pymeshlab and napari by falling back to numpy 1.x,
+  and pip then added a scikit-image wheel built for numpy 2. `environment.yml` now pins
+  `graph-tool<4`, `numpy>=2.0` and `scikit-image>=0.25`, and lists `vtk` so pip no longer
+  installs its own VTK wheel. `environment-ubuntu.yml` (held at graph-tool 2.65 and so
+  at numpy 1.x) now installs scikit-image from conda too.
 - `refine_mesh --tomogram` with a name that matches no tomogram (for example the
   segmentation's name, `TS_1_labels`) is now an error that suggests the right name,
   instead of printing "No MRC files found" followed by the next-step hint.

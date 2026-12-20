@@ -13,6 +13,9 @@ dependencies:
   # Scientific computing
   - scipy
   - scikit-learn
+  # pyto/pycurv need it; installing it from conda keeps pip from adding a wheel built
+  # for a different numpy (graph-tool 2.65 holds this env on numpy 1.x)
+  - scikit-image
   - statsmodels
   - numpy
   # Data/IO
